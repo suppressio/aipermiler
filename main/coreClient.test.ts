@@ -41,8 +41,11 @@ test('every shared fixture is read by this client (none left untested)', () => {
     'error-format-drift.json', 'error-insights-drift.json', 'error-not-ready.json', 'error-signed-out.json', 'error-timeout.json',
     'error-unavailable-reason.json', 'error-unavailable.json', 'error-usage.json',
     'insights-claude.json', 'insights-empty.json', 'login-authorize.json', 'raw.json',
+    'service-result.json', 'service-status.json',
     'usage-claude.json', 'usage-count-window.json', 'usage-ok.json', 'usage-stale.json', 'version.json',
   ]);
+  // service-status and service-result (#371) are read by main/serviceControl.ts (#372,
+  // serviceControl.test.ts).
   // The service's own documents (#248), read by main/serviceClient.ts (#182, serviceClient.test.ts);
   // the settings ones (#284) wait for the Settings window's client (#181), which must read them;
   // snapshot and history are read by main/serviceSnapshot.ts (#341, serviceSnapshot.test.ts),

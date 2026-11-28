@@ -16,7 +16,10 @@
     <h1 data-i18n="settings.title">Settings</h1>
 
     <!-- Settings through the core's service (#337): shown by settings.ts. -->
-    <p class="warning" id="service-notice" role="status" hidden></p>
+    <div class="warning service-notice" id="service-notice" role="status" hidden>
+      <span id="service-notice-text"></span>
+      <button type="button" class="btn-secondary btn-small" id="btn-service-notice" hidden></button>
+    </div>
     <div class="notice" id="upgrade-notice" hidden>
       <p><span data-i18n="settings.upgrade.notice">Lost your accounts or history after the upgrade?</span>
         <button type="button" class="btn-link" id="btn-upgrade-guide" data-i18n="settings.upgrade.link">How to move them</button></p>
@@ -257,6 +260,24 @@
       <label><span data-i18n="settings.notifications.threshold">Alert threshold (%)</span>
         <input type="number" min="1" max="100" data-field="ui.notificationThresholdPercent" />
       </label>
+    </section>
+
+    <!-- The core's per-user service (#371, #372): shown by settings.ts from service status. -->
+    <section class="card" id="service-card">
+      <h2 class="label-row"><span data-i18n="settings.serviceCard.title">Service</span> <button type="button" class="info-icon" aria-label="More information" data-i18n-aria-label="settings.infoAria">ⓘ<span class="tooltip" role="tooltip" data-i18n="settings.serviceCard.hint"></span></button></h2>
+      <p class="connection-status" id="service-status" role="status">…</p>
+      <div class="field-row connect-row">
+        <button type="button" class="btn-primary" id="btn-service-install" data-i18n="settings.serviceCard.install" hidden>Install</button>
+        <button type="button" class="btn-secondary" id="btn-service-start" data-i18n="settings.serviceCard.start" hidden>Start</button>
+        <button type="button" class="btn-secondary" id="btn-service-stop" data-i18n="settings.serviceCard.stop" hidden>Stop</button>
+        <button type="button" class="btn-secondary" id="btn-service-uninstall" data-i18n="settings.serviceCard.uninstall" hidden>Uninstall</button>
+      </div>
+      <label id="service-autostart-row" hidden>
+        <input type="checkbox" id="service-autostart" />
+        <span data-i18n="settings.serviceCard.autostart">Start at login</span>
+      </label>
+      <p class="hint" id="service-hint" hidden></p>
+      <p class="warning" id="service-error" role="alert" hidden></p>
     </section>
 
     <section class="card" id="updates-card">

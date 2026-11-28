@@ -251,7 +251,7 @@ export const spawnStreamRunner: CoreStreamRunner = (binary, args, stdin, timeout
 // Parsing contract v1
 // ---------------------------------------------------------------------------
 
-function parseDocument(stdout: string): Record<string, unknown> {
+export function parseDocument(stdout: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);

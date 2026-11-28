@@ -21,7 +21,8 @@ import { DEFAULT_GITHUB_HOST, githubOAuthBase, normalizeGithubHost } from './ser
 import type { TrayHandle } from './main/tray';
 import { FormatDriftError, liveSignatures, shapeSignature } from './services/_shape';
 import { CoreBinaryError, CoreOutputError, CoreProviderError, CoreTimeoutError } from './main/coreClient';
-import { copilotService, core, settingsService, snapshotService } from './main/core';
+import { copilotService, core, serviceControl, settingsService, snapshotService } from './main/core';
+import { ServiceActionError } from './main/serviceControl';
 import { NOT_READ_YET, ServiceUnusableError } from './main/serviceClient';
 import { AuthorizeUrlRejectedError, loginThroughService } from './main/serviceCopilot';
 import { usableInsightsCache } from './main/localInsights';
@@ -50,7 +51,7 @@ import {
   toServiceDocument,
   type ServiceSettingsDocument,
 } from './main/serviceSettings';
-import type { CoreSettingsSaveResult, SettingsLoad } from './types/ipc';
+import type { CoreSettingsSaveResult, ServiceAction, ServiceActionResult, ServiceControl, SettingsLoad } from './types/ipc';
 import { handle, listen, sendToRenderer } from './main/ipc';
 import type {
   AccountConfig,
@@ -235,7 +236,7 @@ function friendlyErrorMessage(err: unknown): string {
   }
   // Only the Copilot account actions see it (#338): usage reads fall back to the CLI.
   if (err instanceof ServiceUnusableError) {
-    return err.reason === 'unknown_account' ? t('error.serviceUnknownAccount') : t('error.serviceNotRunning', { reason: err.reason });
+    return err.reason === 'unknown_account' ? t('error.serviceUnknownAccount') : t('error.serviceNotRunning');
   }
   if (err instanceof CoreProviderError && err.provider === 'copilot') {
     if (err.reason === 'login_in_progress') return t('error.copilotLoginInProgress');
@@ -245,11 +246,33 @@ function friendlyErrorMessage(err: unknown): string {
     if (err.code === 'signed_out') return t('error.copilotSignedOut');
     if (err.reason === 'keyring_unavailable') return t('error.keyringUnavailable', { detail: err.message });
   }
+  if (err instanceof ServiceActionError) {
+    if (err.code === 'timeout') return t('error.serviceTimeout');
+    if (err.code === 'not_installed') return t('error.serviceNotInstalled');
+    return t('error.serviceFailed', { detail: err.message });
+  }
   if (err instanceof AuthorizeUrlRejectedError) return t('error.copilotAuthorizeUrlRejected');
   if (err instanceof CoreBinaryError) return t('error.coreMissing', { detail: error.message });
   if (err instanceof CoreTimeoutError) return t('error.coreTimeout');
   if (err instanceof CoreOutputError) return t('error.coreBadOutput', { detail: error.message });
   return error.message;
+}
+
+const SERVICE_ACTIONS: readonly ServiceAction[] = ['install', 'start', 'stop', 'uninstall', 'autostartOn', 'autostartOff'];
+
+// The AppImage runs from a temporary mount (/tmp/.mount_*), so it cannot register the
+// core (decision 7 on #152): Settings points to the core package or tarball instead.
+function canInstallService(): boolean {
+  return !process.env.APPIMAGE;
+}
+
+async function readServiceControl(): Promise<ServiceControl> {
+  const canInstall = canInstallService();
+  try {
+    return { ok: true, state: await serviceControl.status(), canInstall };
+  } catch (err) {
+    return { ok: false, error: friendlyErrorMessage(err), canInstall };
+  }
 }
 
 // Main-process language (tray, notifications, dialogs): same rule as the
@@ -704,7 +727,7 @@ async function throughService<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (err) {
-    if (err instanceof ServiceUnusableError) throw new Error(t('error.settingsServiceDown', { reason: err.reason }), { cause: err });
+    if (err instanceof ServiceUnusableError) throw new Error(t('error.settingsServiceDown'), { cause: err });
     throw err;
   }
 }
@@ -1075,6 +1098,23 @@ function registerIpcHandlers(): void {
   // Whether the core's service runs: Settings disables the Copilot account actions
   // without it (#338, owner decision D1 on #181: a message, no CLI fallback).
   handle('service:getStatus', async () => ({ running: await copilotService.available() }));
+
+  // Settings → Service (#372): the core's per-user service through the bundled core's
+  // `service` commands (#371). Every action is followed by a fresh status, so the
+  // section always shows what the OS really has.
+  handle('service:control', () => readServiceControl());
+  handle('service:act', async (_event, action: unknown): Promise<ServiceActionResult> => {
+    const chosen = requireOneOf(action, SERVICE_ACTIONS, 'service action');
+    if (chosen === 'install' && !canInstallService()) {
+      return { ok: false, error: t('error.serviceAppImage'), control: await readServiceControl() };
+    }
+    try {
+      await serviceControl.act(chosen);
+      return { ok: true, control: await readServiceControl() };
+    } catch (err) {
+      return { ok: false, error: friendlyErrorMessage(err), control: await readServiceControl() };
+    }
+  });
 
   handle('app:getVersion', () => app.getVersion());
 

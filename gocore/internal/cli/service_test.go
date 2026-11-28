@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -336,5 +337,22 @@ func TestServiceInstallFailureRestartsTheCoreItStopped(t *testing.T) {
 	}
 	if code, doc := status(t, m); code != cli.ExitOK || !doc.Running {
 		t.Errorf("after the failed install: exit = %d, doc = %+v", code, doc)
+	}
+}
+
+// The documents the app reads (main/serviceControl.ts) are the shared fixtures
+// contract/v1/service-status.json and service-result.json; the address's port is
+// the only value that changes between runs.
+func TestServiceContractFixtures(t *testing.T) {
+	m := newManager(t)
+	t.Setenv("AIPERMILER_CONFIG_DIR", m.dir)
+	_, out, _ := runSvc(t, m, "install", "--json")
+	if want := string(fixture(t, "service-result")); out != want {
+		t.Errorf("install output = %s, want the fixture %s", out, want)
+	}
+	_, out, _ = runSvc(t, m, "status", "--json")
+	got := regexp.MustCompile(`"address":"127\.0\.0\.1:\d+"`).ReplaceAllString(out, `"address":"127.0.0.1:0"`)
+	if want := string(fixture(t, "service-status")); got != want {
+		t.Errorf("status output = %s, want the fixture %s", got, want)
 	}
 }

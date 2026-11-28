@@ -35,6 +35,35 @@ export interface ServiceStatus {
   running: boolean;
 }
 
+// Settings → Service (#372): the core's per-user service registration (#371), read and
+// changed through the bundled core's `service` commands.
+export type ServiceAction = 'install' | 'start' | 'stop' | 'uninstall' | 'autostartOn' | 'autostartOff';
+
+/** `aipermiler service status --json`, without the address. */
+export interface ServiceControlState {
+  // systemd, launchd or run-key (Windows).
+  manager: string;
+  installed: boolean;
+  // The core package's systemd unit (uninstall only disables it).
+  packaged: boolean;
+  autostart: boolean;
+  // A core holds the lock; answering: its API answers (running but not answering is
+  // a core starting or stopping).
+  running: boolean;
+  answering: boolean;
+  version: string | null;
+}
+
+/**
+ * The state, or why it cannot be read (localized). `canInstall` is false where the
+ * app cannot register the core: the AppImage runs from a temporary mount (decision 7
+ * on #152), Install then points to the core package or tarball.
+ */
+export type ServiceControl = ({ ok: true; state: ServiceControlState } | { ok: false; error: string }) & { canInstall: boolean };
+
+/** An action's outcome (error localized) with the state read right after it. */
+export type ServiceActionResult = ({ ok: true } | { ok: false; error: string }) & { control: ServiceControl };
+
 // Settings window (#337): the accounts and core settings come from the core's service;
 // without a usable one they are shown read-only with the reason (owner decision on #181).
 export type CoreSettingsSource = { available: true } | { available: false; reason: UsageSourceReason };
@@ -97,6 +126,9 @@ export interface IpcInvokeChannels {
   'core:getStatus': { args: []; result: CoreStatus };
   // Whether the core's always-on service runs: the Copilot account actions need it (#338).
   'service:getStatus': { args: []; result: ServiceStatus };
+  // Settings → Service (#372): the registration's state, and one action on it.
+  'service:control': { args: []; result: ServiceControl };
+  'service:act': { args: [action: ServiceAction]; result: ServiceActionResult };
   'updates:check': { args: []; result: UpdateSettings };
   'updates:download': { args: []; result: NoResult };
   'updates:openReleaseNotes': { args: []; result: NoResult };
@@ -152,6 +184,8 @@ export interface AipermilerBridge {
   getAppVersion(): Promise<string>;
   getCoreStatus(): Promise<CoreStatus>;
   getServiceStatus(): Promise<ServiceStatus>;
+  getServiceControl(): Promise<ServiceControl>;
+  runServiceAction(action: ServiceAction): Promise<ServiceActionResult>;
   checkForUpdates(): Promise<UpdateSettings>;
   downloadUpdate(): Promise<void>;
   openReleaseNotes(): Promise<void>;
