@@ -81,7 +81,7 @@ func (l launchd) bootstrap(ctx context.Context) error {
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return fmt.Errorf("%w (last attempt: %w)", ctx.Err(), err)
 			case <-time.After(bootstrapRetryDelay):
 			}
 		}

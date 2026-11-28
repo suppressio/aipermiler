@@ -132,10 +132,17 @@ func runStartLike(env Env, action string, args []string, jsonMode bool) int {
 		return stopFailure(env, jsonMode, err)
 	}
 	if action == "install" {
-		if code, ok := tools.stopUnmanaged(env, jsonMode); !ok {
+		stopped, code, ok := tools.stopUnmanaged(env, jsonMode)
+		if !ok {
 			return code
 		}
 		if err := tools.manager.Install(tools.ctx); err != nil {
+			// Never leave the user without the core this install stopped.
+			if stopped {
+				if restartErr := tools.detach(); restartErr != nil {
+					err = fmt.Errorf("%w (and the core it stopped could not be started again: %w)", err, restartErr)
+				}
+			}
 			return stopFailure(env, jsonMode, err)
 		}
 	}
@@ -161,22 +168,28 @@ func runStartLike(env Env, action string, args []string, jsonMode bool) int {
 // lock, so the manager's own core would exit 3 and stay down (systemd does not
 // restart exit 3), and nothing would restart the unmanaged one. A core the
 // manager already runs is left alone.
-func (tools serviceTools) stopUnmanaged(env Env, jsonMode bool) (int, bool) {
+// It reports whether it stopped one, so a failed install can start it again.
+// A core started by hand next to an existing registration is not looked for.
+func (tools serviceTools) stopUnmanaged(env Env, jsonMode bool) (bool, int, bool) {
 	state, err := tools.manager.State(tools.ctx)
 	if err != nil {
-		return stopFailure(env, jsonMode, err), false
+		return false, stopFailure(env, jsonMode, err), false
 	}
 	if state.Installed {
-		return 0, true
+		return false, 0, true
 	}
-	stopped, err := service.Stop(tools.ctx, service.StopOptions{Dir: tools.dir})
+	result, err := service.Stop(tools.ctx, service.StopOptions{Dir: tools.dir})
 	if err != nil {
-		return stopFailure(env, jsonMode, err), false
+		return false, stopFailure(env, jsonMode, err), false
 	}
-	if stopped == service.StopTimeout {
-		return printStatus(env, jsonMode, "timeout", "The running service did not stop in time: nothing was installed", ExitStopTimeout), false
+	switch result {
+	case service.StopTimeout:
+		return false, printStatus(env, jsonMode, "timeout", "The running service did not stop in time: nothing was installed", ExitStopTimeout), false
+	case service.StopStopped:
+		return true, 0, true
+	default:
+		return false, 0, true
 	}
-	return 0, true
 }
 
 func (tools serviceTools) start() error {

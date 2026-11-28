@@ -146,6 +146,11 @@ func TestSystemdState(t *testing.T) {
 	if state, _ = f.manager.State(t.Context()); state != (autostart.State{Manager: "systemd", Installed: true}) {
 		t.Errorf("disabled: state = %+v", state)
 	}
+	// A runtime enable is gone at the next boot: not a start at login.
+	f.fake.answer("systemctl --user is-enabled", "enabled-runtime\n", 0)
+	if state, _ = f.manager.State(t.Context()); state.Autostart {
+		t.Errorf("enabled-runtime: state = %+v", state)
+	}
 }
 
 func TestSystemdPackagedState(t *testing.T) {
