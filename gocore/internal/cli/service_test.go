@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/autostart"
 	"github.com/suppressio/aipermiler/gocore/internal/cli"
@@ -328,6 +329,10 @@ func TestServiceInstallFailureRestartsTheCoreItStopped(t *testing.T) {
 	}
 	if got := strings.Join(m.calls, ","); got != "detach,install,detach" {
 		t.Errorf("calls = %s, want detach,install,detach", got)
+	}
+	// The failed install does not wait for the restarted core: the test does.
+	if _, ok := service.WaitAnswering(t.Context(), m.dir, 5*time.Second); !ok {
+		t.Fatal("the restarted core never answered")
 	}
 	if code, doc := status(t, m); code != cli.ExitOK || !doc.Running {
 		t.Errorf("after the failed install: exit = %d, doc = %+v", code, doc)
