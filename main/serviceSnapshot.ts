@@ -10,6 +10,7 @@
 //
 // Values are exact (I-4) and an undefined one is null (I-5): this module never rounds.
 
+import { daysUntilReset as calendarDaysUntil } from '../budget';
 import { CoreOutputError, type CoreUsageResult } from './coreClient';
 import {
   ServiceUnusableError,
@@ -256,9 +257,48 @@ function verdictOf(w: SnapshotWindow): WindowVerdict {
   return { kind: verdict };
 }
 
-/** One window of the snapshot as the widget reads it (QuotaWindowSnapshot). */
-export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow): QuotaWindowSnapshot {
+const round1 = (value: number): number => Math.round(value * 10) / 10;
+
+// The params a tip's text names, from the ones the core sends (contract/v1/service/
+// tip-params.json): the core keeps them exact (I-4) under its own names, the texts
+// (renderer/i18n, `tips.<key>`) show them rounded as budget.generateDailyTip did (#376).
+// `days` is the window's whole calendar days, as the text says. A tip missing a number
+// its text needs is no tip: never a sentence with a raw placeholder.
+function tipOf(tip: DailyTip | null, wholeDays: number | null): DailyTip {
+  const none: DailyTip = { key: 'none', params: {} };
+  if (tip === null) return none;
+  const p = tip.params;
+  const have = (...names: string[]): boolean => names.every((n) => Number.isFinite(p[n]));
+  const n = (name: string): number => p[name] ?? Number.NaN;
+  switch (tip.key) {
+    case 'autonomy':
+      return have('autonomy', 'workingUnitsToReset', 'reduction')
+        ? { key: tip.key, params: { autonomyDays: round1(n('autonomy')), daysToReset: round1(n('workingUnitsToReset')), reductionPercent: Math.round(n('reduction')) } }
+        : none;
+    case 'rating':
+      return have('stars', 'average') ? { key: tip.key, params: { stars: n('stars'), avgRatio: Math.round(n('average') * 100) / 100 } } : none;
+    case 'nearReset':
+    case 'nearResetToday':
+      return have('days', 'used') ? { key: tip.key, params: { days: wholeDays ?? Math.ceil(n('days')), utilization: round1(n('used')) } } : none;
+    case 'cause':
+      return have('highPercent', 'lowPercent', 'days')
+        ? { key: tip.key, params: { highPercent: Math.round(n('highPercent')), lowPercent: Math.round(n('lowPercent')), days: n('days') } }
+        : none;
+    case 'none':
+      return none;
+  }
+}
+
+/**
+ * One window of the snapshot as the widget reads it (QuotaWindowSnapshot). `now` is the
+ * moment the calendar days to the reset count from.
+ */
+export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Date = new Date()): QuotaWindowSnapshot {
   const rollingHours = window.periodType === 'rolling-hours';
+  // Whole calendar days to the reset, as budget.daysUntilReset showed them (owner
+  // decision on #376): the core counts 24-hour days on rolling windows (§5 E9). Without
+  // a reset time the core's value is already whole (a billing cycle) or null.
+  const wholeDays = rollingHours || w.daysToReset === null ? null : window.resetsAt ? calendarDaysUntil(window.resetsAt, now) : w.daysToReset;
   return {
     window,
     // The history lives in the service (#181): the widget draws the chart slots.
@@ -269,7 +309,7 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow): QuotaW
     efficiencyIndex: w.efficiency,
     projectedUsage: rollingHours ? w.hourly?.projectedAtReset ?? null : w.summary?.projection ?? null,
     // Rolling-hours windows are read in hours (`hourly`), not days.
-    daysUntilReset: rollingHours ? null : w.daysToReset,
+    daysUntilReset: wholeDays,
     workingDaysUntilReset: w.workingUnitsToReset,
     estimatedAutonomyWorkingDays: w.summary?.autonomy ?? null,
     todayBudget: w.todayBudget !== null && w.usedToday !== null ? { budget: w.todayBudget, usedToday: w.usedToday } : null,
@@ -283,7 +323,7 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow): QuotaW
     sustainableRate: w.target,
     ceiling: w.ceiling,
     efficiencyRating: w.rating ? { stars: w.rating.stars, avgRatio: w.rating.average } : null,
-    dailyTip: w.tip ?? { key: 'none', params: {} },
+    dailyTip: tipOf(w.tip, wholeDays),
     tokenYield: w.tokenYield,
   };
 }
@@ -316,12 +356,12 @@ function withCritical(base: Omit<AccountSnapshot, 'criticalWindow' | 'dailyHisto
  * The account as the widget reads it, from a service snapshot. A stale snapshot carries
  * the last known values with the problem of the last read.
  */
-export function accountFromSnapshot(identity: AccountIdentity, read: ServiceSnapshotRead, problem?: AccountProblem): AccountSnapshot {
+export function accountFromSnapshot(identity: AccountIdentity, read: ServiceSnapshotRead, problem?: AccountProblem, now: Date = new Date()): AccountSnapshot {
   const { usage, fetchedAt } = read.result;
   const windows = usage.quotaWindows.map((window, i) => {
     const w = read.pacing.windows[i];
     if (!w) throw new CoreOutputError('Service snapshot: pacing window missing');
-    return windowSnapshotOf(window, w);
+    return windowSnapshotOf(window, w, now);
   });
   return withCritical({
     ...usage,

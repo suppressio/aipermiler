@@ -134,13 +134,14 @@ func TestAllFixturesAreVersionedDocuments(t *testing.T) {
 	if len(files) != 19 {
 		t.Fatalf("fixture count = %d; want 19", len(files))
 	}
-	// The service's own documents (#248, #284, #326, #339), reproduced by internal/service.
+	// The service's own documents (#248, #284, #326, #339), reproduced by internal/service;
+	// tip-params (#376) is checked by internal/pacing/advice.
 	service, err := filepath.Glob(filepath.Join("..", "..", "contract", "v1", "service", "*.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(service) != 8 {
-		t.Fatalf("service fixture count = %d; want 8", len(service))
+	if len(service) != 9 {
+		t.Fatalf("service fixture count = %d; want 9", len(service))
 	}
 	files = append(files, service...)
 	for _, file := range files {
