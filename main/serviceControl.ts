@@ -12,6 +12,7 @@ import type { ServiceAction, ServiceControlState } from '../types/ipc';
 const CORE_WAIT = '15s';
 const ACTION_TIMEOUT_MS = 45_000;
 const STATUS_TIMEOUT_MS = 20_000;
+const QUIT_STOP_TIMEOUT_MS = 20_000;
 
 /** A service command that ran and said no: the core's own reason. */
 export class ServiceActionError extends Error {
@@ -87,7 +88,8 @@ export function parseServiceActionRun(run: CoreRun, action: ServiceAction): void
 
 export interface ServiceControlClient {
   status(): Promise<ServiceControlState>;
-  act(action: ServiceAction): Promise<void>;
+  // timeoutMs: the client's limit, for a caller that cannot wait the default.
+  act(action: ServiceAction, timeoutMs?: number): Promise<void>;
 }
 
 export interface ServiceControlOptions {
@@ -102,8 +104,8 @@ export function createServiceControl(options: ServiceControlOptions): ServiceCon
     async status() {
       return parseServiceStatusRun(await run(options.binary(), ['service', 'status', '--json'], null, STATUS_TIMEOUT_MS));
     },
-    async act(action) {
-      parseServiceActionRun(await run(options.binary(), serviceActionArgs(action), null, ACTION_TIMEOUT_MS), action);
+    async act(action, timeoutMs = ACTION_TIMEOUT_MS) {
+      parseServiceActionRun(await run(options.binary(), serviceActionArgs(action), null, timeoutMs), action);
     },
   };
 }
@@ -121,17 +123,23 @@ export function createQuitStopper(control: ServiceControlClient, isAppImage: () 
   stopIfStarted(): Promise<void>;
 } {
   let started = false;
+  let stopping: Promise<void> | null = null;
   return {
+    // Every start counts, even one that failed or timed out: the core may be up anyway.
     noteAction(action, ok) {
-      if (!ok || !isAppImage()) return;
+      if (!isAppImage()) return;
       if (action === 'start') started = true;
-      if (action === 'stop') started = false;
+      if (action === 'stop' && ok) started = false;
     },
-    pending: () => started,
-    async stopIfStarted() {
-      if (!started) return;
+    pending: () => started || stopping !== null,
+    // One stop, shared by a second quit that arrives while it runs; capped so quitting
+    // never waits the full action timeout (the core's own stop bound is 15 s).
+    stopIfStarted() {
+      if (stopping) return stopping;
+      if (!started) return Promise.resolve();
       started = false;
-      await control.act('stop');
+      stopping = control.act('stop', QUIT_STOP_TIMEOUT_MS).finally(() => { stopping = null; });
+      return stopping;
     },
   };
 }

@@ -429,6 +429,7 @@ async function runServiceAction(action: ServiceAction): Promise<void> {
     return;
   }
   const answeringBefore = serviceControl?.ok === true ? serviceControl.state.answering : null;
+  transientChecks = 0;
   const error = byId('service-error', HTMLElement);
   error.hidden = true;
   serviceBusy = true;
