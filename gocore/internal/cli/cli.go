@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/suppressio/aipermiler/gocore/internal/autostart"
 	"github.com/suppressio/aipermiler/gocore/internal/buildinfo"
 	"github.com/suppressio/aipermiler/gocore/internal/claude"
 	"github.com/suppressio/aipermiler/gocore/internal/logging"
@@ -34,9 +35,12 @@ const (
 	ExitAlreadyRunning = 3
 	// ExitNotRunning indicates that `service stop` found no service: nothing to stop, not an error for an installer (#286).
 	ExitNotRunning = 4
-	// ExitStopTimeout indicates that the service was still running when `service stop` ran out of time (#286).
+	// ExitStopTimeout indicates that the service was still running when `service stop` ran out of time (#286),
+	// or did not answer yet when `service start` or `service install` ran out of time (#371).
 	ExitStopTimeout = 5
-	maxSecretBytes  = 64 * 1024
+	// ExitNotInstalled indicates that `service uninstall` or `service autostart` found no registration (#371).
+	ExitNotInstalled = 6
+	maxSecretBytes   = 64 * 1024
 )
 
 // Env supplies providers, streams and clock without process-global test state.
@@ -53,6 +57,10 @@ type Env struct {
 	// sessions and which folder it skips; empty means the real ones (CLAUDE_CONFIG_DIR or
 	// ~/.claude, and the core's probe folder). For tests.
 	ClaudeConfigDir, ClaudeProbeDir string
+	// ServiceManager and Detach replace the OS's service manager and the start of
+	// an unregistered service (`service`, #371); nil means the real ones. For tests.
+	ServiceManager autostart.Manager
+	Detach         func() error
 }
 
 // Run executes a subcommand, keeping command output on stdout and logs on stderr.
@@ -276,7 +284,12 @@ Commands:
   login <provider> [flags]         Sign in with an OAuth App (client secret on stdin)
   raw <provider> [flags]           Print the provider's raw usage response (JSON, for diagnostics)
   serve                            Run the always-on service (loopback API, one instance per user)
+  service install [flags]          Register the service for this user (starts at login) and start it (exit 0, 5 timeout)
+  service uninstall [flags]        Stop the service and remove its registration; data stays (exit 0, 6 not installed)
+  service start [flags]            Start the service, registered or not, and wait until it answers (exit 0, 5 timeout)
   service stop [flags]             Stop the running service and wait until it is gone (exit 0 stopped, 4 not running, 5 timeout)
+  service status [--json]          Registration, start at login, running, version and address (exit 0 running, 4 not running)
+  service autostart on|off         Start the service at login, or not (exit 0, 6 not installed)
   version [--json]                 Print version and platform
   paths [--json]                   Print the folders a client must know (the Claude probe folder)
   help                             Show this help

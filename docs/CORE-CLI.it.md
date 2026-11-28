@@ -17,6 +17,9 @@ aipermiler paths [--json]
 aipermiler insights claude [--json] [--days N] [--timeout <duration>]
 aipermiler serve
 aipermiler service stop [--json] [--timeout 15s]
+aipermiler service install|start [--json] [--timeout 15s]
+aipermiler service uninstall|status [--json]
+aipermiler service autostart on|off [--json]
 aipermiler help
 ```
 
@@ -304,8 +307,9 @@ Sono le fixture normative su singola riga in `gocore/contract/v1/`; quella direc
 | `1` | Errore del provider. Anche gli errori di scrittura dell'output restituiscono 1 e registrano il problema; così fa `serve` quando non riesce ad avviarsi o si ferma per un errore del listener. |
 | `2` | Errore di utilizzo: provider/comando sconosciuto, flag errati, argomenti extra, timeout o input secret non validi. |
 | `3` | Solo `serve`: un altro servizio tiene già il lock. |
-| `4` | Solo `service stop`: nessun servizio in esecuzione (niente da fermare; non è un errore per un installer). |
-| `5` | Solo `service stop`: il servizio girava ancora allo scadere del tempo. |
+| `4` | Solo `service stop` e `service status`: nessun servizio in esecuzione (niente da fermare; non è un errore per un installer). |
+| `5` | Solo `service stop`, `install`, `start`, `uninstall`: il servizio non si è fermato o non ha risposto allo scadere del tempo. |
+| `6` | Solo `service uninstall` e `service autostart`: il servizio non è registrato. |
 
 Con `--json`, gli errori di utilizzo non hanno la chiave provider. L'help è solo testuale; richiederlo con `--json` produce un documento di errore di utilizzo. Senza `--json`, help/version conservano il comportamento testuale.
 
@@ -353,6 +357,35 @@ Con `--json`, gli errori di utilizzo non hanno la chiave provider. L'help è sol
 4. Se il lock è ancora occupato quando scade `--timeout` (default 15 s, poco sopra il limite di 10 s del servizio; al massimo 5 min): exit **5** (`timeout`). Il comando non uccide nulla: cosa fare dopo (aspettare, o fermare il processo in altro modo) lo decide il chiamante.
 
 `--json` stampa un solo documento, `{ "schemaVersion": 1, "status": "stopped" | "not_running" | "timeout" }` (exit 0, 4, 5). Gli altri fallimenti (per esempio la cartella di configurazione non apribile) escono con 1 e un documento di errore; un errore d'uso esce con 2. Per un istante durante il controllo `service stop` tiene il lock lui stesso, quindi un `serve` avviato proprio allora può trovarlo occupato (exit 3) e deve riprovare, come nella finestra di avvio/arresto sopra.
+
+### Registrare il servizio: `service install|uninstall|start|status|autostart` (#371, parte di #152)
+
+```text
+aipermiler service install   [--json] [--timeout 15s]   # registra per questo utente, avvia, aspetta l'API
+aipermiler service start     [--json] [--timeout 15s]   # avvia (registrato o no), aspetta l'API
+aipermiler service status    [--json]
+aipermiler service autostart on|off [--json]
+aipermiler service uninstall [--json]                    # stop pianificato, poi toglie la registrazione
+```
+
+Il core si registra presso il gestore del sistema operativo, per l'utente corrente, senza diritti di amministratore (`internal/autostart`). Ogni gestore è pilotato con il suo strumento a riga di comando, così i test provano tutti e tre su qualsiasi OS.
+
+| OS | Registrazione | Avvio all'accesso spento | Riavvio dopo un crash |
+|---|---|---|---|
+| Linux | unit utente systemd `aipermiler-core.service`: `Restart=on-failure`, `RestartPreventExitStatus=3` (un secondo `serve` che trova il lock preso non viene riavviato), `WantedBy=default.target` | `systemctl --user disable` (la unit resta) | sì |
+| macOS | agent launchd `~/Library/LaunchAgents/com.suppressio.aipermiler.core.plist` in `gui/<uid>`, stderr in `~/Library/Logs/aipermiler-core.log` | `RunAtLoad` false, plist riscritto (senza `KeepAlive`) | sì, solo con l'avvio all'accesso acceso (`KeepAlive` `SuccessfulExit` false) |
+| Windows | valore `AIpermiler Core` sotto `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`: `"<cartella>\aipermiler-service.exe" serve` | il segno che scrivono Impostazioni > App > Avvio e Gestione attività (`…\Explorer\StartupApproved\Run`, primo byte `03`), così mostrano lo stesso stato | no: al prossimo accesso o con `service start` |
+
+- **Quale file su Linux.** Un pacchetto (#373) installa `/usr/lib/systemd/user/aipermiler-core.service`; se il binario in esecuzione è quello che la unit avvia e l'utente non ha una unit sua, `install` la abilita soltanto (`status` riporta `packaged`, `uninstall` la disabilita soltanto: il file è del pacchetto). Altrimenti (tarball, binario altrove) `install` scrive `~/.config/systemd/user/aipermiler-core.service` (o sotto `XDG_CONFIG_HOME`), che prevale su quella del pacchetto, poi `daemon-reload` e `enable --now`. La unit parte con il systemd dell'utente, al primo accesso.
+- **Windows: niente task all'accesso, niente Windows Service.** Un task di Utilità di pianificazione "all'accesso" riavvierebbe un core caduto, ma Windows 11 risponde *Accesso negato* quando un utente standard lo crea (un task giornaliero è permesso; provato nella cartella radice e in una sottocartella, VM Windows 11, #371). Un Windows Service gira fuori dalla sessione dell'utente, lontano da Gestione credenziali e dal login di Claude Code dell'utente (decisione su #152). Il valore Run è per utente, non chiede diritti di amministratore ed è ciò che Windows stesso elenca come app all'avvio. Avvia la build senza finestra `aipermiler-service.exe` (`-H windowsgui`, costruita accanto al core da `scripts/build-core.js`), così all'accesso non si apre nessuna console; `install` rifiuta se manca.
+- **`install`** registra il binario in esecuzione e lo avvia; lanciato due volte, stesso risultato (riscrive anche una registrazione che punta altrove). Rifiuta un binario dentro il mount di un'AppImage (`/tmp/.mount_*`, un percorso nuovo a ogni avvio): l'AppImage tiene il suo core per sé e il servizio viene dal `.deb` o dal tarball (decisione 7 su #152).
+- **`start`** avvia tramite il gestore quando il core è registrato (`systemctl --user start`, `launchctl kickstart`, su Windows lo stesso avvio staccato descritto qui); altrimenti avvia `serve` staccato: in una sessione sua senza terminale su Unix; su Windows senza console e fuori dal job object del chiamante (i figli dell'app e quelli di una sessione ssh stanno in job chiusi all'uscita: senza uscire dal job il core moriva con loro, VM Windows 11). Un core che già risponde non viene riavviato; uno che tiene il lock senza rispondere ancora (in avvio o in arresto) viene atteso.
+- **`install` e `start` aspettano l'API** (`/health` con il token di `api.json`) fino a `--timeout` (default 15 s, al massimo 5 min): exit **0** `running`, oppure **5** `timeout`. Mentre aspettano non prendono mai il lock del servizio, quindi non possono far uscire con 3 un `serve` in avvio; `serve` a sua volta aspetta fino a 250 ms un lock che un controllo tiene per un istante.
+- **`uninstall`** ferma il servizio con lo stop pianificato di `service stop` (un gestore che riavvia dopo un errore non riavvia un core uscito con 0), poi toglie la registrazione: exit **0** `uninstalled`. Nulla di registrato: exit **6** `not_installed`. Uno stop scaduto lascia la registrazione al suo posto (exit **5**). Dati e impostazioni restano.
+- **`autostart on|off`** accende o spegne l'avvio all'accesso e non tocca un core in esecuzione: exit **0** `on` / `off`, oppure **6** `not_installed`.
+- **`status`** legge la registrazione dal gestore e se un core gira dal core stesso (così conta anche un `serve` lanciato a mano): exit **0** in esecuzione, **4** non in esecuzione. `--json` stampa `{ "schemaVersion": 1, "manager": "systemd" | "launchd" | "run-key", "installed", "packaged", "autostart", "running", "answering", "version", "address" }`; `version` e `address` (`127.0.0.1:<porta>`) sono `null` se il core non risponde.
+- **Gli altri documenti `--json`** sono `{ "schemaVersion": 1, "status": … }` con gli stati qui sopra. Un comando del gestore che fallisce (`systemctl`, `launchctl`, `reg`) dà exit 1 con un documento di errore `unavailable` che riporta il suo exit code e il suo output; un errore d'uso dà exit 2.
+- **`AIPERMILER_CONFIG_DIR`**, se impostata, viene scritta nella unit systemd e nell'agent launchd, così il core registrato usa la cartella del comando che l'ha installato (sviluppo e test; non su Windows).
 
 ## Store
 

@@ -44,23 +44,31 @@ const binary = path.join(outDir, platform === 'win32' ? 'aipermiler.exe' : 'aipe
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
-const result = spawnSync('go', [
-  'build', '-trimpath',
-  '-ldflags', `-s -w -X github.com/suppressio/aipermiler/gocore/internal/buildinfo.Version=${version}`,
-  '-o', binary,
-  './cmd/aipermiler',
-], {
-  cwd: path.join(root, 'gocore'),
-  stdio: 'inherit',
-  env: { ...process.env, GOOS: goos, GOARCH: goarch, CGO_ENABLED: '0' },
-});
+// On Windows a second build of the same core, without a console window (-H windowsgui):
+// the scheduled task of `service install` runs it at logon, so no console stays open
+// (#371). Same name plus "-service".
+const builds = [{ output: binary, extraLdflags: '' }];
+if (platform === 'win32') builds.push({ output: binary.replace(/\.exe$/, '-service.exe'), extraLdflags: ' -H windowsgui' });
 
-if (result.error) {
-  console.error(`build-core: cannot run Go (${result.error.message}). Install Go (version in gocore/go.mod), or set AIPERMILER_CORE_BIN to a core built elsewhere.`);
-  process.exit(1);
+for (const build of builds) {
+  const result = spawnSync('go', [
+    'build', '-trimpath',
+    '-ldflags', `-s -w -X github.com/suppressio/aipermiler/gocore/internal/buildinfo.Version=${version}${build.extraLdflags}`,
+    '-o', build.output,
+    './cmd/aipermiler',
+  ], {
+    cwd: path.join(root, 'gocore'),
+    stdio: 'inherit',
+    env: { ...process.env, GOOS: goos, GOARCH: goarch, CGO_ENABLED: '0' },
+  });
+
+  if (result.error) {
+    console.error(`build-core: cannot run Go (${result.error.message}). Install Go (version in gocore/go.mod), or set AIPERMILER_CORE_BIN to a core built elsewhere.`);
+    process.exit(1);
+  }
+  if (result.status !== 0) {
+    console.error('build-core: go build failed');
+    process.exit(result.status ?? 1);
+  }
+  console.log(`build-core: ${path.relative(root, build.output)} (${goos}/${goarch}, ${version})`);
 }
-if (result.status !== 0) {
-  console.error('build-core: go build failed');
-  process.exit(result.status ?? 1);
-}
-console.log(`build-core: ${path.relative(root, binary)} (${goos}/${goarch}, ${version})`);

@@ -17,6 +17,9 @@ aipermiler paths [--json]
 aipermiler insights claude [--json] [--days N] [--timeout <duration>]
 aipermiler serve
 aipermiler service stop [--json] [--timeout 15s]
+aipermiler service install|start [--json] [--timeout 15s]
+aipermiler service uninstall|status [--json]
+aipermiler service autostart on|off [--json]
 aipermiler help
 ```
 
@@ -304,8 +307,9 @@ These are the normative single-line fixtures from `gocore/contract/v1/`; no READ
 | `1` | Provider error. Output write failures also return 1 and log the failure; so does `serve` when it cannot start or stops on a listener error. |
 | `2` | Usage error: unknown provider/command, bad flags, extra arguments, invalid timeout or secret input. |
 | `3` | `serve` only: another service already holds the lock. |
-| `4` | `service stop` only: no service was running (nothing to stop; not an error for an installer). |
-| `5` | `service stop` only: the service was still running when the time ran out. |
+| `4` | `service stop` and `service status` only: no service was running (nothing to stop; not an error for an installer). |
+| `5` | `service stop`, `install`, `start`, `uninstall` only: the service did not stop or answer when the time ran out. |
+| `6` | `service uninstall` and `service autostart` only: the service is not registered. |
 
 With `--json`, usage errors have no provider key. Help is text-only; requesting help with `--json` produces a usage-error document. Without `--json`, help/version retain their plain text behavior.
 
@@ -353,6 +357,35 @@ With `--json`, usage errors have no provider key. Help is text-only; requesting 
 4. If the lock is still held when `--timeout` ends (default 15 s, a little above the service's own 10 s bound; at most 5 min): exit **5** (`timeout`). The command does not kill anything: what to do next (wait, or stop the process by other means) is the caller's call.
 
 `--json` prints one document, `{ "schemaVersion": 1, "status": "stopped" | "not_running" | "timeout" }` (exit 0, 4, 5). Other failures (for example the config folder cannot be opened) exit 1 with an error document; a usage error exits 2. For a moment while it checks, `service stop` holds the lock itself, so a `serve` started at that very instant may find it taken (exit 3) and must retry, as in the start/stop window above.
+
+### Registering the service: `service install|uninstall|start|status|autostart` (#371, part of #152)
+
+```text
+aipermiler service install   [--json] [--timeout 15s]   # register for this user, start, wait for the API
+aipermiler service start     [--json] [--timeout 15s]   # start (registered or not), wait for the API
+aipermiler service status    [--json]
+aipermiler service autostart on|off [--json]
+aipermiler service uninstall [--json]                    # planned stop, then remove the registration
+```
+
+The core registers itself with the operating system's own manager, for the current user, with no admin rights (`internal/autostart`). Each manager is driven through its own command line tool, so the tests run all three on any OS.
+
+| OS | Registration | Start at login off | Restart after a crash |
+|---|---|---|---|
+| Linux | systemd user unit `aipermiler-core.service`: `Restart=on-failure`, `RestartPreventExitStatus=3` (a second `serve` that finds the lock taken is not restarted), `WantedBy=default.target` | `systemctl --user disable` (the unit stays) | yes |
+| macOS | launchd agent `~/Library/LaunchAgents/com.suppressio.aipermiler.core.plist` in `gui/<uid>`, stderr to `~/Library/Logs/aipermiler-core.log` | `RunAtLoad` false, plist rewritten (no `KeepAlive` either) | yes, only while the start at login is on (`KeepAlive` `SuccessfulExit` false) |
+| Windows | value `AIpermiler Core` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`: `"<folder>\aipermiler-service.exe" serve` | the mark Settings > Apps > Startup and Task Manager write (`…\Explorer\StartupApproved\Run`, first byte `03`), so both show the same state | no: the next login or `service start` |
+
+- **Which file on Linux.** A package (#373) ships `/usr/lib/systemd/user/aipermiler-core.service`; when the running binary is the one that unit starts and the user has no unit of their own, `install` only enables it (`status` reports `packaged`, `uninstall` only disables it: the package owns the file). Otherwise (a tarball, a binary somewhere else) `install` writes `~/.config/systemd/user/aipermiler-core.service` (or under `XDG_CONFIG_HOME`), which overrides the package's, then `daemon-reload` and `enable --now`. The unit starts with the user's systemd manager, at the first login.
+- **Windows: no logon task, no Windows Service.** A Task Scheduler task "at logon" would restart a crashed core, but Windows 11 answers *Access denied* when a standard user creates one (a daily task is allowed; tried in the root folder and in a subfolder, Windows 11 VM, #371). A Windows Service runs outside the user's session, away from Credential Manager and the user's Claude Code login (decision on #152). The Run value is per user, needs no admin and is what Windows itself lists as a startup app. It starts the windowless build `aipermiler-service.exe` (`-H windowsgui`, built next to the core by `scripts/build-core.js`), so no console window opens at login; `install` refuses when it is missing.
+- **`install`** registers the running binary and starts it; run twice, same result (it also rewrites a registration that points elsewhere). It refuses a binary in an AppImage mount (`/tmp/.mount_*`, a new path at each start): the AppImage keeps its bundled core for itself and the service comes from the `.deb` or the tarball (decision 7 on #152).
+- **`start`** starts through the manager when the core is registered (`systemctl --user start`, `launchctl kickstart`, on Windows the same detached start as below); otherwise it starts `serve` detached: in its own session with no terminal on Unix; on Windows with no console window and out of the caller's job object (the app's children and an ssh session's are in jobs killed on exit: without leaving the job the core died with them, Windows 11 VM). A core that already answers is not started again; one that holds the lock without answering yet (starting or stopping) is waited for.
+- **`install` and `start` wait for the API** (`/health` with the token of `api.json`) up to `--timeout` (default 15 s, at most 5 min): exit **0** `running`, or **5** `timeout`. They never take the service lock while they wait, so they cannot make a starting `serve` exit 3; `serve` itself waits up to 250 ms for a lock that a check holds for an instant.
+- **`uninstall`** stops the service with the planned stop of `service stop` (a manager that restarts on failure does not restart a core that exits 0), then removes the registration: exit **0** `uninstalled`. Nothing registered: exit **6** `not_installed`. A stop that times out leaves the registration in place (exit **5**). Data and settings stay.
+- **`autostart on|off`** turns the start at login on or off and leaves a running core alone: exit **0** `on` / `off`, or **6** `not_installed`.
+- **`status`** reads the registration from the manager and whether a core runs from the core itself (so a `serve` started by hand counts): exit **0** running, **4** not running. `--json` prints `{ "schemaVersion": 1, "manager": "systemd" | "launchd" | "run-key", "installed", "packaged", "autostart", "running", "answering", "version", "address" }`; `version` and `address` (`127.0.0.1:<port>`) are `null` unless the core answers.
+- **The other `--json` documents** are `{ "schemaVersion": 1, "status": … }` with the statuses above. A manager command that fails (`systemctl`, `launchctl`, `reg`) is exit 1 with an `unavailable` error document carrying its exit code and output; a usage error is exit 2.
+- **`AIPERMILER_CONFIG_DIR`**, when set, is written into the systemd unit and the launchd agent, so the registered core uses the folder of the command that installed it (development and tests; not on Windows).
 
 ## Store
 

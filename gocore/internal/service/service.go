@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -54,7 +55,7 @@ func Run(ctx context.Context, opts Options) error {
 
 // run is Run with the listener made by listen, so tests can hand it one that dies.
 func run(ctx context.Context, opts Options, listen func(context.Context) (net.Listener, error)) error {
-	lock, err := AcquireLock(opts.Dir)
+	lock, err := acquireLockPatiently(ctx, opts.Dir)
 	if err != nil {
 		return err
 	}
@@ -191,5 +192,27 @@ func newHTTPServer(workCtx context.Context, handler http.Handler, logger *slog.L
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       60 * time.Second,
+	}
+}
+
+// lockGrace is how long a starting service waits for a lock that `service
+// status`, `service start` or `service stop` holds for an instant while they
+// check (#371): without it a serve started in that instant would exit 3, and
+// systemd does not restart on exit 3. A real second service keeps the lock, so
+// the answer is still ErrAlreadyRunning, a quarter of a second later.
+const lockGrace = 250 * time.Millisecond
+
+func acquireLockPatiently(ctx context.Context, dir string) (*Lock, error) {
+	deadline := time.Now().Add(lockGrace)
+	for {
+		lock, err := AcquireLock(dir)
+		if !errors.Is(err, ErrAlreadyRunning) || time.Now().After(deadline) {
+			return lock, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
 }

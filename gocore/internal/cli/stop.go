@@ -13,15 +13,12 @@ import (
 
 const maxStopTimeout = 5 * time.Minute
 
-// runService dispatches `service <action>`; stop is the only action (#286).
-func runService(env Env, args []string, jsonMode bool) int {
-	if len(args) == 0 || args[0] != "stop" {
-		return usageError(env, jsonMode, "service needs stop")
-	}
+// runStop is `service stop` (#286).
+func runStop(env Env, args []string, jsonMode bool) int {
 	flags := newFlags("service stop")
 	jsonFlag := flags.Bool("json", false, "Print the versioned JSON document")
 	timeout := flags.Duration("timeout", service.DefaultStopTimeout, "How long to wait for the service to stop")
-	if err := flags.Parse(args[1:]); err != nil {
+	if err := flags.Parse(args); err != nil {
 		return flagError(env, jsonMode, err)
 	}
 	// Parsing stops at the first positional argument: the pre-parse guess of
