@@ -136,3 +136,29 @@ func TestLaunchdStartLoadsAnAgentThatIsNotLoaded(t *testing.T) {
 		t.Error("the second kickstart failed too: want an error")
 	}
 }
+
+func TestLaunchdInstallRetriesABootstrapWhileTheOldJobGoes(t *testing.T) {
+	t.Parallel()
+	fake, plist, m := newLaunchd(t, "/usr/local/bin/aipermiler-core")
+	fake.answerOnce("launchctl bootstrap", "Bootstrap failed: 5: Input/output error", 5)
+	if err := m.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"launchctl bootout gui/501/com.suppressio.aipermiler.core",
+		"launchctl bootstrap gui/501 " + plist,
+		"launchctl bootstrap gui/501 " + plist,
+	}
+	if got := fake.commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
+
+func TestLaunchdInstallGivesUpOnAPersistentBootstrapFailure(t *testing.T) {
+	t.Parallel()
+	fake, _, m := newLaunchd(t, "/usr/local/bin/aipermiler-core")
+	fake.answer("launchctl bootstrap", "Bootstrap failed: 5: Input/output error", 5)
+	if err := m.Install(t.Context()); err == nil {
+		t.Fatal("install succeeded")
+	}
+}

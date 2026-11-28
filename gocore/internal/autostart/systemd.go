@@ -31,14 +31,14 @@ func (s systemd) systemctl(ctx context.Context, args ...string) (string, error) 
 func UnitFile(exe, configDir string) string {
 	env := ""
 	if configDir != "" {
-		env = "Environment=" + systemdQuote("AIPERMILER_CONFIG_DIR="+configDir) + "\n"
+		env = "Environment=" + systemdQuote("AIPERMILER_CONFIG_DIR="+configDir, false) + "\n"
 	}
 	return "[Unit]\n" +
 		"Description=AIpermiler core service\n" +
 		"Documentation=https://github.com/suppressio/aipermiler/blob/main/docs/CORE-CLI.md\n" +
 		"\n[Service]\n" +
 		env +
-		"ExecStart=" + systemdQuote(exe) + " serve\n" +
+		"ExecStart=" + systemdQuote(exe, true) + " serve\n" +
 		"Restart=on-failure\n" +
 		"RestartSec=5\n" +
 		"RestartPreventExitStatus=3\n" +
@@ -46,11 +46,15 @@ func UnitFile(exe, configDir string) string {
 		"WantedBy=default.target\n"
 }
 
-// systemdQuote quotes one ExecStart word: backslash and double quote escaped,
-// % doubled (systemd's specifier character).
-func systemdQuote(word string) string {
-	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%")
-	return `"` + r.Replace(word) + `"`
+// systemdQuote quotes one word of a unit line: backslash and double quote
+// escaped, % doubled (systemd's specifier character); on an ExecStart line $
+// is doubled too (systemd expands $VAR there, not in Environment=).
+func systemdQuote(word string, exec bool) string {
+	pairs := []string{`\`, `\\`, `"`, `\"`, "%", "%%"}
+	if exec {
+		pairs = append(pairs, "$", "$$")
+	}
+	return `"` + strings.NewReplacer(pairs...).Replace(word) + `"`
 }
 
 // packagedFor reports whether the package's unit runs this very binary.
@@ -60,12 +64,17 @@ func (s systemd) packagedFor(exe string) bool {
 		return false
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		value, ok := strings.CutPrefix(strings.TrimSpace(line), "ExecStart=")
-		if !ok {
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(key) != "ExecStart" {
 			continue
 		}
 		fields := strings.Fields(value)
-		return len(fields) > 0 && sameFile(strings.Trim(fields[0], `"`), exe)
+		if len(fields) == 0 {
+			return false
+		}
+		// The path may carry systemd's prefixes (- @ : + !) and quotes.
+		path := strings.Trim(strings.TrimLeft(strings.Trim(fields[0], `"`), "-@:+!"), `"`)
+		return sameFile(path, exe)
 	}
 	return false
 }
@@ -101,7 +110,9 @@ func (s systemd) Install(ctx context.Context) error {
 	return err
 }
 
-func (s systemd) installed() bool { return exists(s.userUnit()) || exists(s.packagedUnit()) }
+// installed: the user's own unit, or the package's when it runs this binary
+// (a package unit that starts another binary is not ours to drive).
+func (s systemd) installed() bool { return exists(s.userUnit()) || s.packagedFor(s.env.Exe) }
 
 func (s systemd) Uninstall(ctx context.Context) error {
 	if !s.installed() {
@@ -146,13 +157,24 @@ func (s systemd) State(ctx context.Context) (State, error) {
 		return state, nil
 	}
 	state.Packaged = !exists(s.userUnit())
-	// is-enabled exits non-zero for every state but enabled: its output says which.
+	// is-enabled exits non-zero for every state but enabled: its output says
+	// which. Anything else (no user manager to reach) is an error, not "off".
 	out, err := s.systemctl(ctx, "is-enabled", UnitName)
 	var exitErr *ExitError
 	if err != nil && !errors.As(err, &exitErr) {
 		return State{}, err
 	}
-	state.Autostart = strings.TrimSpace(out) == "enabled"
+	answer := strings.TrimSpace(out)
+	switch answer {
+	case "enabled", "enabled-runtime":
+		state.Autostart = true
+	case "disabled", "static", "indirect", "linked", "linked-runtime", "masked", "masked-runtime", "generated", "transient", "alias":
+	default:
+		if err != nil {
+			return State{}, err
+		}
+		return State{}, fmt.Errorf("systemctl is-enabled: unexpected answer %q", answer)
+	}
 	return state, nil
 }
 

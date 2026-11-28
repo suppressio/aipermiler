@@ -84,16 +84,20 @@ func parseServiceFlags(env Env, name string, args []string, jsonMode *bool, with
 	if withTimeout {
 		flags.DurationVar(&timeout, "timeout", defaultStartTimeout, "How long to wait for the service to answer")
 	}
-	// The positional arguments come first (`autostart on --json`).
+	// Positional arguments and flags in any order (`autostart on --json`,
+	// `autostart --json on`): flag.Parse stops at the first non-flag.
 	rest := args
 	var values []string
-	for len(values) < positional && len(rest) > 0 && len(rest[0]) > 0 && rest[0][0] != '-' {
-		values, rest = append(values, rest[0]), rest[1:]
+	for {
+		if err := flags.Parse(rest); err != nil {
+			return 0, nil, flagError(env, *jsonMode, err), false
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		values, rest = append(values, flags.Arg(0)), flags.Args()[1:]
 	}
-	if err := flags.Parse(rest); err != nil {
-		return 0, nil, flagError(env, *jsonMode, err), false
-	}
-	if flags.NArg() != 0 || len(values) != positional {
+	if len(values) != positional {
 		return 0, nil, usageError(env, *jsonMode, "Unexpected arguments"), false
 	}
 	*jsonMode = *jsonFlag
@@ -128,6 +132,9 @@ func runStartLike(env Env, action string, args []string, jsonMode bool) int {
 		return stopFailure(env, jsonMode, err)
 	}
 	if action == "install" {
+		if code, ok := tools.stopUnmanaged(env, jsonMode); !ok {
+			return code
+		}
 		if err := tools.manager.Install(tools.ctx); err != nil {
 			return stopFailure(env, jsonMode, err)
 		}
@@ -147,6 +154,29 @@ func runStartLike(env Env, action string, args []string, jsonMode bool) int {
 		return printStatus(env, jsonMode, "timeout", "The service did not answer in time", ExitStopTimeout)
 	}
 	return printStatus(env, jsonMode, "running", "The service is running", ExitOK)
+}
+
+// stopUnmanaged stops, before an install, a core that runs while nothing is
+// registered (a detached `service start`, a `serve` by hand): it holds the
+// lock, so the manager's own core would exit 3 and stay down (systemd does not
+// restart exit 3), and nothing would restart the unmanaged one. A core the
+// manager already runs is left alone.
+func (tools serviceTools) stopUnmanaged(env Env, jsonMode bool) (int, bool) {
+	state, err := tools.manager.State(tools.ctx)
+	if err != nil {
+		return stopFailure(env, jsonMode, err), false
+	}
+	if state.Installed {
+		return 0, true
+	}
+	stopped, err := service.Stop(tools.ctx, service.StopOptions{Dir: tools.dir})
+	if err != nil {
+		return stopFailure(env, jsonMode, err), false
+	}
+	if stopped == service.StopTimeout {
+		return printStatus(env, jsonMode, "timeout", "The running service did not stop in time: nothing was installed", ExitStopTimeout), false
+	}
+	return 0, true
 }
 
 func (tools serviceTools) start() error {
