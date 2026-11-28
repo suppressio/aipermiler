@@ -27,6 +27,8 @@ import { at } from '../tests/support/at';
 const FIXTURES = path.join(__dirname, '..', '..', 'gocore', 'contract', 'v1');
 const fixture = (name: string): string => fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8');
 const IDENTITY = { accountId: 'a1', provider: 'codex' as const, label: 'Work' };
+// The fixture's own moment (its fetchedAt): the calendar days to each reset count from it.
+const FIXTURE_NOW = new Date('2026-11-04T14:55:00Z');
 
 function unusableReason(fn: () => unknown): string {
   try {
@@ -50,7 +52,7 @@ test('snapshot fixture: usage document as /usage reads it, pacing in the windows
 });
 
 test('snapshot fixture: mapped to the widget types, exact values (I-4), null stays null (I-5)', () => {
-  const account = accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, fixture('service/snapshot'), 'fake'));
+  const account = accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, fixture('service/snapshot'), 'fake'), undefined, FIXTURE_NOW);
   assert.equal(account.accountId, 'a1');
   assert.equal(account.stale, false);
   assert.equal(account.lastUpdatedAt, '2026-11-04T14:55:00Z');
@@ -81,11 +83,15 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.deepEqual(weekly.todayBudget, { budget: 16, usedToday: 10 });
   assert.equal(weekly.efficiencyIndex, 1.1607142857142858);
   assert.equal(weekly.estimatedAutonomyWorkingDays, 5.055555555555555);
-  assert.equal(weekly.daysUntilReset, 3.75);
+  // Whole calendar days to the reset, as budget.daysUntilReset showed them (#376): the
+  // core's 3.75 is in 24-hour days on a rolling window; R keeps its decimal.
+  assert.equal(weekly.daysUntilReset, 4);
+  assert.equal(account.daysUntilReset, 4);
   assert.equal(weekly.preliminary, false);
   assert.deepEqual(weekly.deltaStats, { peak: 15, avg: 10, streakUnderBudget: 3 });
   assert.deepEqual(weekly.efficiencyRating, { stars: 5, avgRatio: 1.746031746031746 });
-  assert.deepEqual(weekly.dailyTip, { key: 'rating', params: { average: 1.746031746031746, stars: 5 } });
+  // The tip as the texts name its numbers, rounded as budget.ts did (#376).
+  assert.deepEqual(weekly.dailyTip, { key: 'rating', params: { avgRatio: 1.75, stars: 5 } });
   assert.equal(weekly.chart.length, 9);
   assert.deepEqual(at(weekly.chart, 4), { date: '2026-11-02', delta: 10, fullShare: 14.285714285714286, dayUnit: 1, budget: 15.833333333333334, upcoming: false, overBudget: false });
   assert.equal(weekly.tokenYield, null);
@@ -125,11 +131,66 @@ test('verdict numbers follow the rule that decided it (§3.10)', () => {
 test('local insights of the snapshot reach the window (yield) and the tip (cause)', () => {
   const body = withWeekly((w) => {
     w.tokenYield = { tokensPerPercent: 12000, trendPercent: -4.5, daysCompared: 6 };
-    w.tip = { key: 'cause', params: { highDaysHighContextPercent: 70, lowDaysHighContextPercent: 20 } };
+    w.tip = { key: 'cause', params: { highPercent: 70, lowPercent: 20, days: 6 } };
   });
   const weekly = at(accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, body, 'fake')).windows, 1);
   assert.deepEqual(weekly.tokenYield, { tokensPerPercent: 12000, trendPercent: -4.5, daysCompared: 6 });
-  assert.deepEqual(weekly.dailyTip, { key: 'cause', params: { highDaysHighContextPercent: 70, lowDaysHighContextPercent: 20 } });
+  assert.deepEqual(weekly.dailyTip, { key: 'cause', params: { highPercent: 70, lowPercent: 20, days: 6 } });
+});
+
+// The renderer's tip texts, read from the dictionaries' source: the renderer is a
+// separate ES-module project the main tests cannot import.
+function tipTexts(locale: 'en' | 'it'): Map<string, string> {
+  const source = fs.readFileSync(path.join(__dirname, '..', '..', 'renderer', 'i18n', `${locale}.ts`), 'utf8');
+  const texts = new Map<string, string>();
+  for (const m of source.matchAll(/'tips\.(\w+)':\s*(['"])((?:\\.|(?!\2).)*)\2/g)) {
+    const [, key, , text] = m;
+    if (key !== undefined && text !== undefined) texts.set(key, text);
+  }
+  return texts;
+}
+
+const tipOfWeekly = (tip: unknown): { key: string; params: Record<string, number> } =>
+  at(accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, withWeekly((w) => { w.tip = tip; }), 'fake'), undefined, FIXTURE_NOW).windows, 1).dailyTip;
+
+test('#376: every tip the core sends fills every placeholder of its text, in EN and IT', () => {
+  // The core's parameter names per tip, the contract its Go test checks.
+  const contract = (JSON.parse(fixture('service/tip-params')) as { tips: Record<string, string[]> }).tips;
+  assert.deepEqual(Object.keys(contract).sort(), ['autonomy', 'cause', 'nearReset', 'nearResetToday', 'rating']);
+  for (const locale of ['en', 'it'] as const) {
+    const texts = tipTexts(locale);
+    for (const [key, names] of Object.entries(contract)) {
+      const text = texts.get(key);
+      assert.ok(text, `${locale}: no text tips.${key}`);
+      const tip = tipOfWeekly({ key, params: Object.fromEntries(names.map((n) => [n, 1.2345])) });
+      assert.equal(tip.key, key);
+      // {window} is the window's label, filled by the renderer itself (formatTip).
+      const placeholders = [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((n) => n !== 'window');
+      for (const name of placeholders) {
+        assert.ok(name !== undefined && Number.isFinite(tip.params[name]), `${locale}: tips.${key} needs {${String(name)}}, the tip has ${JSON.stringify(tip.params)}`);
+      }
+    }
+  }
+});
+
+test('#376: tip numbers are rounded as budget.ts did; days to reset are whole calendar days', () => {
+  assert.deepEqual(tipOfWeekly({ key: 'autonomy', params: { autonomy: 2.4444, workingUnitsToReset: 3.75, reduction: 34.8148 } }),
+    { key: 'autonomy', params: { autonomyDays: 2.4, daysToReset: 3.8, reductionPercent: 35 } });
+  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 4, average: 1.1234 } }),
+    { key: 'rating', params: { stars: 4, avgRatio: 1.12 } });
+  // The core's days are 24-hour days on a rolling window (1.75 here); the text says
+  // calendar days, as the window's "days to reset" (4 from the fixture's moment).
+  assert.deepEqual(tipOfWeekly({ key: 'nearReset', params: { days: 1.75, used: 81.25 } }),
+    { key: 'nearReset', params: { days: 4, utilization: 81.3 } });
+  assert.deepEqual(tipOfWeekly({ key: 'nearResetToday', params: { days: 0.4, used: 90 } }),
+    { key: 'nearResetToday', params: { days: 4, utilization: 90 } });
+  assert.deepEqual(tipOfWeekly({ key: 'cause', params: { highPercent: 70.4, lowPercent: 19.6, days: 6 } }),
+    { key: 'cause', params: { highPercent: 70, lowPercent: 20, days: 6 } });
+});
+
+test('#376: a tip without the numbers its text needs is no tip, never a raw placeholder', () => {
+  assert.deepEqual(tipOfWeekly({ key: 'autonomy', params: { autonomyDays: 2, daysToReset: 3, reductionPercent: 30 } }), { key: 'none', params: {} });
+  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 5 } }), { key: 'none', params: {} });
 });
 
 test('#73 / E3: an exhausted window has no tip and the verdict says exhausted', () => {
