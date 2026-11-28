@@ -314,3 +314,22 @@ func TestServiceUninstallOfThePackagedUnitSaysDisabled(t *testing.T) {
 		t.Errorf("exit = %d, out = %q", code, out)
 	}
 }
+
+// A refused install must not leave the user without the core it stopped.
+func TestServiceInstallFailureRestartsTheCoreItStopped(t *testing.T) {
+	m := newManager(t)
+	t.Setenv("AIPERMILER_CONFIG_DIR", m.dir)
+	if code, _, _ := runSvc(t, m, "start"); code != cli.ExitOK {
+		t.Fatal("detached start failed")
+	}
+	m.installErr = autostart.ErrTemporaryLocation
+	if code, _, _ := runSvc(t, m, "install", "--json"); code != cli.ExitProviderError {
+		t.Fatalf("install exit = %d, want 1", code)
+	}
+	if got := strings.Join(m.calls, ","); got != "detach,install,detach" {
+		t.Errorf("calls = %s, want detach,install,detach", got)
+	}
+	if code, doc := status(t, m); code != cli.ExitOK || !doc.Running {
+		t.Errorf("after the failed install: exit = %d, doc = %+v", code, doc)
+	}
+}

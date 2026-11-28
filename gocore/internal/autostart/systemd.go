@@ -166,9 +166,10 @@ func (s systemd) State(ctx context.Context) (State, error) {
 	}
 	answer := strings.TrimSpace(out)
 	switch answer {
-	case "enabled", "enabled-runtime":
+	case "enabled":
 		state.Autostart = true
-	case "disabled", "static", "indirect", "linked", "linked-runtime", "masked", "masked-runtime", "generated", "transient", "alias":
+	// enabled-runtime is gone at the next boot: not a start at login.
+	case "enabled-runtime", "disabled", "static", "indirect", "linked", "linked-runtime", "masked", "masked-runtime", "generated", "transient", "alias":
 	default:
 		if err != nil {
 			return State{}, err
