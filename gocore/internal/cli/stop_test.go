@@ -90,7 +90,7 @@ func TestServiceStopUsageErrors(t *testing.T) {
 			t.Errorf("service stop %v exit = %d; want %d", args, code, cli.ExitUsage)
 		}
 	}
-	for _, args := range [][]string{{"service"}, {"service", "start"}} {
+	for _, args := range [][]string{{"service"}, {"service", "restart"}} {
 		var out, errOut bytes.Buffer
 		env := cli.Env{Providers: provider.Registry{}, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Context: t.Context()}
 		if code := cli.RunWith(env, args); code != cli.ExitUsage {

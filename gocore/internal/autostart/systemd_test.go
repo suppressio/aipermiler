@@ -1,0 +1,254 @@
+package autostart_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/suppressio/aipermiler/gocore/internal/autostart"
+)
+
+type systemdFixture struct {
+	fake     *fakeRunner
+	userDir  string
+	packaged string
+	manager  autostart.Manager
+}
+
+func newSystemd(t *testing.T, exe string) systemdFixture {
+	t.Helper()
+	root := t.TempDir()
+	f := systemdFixture{fake: newFake(), userDir: filepath.Join(root, "home", ".config", "systemd", "user"), packaged: filepath.Join(root, "usr", "lib", "systemd", "user")}
+	f.manager = autostart.NewSystemd(autostart.Env{Exe: exe, Run: f.fake, UnitDir: f.userDir, PackagedUnitDir: f.packaged})
+	return f
+}
+
+func TestSystemdInstallWritesTheUserUnitAndEnablesIt(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/home/u/apps/AI permiler/aipermiler-core")
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(f.userDir, "aipermiler-core.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := string(data)
+	for _, line := range []string{
+		`ExecStart="/home/u/apps/AI permiler/aipermiler-core" serve`,
+		"Restart=on-failure",
+		"RestartPreventExitStatus=3",
+		"WantedBy=default.target",
+	} {
+		if !strings.Contains(unit, line+"\n") {
+			t.Errorf("unit has no %q:\n%s", line, unit)
+		}
+	}
+	want := []string{"systemctl --user daemon-reload", "systemctl --user enable --now aipermiler-core.service"}
+	if got := f.fake.commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+	// Idempotent: the same file, the same commands.
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := os.ReadFile(filepath.Join(f.userDir, "aipermiler-core.service"))
+	if string(again) != unit {
+		t.Error("a second install changed the unit")
+	}
+	if got := f.fake.commands(); !slices.Equal(got, append(want, want...)) {
+		t.Errorf("second install commands = %q", got)
+	}
+}
+
+func TestSystemdUnitCarriesTheConfigOverride(t *testing.T) {
+	t.Parallel()
+	if unit := autostart.UnitFile("/x/aipermiler-core", "/tmp/dev 1"); !strings.Contains(unit, `Environment="AIPERMILER_CONFIG_DIR=/tmp/dev 1"`+"\n") {
+		t.Errorf("unit:\n%s", unit)
+	}
+	if unit := autostart.UnitFile("/x/aipermiler-core", ""); strings.Contains(unit, "Environment") {
+		t.Errorf("no override, unit:\n%s", unit)
+	}
+}
+
+func TestSystemdExecStartEscaping(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, `/opt/50%/a"b\c`)
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(f.userDir, "aipermiler-core.service"))
+	if want := `ExecStart="/opt/50%%/a\"b\\c" serve`; !strings.Contains(string(data), want+"\n") {
+		t.Errorf("unit has no %q:\n%s", want, data)
+	}
+}
+
+func TestSystemdInstallUsesThePackagedUnitForThePackagedBinary(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/usr/bin/aipermiler-core")
+	writePackaged(t, f.packaged)
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.userDir, "aipermiler-core.service")); !os.IsNotExist(err) {
+		t.Errorf("a user unit was written next to the packaged one: %v", err)
+	}
+	want := []string{"systemctl --user enable --now aipermiler-core.service"}
+	if got := f.fake.commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
+
+func TestSystemdInstallOfAnotherBinaryOverridesThePackagedUnit(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/home/u/core/aipermiler-core")
+	writePackaged(t, f.packaged)
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(f.userDir, "aipermiler-core.service"))
+	if err != nil || !strings.Contains(string(data), `ExecStart="/home/u/core/aipermiler-core" serve`) {
+		t.Fatalf("user unit = %q, %v", data, err)
+	}
+}
+
+func TestSystemdRefusesATemporaryAppImageMount(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/tmp/.mount_AIpermXYZ/resources/core/aipermiler-core")
+	if err := f.manager.Install(t.Context()); !autostart.IsTemporaryLocation(err) {
+		t.Fatalf("err = %v, want a temporary location error", err)
+	}
+	if got := f.fake.commands(); len(got) != 0 {
+		t.Errorf("commands ran: %q", got)
+	}
+}
+
+func TestSystemdState(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/home/u/core/aipermiler-core")
+	state, err := f.manager.State(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state != (autostart.State{Manager: "systemd"}) {
+		t.Errorf("no unit: state = %+v", state)
+	}
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.fake.answer("systemctl --user is-enabled", "enabled\n", 0)
+	if state, _ = f.manager.State(t.Context()); state != (autostart.State{Manager: "systemd", Installed: true, Autostart: true}) {
+		t.Errorf("enabled: state = %+v", state)
+	}
+	f.fake.answer("systemctl --user is-enabled", "disabled\n", 1)
+	if state, _ = f.manager.State(t.Context()); state != (autostart.State{Manager: "systemd", Installed: true}) {
+		t.Errorf("disabled: state = %+v", state)
+	}
+}
+
+func TestSystemdPackagedState(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/usr/bin/aipermiler-core")
+	writePackaged(t, f.packaged)
+	f.fake.answer("systemctl --user is-enabled", "disabled\n", 1)
+	state, err := f.manager.State(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state != (autostart.State{Manager: "systemd", Installed: true, Packaged: true}) {
+		t.Errorf("state = %+v", state)
+	}
+}
+
+func TestSystemdUninstall(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/home/u/core/aipermiler-core")
+	if err := f.manager.Uninstall(t.Context()); !autostart.IsNotInstalled(err) {
+		t.Fatalf("nothing installed: err = %v", err)
+	}
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.fake.commands())
+	if err := f.manager.Uninstall(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.userDir, "aipermiler-core.service")); !os.IsNotExist(err) {
+		t.Errorf("unit left: %v", err)
+	}
+	want := []string{"systemctl --user disable --now aipermiler-core.service", "systemctl --user daemon-reload"}
+	if got := f.fake.commands()[before:]; !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
+
+func TestSystemdUninstallOfThePackagedUnitOnlyDisablesIt(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/usr/bin/aipermiler-core")
+	writePackaged(t, f.packaged)
+	if err := f.manager.Uninstall(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"systemctl --user disable --now aipermiler-core.service"}
+	if got := f.fake.commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(f.packaged, "aipermiler-core.service")); err != nil {
+		t.Errorf("the packaged unit is the package's: %v", err)
+	}
+}
+
+func TestSystemdStartAndAutostart(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/home/u/core/aipermiler-core")
+	if err := f.manager.Start(t.Context()); !autostart.IsNotInstalled(err) {
+		t.Fatalf("start without unit: err = %v", err)
+	}
+	if err := f.manager.SetAutostart(t.Context(), true); !autostart.IsNotInstalled(err) {
+		t.Fatalf("autostart without unit: err = %v", err)
+	}
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.fake.commands())
+	for _, step := range []func() error{
+		func() error { return f.manager.Start(t.Context()) },
+		func() error { return f.manager.SetAutostart(t.Context(), false) },
+		func() error { return f.manager.SetAutostart(t.Context(), true) },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{
+		"systemctl --user start aipermiler-core.service",
+		"systemctl --user disable aipermiler-core.service",
+		"systemctl --user enable aipermiler-core.service",
+	}
+	if got := f.fake.commands()[before:]; !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
+
+func TestSystemdFailureCarriesTheCommandOutput(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/home/u/core/aipermiler-core")
+	f.fake.answer("systemctl --user enable", "Failed to connect to bus: No medium found", 1)
+	err := f.manager.Install(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "Failed to connect to bus") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func writePackaged(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unit := "[Service]\nExecStart=/usr/bin/aipermiler-core serve\n"
+	if err := os.WriteFile(filepath.Join(dir, "aipermiler-core.service"), []byte(unit), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

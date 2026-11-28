@@ -1,0 +1,184 @@
+package autostart
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// UnitName is the systemd user unit's name, the same packaged or written here.
+const UnitName = "aipermiler-core.service"
+
+type systemd struct{ env Env }
+
+// NewSystemd returns the Linux manager: a systemd user unit. The core package
+// ships it in PackagedUnitDir; otherwise (tarball, or another binary than the
+// packaged one) Install writes it in UnitDir, where it overrides the packaged one.
+func NewSystemd(env Env) Manager { return systemd{env} }
+
+func (s systemd) userUnit() string     { return filepath.Join(s.env.UnitDir, UnitName) }
+func (s systemd) packagedUnit() string { return filepath.Join(s.env.PackagedUnitDir, UnitName) }
+
+func (s systemd) systemctl(ctx context.Context, args ...string) (string, error) {
+	return s.env.Run.Run(ctx, "systemctl", append([]string{"--user"}, args...)...)
+}
+
+// UnitFile is the unit for a binary: restarted on failure, except when another
+// core already holds the lock (exit 3).
+func UnitFile(exe, configDir string) string {
+	env := ""
+	if configDir != "" {
+		env = "Environment=" + systemdQuote("AIPERMILER_CONFIG_DIR="+configDir) + "\n"
+	}
+	return "[Unit]\n" +
+		"Description=AIpermiler core service\n" +
+		"Documentation=https://github.com/suppressio/aipermiler/blob/main/docs/CORE-CLI.md\n" +
+		"\n[Service]\n" +
+		env +
+		"ExecStart=" + systemdQuote(exe) + " serve\n" +
+		"Restart=on-failure\n" +
+		"RestartSec=5\n" +
+		"RestartPreventExitStatus=3\n" +
+		"\n[Install]\n" +
+		"WantedBy=default.target\n"
+}
+
+// systemdQuote quotes one ExecStart word: backslash and double quote escaped,
+// % doubled (systemd's specifier character).
+func systemdQuote(word string) string {
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%")
+	return `"` + r.Replace(word) + `"`
+}
+
+// packagedFor reports whether the package's unit runs this very binary.
+func (s systemd) packagedFor(exe string) bool {
+	data, err := os.ReadFile(s.packagedUnit())
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		value, ok := strings.CutPrefix(strings.TrimSpace(line), "ExecStart=")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(value)
+		return len(fields) > 0 && sameFile(strings.Trim(fields[0], `"`), exe)
+	}
+	return false
+}
+
+func sameFile(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func (s systemd) Install(ctx context.Context) error {
+	exe := s.env.Exe
+	if temporaryLocation(exe) {
+		return ErrTemporaryLocation
+	}
+	if !s.packagedFor(exe) || exists(s.userUnit()) {
+		if err := writeFileAtomic(s.userUnit(), []byte(UnitFile(exe, s.env.ConfigDir))); err != nil {
+			return err
+		}
+		if _, err := s.systemctl(ctx, "daemon-reload"); err != nil {
+			return err
+		}
+	}
+	_, err := s.systemctl(ctx, "enable", "--now", UnitName)
+	return err
+}
+
+func (s systemd) installed() bool { return exists(s.userUnit()) || exists(s.packagedUnit()) }
+
+func (s systemd) Uninstall(ctx context.Context) error {
+	if !s.installed() {
+		return ErrNotInstalled
+	}
+	if _, err := s.systemctl(ctx, "disable", "--now", UnitName); err != nil {
+		return err
+	}
+	if !exists(s.userUnit()) {
+		return nil
+	}
+	if err := os.Remove(s.userUnit()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", s.userUnit(), err)
+	}
+	_, err := s.systemctl(ctx, "daemon-reload")
+	return err
+}
+
+func (s systemd) Start(ctx context.Context) error {
+	if !s.installed() {
+		return ErrNotInstalled
+	}
+	_, err := s.systemctl(ctx, "start", UnitName)
+	return err
+}
+
+func (s systemd) SetAutostart(ctx context.Context, on bool) error {
+	if !s.installed() {
+		return ErrNotInstalled
+	}
+	verb := "disable"
+	if on {
+		verb = "enable"
+	}
+	_, err := s.systemctl(ctx, verb, UnitName)
+	return err
+}
+
+func (s systemd) State(ctx context.Context) (State, error) {
+	state := State{Manager: "systemd", Installed: s.installed()}
+	if !state.Installed {
+		return state, nil
+	}
+	state.Packaged = !exists(s.userUnit())
+	// is-enabled exits non-zero for every state but enabled: its output says which.
+	out, err := s.systemctl(ctx, "is-enabled", UnitName)
+	var exitErr *ExitError
+	if err != nil && !errors.As(err, &exitErr) {
+		return State{}, err
+	}
+	state.Autostart = strings.TrimSpace(out) == "enabled"
+	return state, nil
+}
+
+// writeFileAtomic writes through a temporary file in the same folder, so a
+// crash never leaves half a unit for the manager to read.
+func writeFileAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil { //nolint:gosec // a unit or agent file is not secret; the manager must read it
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}

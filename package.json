@@ -61,7 +61,8 @@
         "to": "core",
         "filter": [
           "aipermiler",
-          "aipermiler.exe"
+          "aipermiler.exe",
+          "aipermiler-service.exe"
         ]
       }
     ],
