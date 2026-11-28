@@ -42,6 +42,9 @@ export function parseServiceStatusRun(run: CoreRun): ServiceControlState {
   if (typeof doc.manager !== 'string' || flags.some((f) => typeof doc[f] !== 'boolean') || (doc.version !== null && typeof doc.version !== 'string')) {
     throw new CoreOutputError('Core service status document: a field is missing or has the wrong type');
   }
+  if ((run.exitCode === 0) !== (doc.running === true)) {
+    throw new CoreOutputError('Core service status document: running does not match the exit code');
+  }
   return {
     manager: doc.manager,
     installed: doc.installed === true,
@@ -101,6 +104,34 @@ export function createServiceControl(options: ServiceControlOptions): ServiceCon
     },
     async act(action) {
       parseServiceActionRun(await run(options.binary(), serviceActionArgs(action), null, ACTION_TIMEOUT_MS), action);
+    },
+  };
+}
+
+/**
+ * An AppImage runs from a temporary mount that goes away when the app quits: a core it
+ * started detached would then crash (SIGBUS, seen on Linux) the moment it needs a page
+ * of its binary. So a core this app started from an AppImage is stopped, with the
+ * planned stop, before the app quits. Outside an AppImage the core is the user's
+ * service and outlives the app.
+ */
+export function createQuitStopper(control: ServiceControlClient, isAppImage: () => boolean): {
+  noteAction(action: ServiceAction, ok: boolean): void;
+  pending(): boolean;
+  stopIfStarted(): Promise<void>;
+} {
+  let started = false;
+  return {
+    noteAction(action, ok) {
+      if (!ok || !isAppImage()) return;
+      if (action === 'start') started = true;
+      if (action === 'stop') started = false;
+    },
+    pending: () => started,
+    async stopIfStarted() {
+      if (!started) return;
+      started = false;
+      await control.act('stop');
     },
   };
 }

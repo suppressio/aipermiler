@@ -11,7 +11,7 @@ import { windowLabel } from './windowLabel.js';
 import { renewalFromProvider } from './renewal.js';
 import { usageSourceLine } from './usageSource.js';
 import { isLoginInProgressError } from './copilotLogin.js';
-import { serviceBanner, serviceView } from './serviceSection.js';
+import { coreDraftDirty, mergeAfterServiceChange, serviceBanner, serviceView } from './serviceSection.js';
 
 declare global {
   interface Window {
@@ -400,6 +400,21 @@ async function refreshServiceControl(): Promise<void> {
   serviceControl = await window.aipermiler.getServiceControl();
   renderServiceCard();
   renderServiceNotice();
+  scheduleTransientRecheck();
+}
+
+// A core starting or stopping (it holds the lock, its API does not answer yet) settles
+// in a few seconds: read the state again then, so the controls do not stay disabled.
+let transientChecks = 0;
+function scheduleTransientRecheck(): void {
+  const transient = serviceControl?.ok === true && serviceControl.state.running && !serviceControl.state.answering;
+  if (!transient) {
+    transientChecks = 0;
+    return;
+  }
+  if (transientChecks >= 10) return;
+  transientChecks++;
+  setTimeout(() => { runGuarded(refreshServiceControl()); }, 3000);
 }
 
 // One action on the service. Its effect is immediate (no Save): the OS registration
@@ -407,6 +422,13 @@ async function refreshServiceControl(): Promise<void> {
 // again from where they now live, so they become editable (or read-only) without
 // reopening Settings; the unsaved changes of the other sections are kept.
 async function runServiceAction(action: ServiceAction): Promise<void> {
+  // A stop makes the accounts read-only again and reloads them: unsaved changes to
+  // them would be lost, so ask first.
+  if ((action === 'stop' || action === 'uninstall') && settings && savedSettings && coreDraftDirty(settings, savedSettings)
+    && !window.confirm(t('settings.serviceCard.discardConfirm'))) {
+    return;
+  }
+  const answeringBefore = serviceControl?.ok === true ? serviceControl.state.answering : null;
   const error = byId('service-error', HTMLElement);
   error.hidden = true;
   serviceBusy = true;
@@ -424,10 +446,13 @@ async function runServiceAction(action: ServiceAction): Promise<void> {
     renderServiceCard();
     renderServiceNotice();
   }
-  const running = serviceControl.ok && serviceControl.state.answering;
-  if (running !== serviceAvailable) {
+  scheduleTransientRecheck();
+  // Reload only when the service came up or went away: an action that leaves it as it
+  // was (the toggle, or a service that runs but refuses this app) changes nothing.
+  const answering = serviceControl.ok && serviceControl.state.answering;
+  if (answering !== answeringBefore && answering !== serviceAvailable) {
     await reloadAfterServiceChange();
-    if (running) window.aipermiler.requestUsageRefresh();
+    if (answering) window.aipermiler.requestUsageRefresh();
   }
 }
 
@@ -437,16 +462,9 @@ async function reloadAfterServiceChange(): Promise<void> {
   applyLoad(loaded);
   const fresh = loaded.settings;
   savedSettings = structuredClone(fresh);
-  if (draft) {
-    // Accounts and the core settings (inside ui) come from where they are saved now;
-    // the draft of Electron's own sections stays.
-    const core = { refresh: fresh.ui.refreshIntervalMinutes, threshold: fresh.ui.notificationThresholdPercent };
-    for (const [key, value] of Object.entries(draft)) {
-      if (key !== 'accounts') (fresh as unknown as PlainRecord)[key] = value;
-    }
-    fresh.ui = { ...fresh.ui, refreshIntervalMinutes: core.refresh, notificationThresholdPercent: core.threshold };
-  }
-  settings = fresh;
+  settings = draft ? mergeAfterServiceChange(draft, fresh) : fresh;
+  // An account added but never saved is gone with the draft accounts.
+  newAccountId = null;
   populateForm();
   await refreshServiceState();
 }
