@@ -45,7 +45,7 @@ fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
 // On Windows a second build of the same core, without a console window (-H windowsgui):
-// the scheduled task of `service install` runs it at logon, so no console stays open
+// the Run key value of `service install` starts it at login, so no console window opens
 // (#371). Same name plus "-service".
 const builds = [{ output: binary, extraLdflags: '' }];
 if (platform === 'win32') builds.push({ output: binary.replace(/\.exe$/, '-service.exe'), extraLdflags: ' -H windowsgui' });

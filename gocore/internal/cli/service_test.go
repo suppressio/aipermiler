@@ -263,6 +263,10 @@ func TestServiceAutostart(t *testing.T) {
 	if code, _, _ := runSvc(t, m, "autostart", "on"); code != cli.ExitOK || !m.state.Autostart {
 		t.Errorf("on: exit = %d", code)
 	}
+	// Flags may come before on/off too.
+	if code, out, _ := runSvc(t, m, "autostart", "--json", "off"); code != cli.ExitOK || out != `{"schemaVersion":1,"status":"off"}`+"\n" {
+		t.Errorf("--json off: exit = %d, out = %q", code, out)
+	}
 	for _, args := range [][]string{{"autostart"}, {"autostart", "maybe"}, {"autostart", "on", "extra"}} {
 		if code, _, _ := runSvc(t, m, args...); code != cli.ExitUsage {
 			t.Errorf("%v: exit = %d, want usage", args, code)
@@ -277,5 +281,36 @@ func TestServiceUnknownAction(t *testing.T) {
 		if code, _, _ := runSvc(t, m, args...); code != cli.ExitUsage {
 			t.Errorf("%v: exit = %d, want usage", args, code)
 		}
+	}
+}
+
+// A core started outside the manager (a detached `service start`) holds the
+// lock: install stops it first, so the manager's own core starts (systemd would
+// otherwise see its serve exit 3 and leave the unit failed).
+func TestServiceInstallReplacesACoreStartedOutsideTheManager(t *testing.T) {
+	m := newManager(t)
+	t.Setenv("AIPERMILER_CONFIG_DIR", m.dir)
+	if code, _, _ := runSvc(t, m, "start"); code != cli.ExitOK {
+		t.Fatal("detached start failed")
+	}
+	code, out, _ := runSvc(t, m, "install", "--json")
+	if code != cli.ExitOK || out != `{"schemaVersion":1,"status":"running"}`+"\n" {
+		t.Fatalf("install: exit = %d, out = %q", code, out)
+	}
+	if got := strings.Join(m.calls, ","); got != "detach,install,start" {
+		t.Errorf("calls = %s, want detach,install,start", got)
+	}
+	if code, doc := status(t, m); code != cli.ExitOK || !doc.Installed || !doc.Answering {
+		t.Errorf("after install: exit = %d, doc = %+v", code, doc)
+	}
+}
+
+func TestServiceUninstallOfThePackagedUnitSaysDisabled(t *testing.T) {
+	m := newManager(t)
+	t.Setenv("AIPERMILER_CONFIG_DIR", m.dir)
+	m.state = autostart.State{Manager: "systemd", Installed: true, Packaged: true, Autostart: true}
+	code, out, _ := runSvc(t, m, "uninstall")
+	if code != cli.ExitOK || !strings.Contains(out, "disabled") || !strings.Contains(out, "core package") {
+		t.Errorf("exit = %d, out = %q", code, out)
 	}
 }

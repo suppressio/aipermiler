@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // AgentLabel is the launchd agent's label, also its plist's name.
@@ -63,7 +64,31 @@ func (l launchd) Install(ctx context.Context) error {
 	// A loaded agent keeps its old definition: unload it first (an agent that is
 	// not loaded makes bootout fail, which is fine).
 	_, _ = l.launchctl(ctx, "bootout", l.service())
-	_, err := l.launchctl(ctx, "bootstrap", l.domain(), l.plist())
+	return l.bootstrap(ctx)
+}
+
+// bootstrapAttempts and bootstrapRetryDelay: bootout returns before launchd has
+// removed the old job, and a bootstrap in that moment fails ("5: Input/output
+// error"), so it is tried again for a little while.
+var (
+	bootstrapAttempts   = 5
+	bootstrapRetryDelay = 300 * time.Millisecond
+)
+
+func (l launchd) bootstrap(ctx context.Context) error {
+	var err error
+	for attempt := range bootstrapAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(bootstrapRetryDelay):
+			}
+		}
+		if _, err = l.launchctl(ctx, "bootstrap", l.domain(), l.plist()); err == nil {
+			return nil
+		}
+	}
 	return err
 }
 
