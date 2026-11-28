@@ -158,6 +158,7 @@ Se li attivi su un account Claude, l'app legge le sessioni di Claude Code su que
 | **Account** | aggiungere, connettere, disconnettere (cancella la sessione salvata), attivare/disattivare; per account: nome, calendario di lavoro, giorno di rinnovo se il provider non lo comunica, insight locali di Claude, dominio e autenticazione Copilot |
 | **Aspetto** | lingua, stile della finestra (chiaro, scuro, trasparente), intervallo del grafico (7 o 30 giorni), intervallo di aggiornamento, colore d'accento, animazioni della finestra (attive di default) |
 | **Notifiche** | soglia di allarme (%), usata anche per i colori |
+| **Servizio** | il servizio di AIpermiler, che legge i tuoi account in background: installarlo (poi parte quando accedi, solo per il tuo utente, senza diritti di amministratore), avviarlo, fermarlo, disinstallarlo, avvio all'accesso sì o no. Finché non è avviato, un avviso in alto offre Installa o Avvia, e gli account diventano modificabili appena parte. L'AppImage non può installarlo (gira da una cartella temporanea): usa il pacchetto o l'archivio del core |
 | **Aggiornamenti** | versione installata, controllo manuale e automatico; **Guida** apre questa pagina |
 | **Diagnostica** | segnalazione automatica di un cambio di formato del provider; file di report di diagnosi |
 

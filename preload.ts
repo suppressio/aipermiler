@@ -65,6 +65,9 @@ const bridge: AipermilerBridge = {
   getAppVersion: () => invoke('app:getVersion'),
   getCoreStatus: () => invoke('core:getStatus'),
   getServiceStatus: () => invoke('service:getStatus'),
+  // Settings → Service (#372): the core's per-user service, through the bundled core CLI.
+  getServiceControl: () => invoke('service:control'),
+  runServiceAction: (action) => invoke('service:act', action),
   checkForUpdates: () => invoke('updates:check'),
   downloadUpdate: () => invoke('updates:download'),
   openReleaseNotes: () => invoke('updates:openReleaseNotes'),

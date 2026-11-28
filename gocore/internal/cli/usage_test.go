@@ -131,8 +131,8 @@ func TestAllFixturesAreVersionedDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 19 {
-		t.Fatalf("fixture count = %d; want 19", len(files))
+	if len(files) != 21 {
+		t.Fatalf("fixture count = %d; want 21", len(files))
 	}
 	// The service's own documents (#248, #284, #326, #339), reproduced by internal/service;
 	// tip-params (#376) is checked by internal/pacing/advice.

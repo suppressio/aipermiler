@@ -81,7 +81,7 @@ aipermiler/
 ├── preload.ts                   ← contextBridge renderer ↔ main
 ├── gocore/                      ← Go core module (#145), strict lint + depguard; CI job `go-checks`
 │   ├── cmd/aipermiler/          ← one binary, subcommand entry point
-│   ├── contract/v1/             ← shared normative JSON fixtures (Go + TypeScript client); service/ = the service's own documents (#248, #284), the usage ones read by main/serviceClient.ts (#182), the settings ones by main/serviceSettings.ts (#337)
+│   ├── contract/v1/             ← shared normative JSON fixtures (Go + TypeScript client); service/ = the service's own documents (#248, #284), the usage ones read by main/serviceClient.ts (#182), the settings ones by main/serviceSettings.ts (#337); service-status/service-result (#371) by main/serviceControl.ts (#372)
 │   └── internal/
 │       ├── buildinfo/           ← binary name and build-time version
 │       ├── cli/                 ← command dispatch and exit codes
@@ -116,6 +116,7 @@ aipermiler/
 │   ├── usageReader.ts           ← what the widget, tray and notifications show: the snapshot per account, or the raw CLI values with serviceDown without a service (#341) (+ test)
 │   ├── serviceClient.ts         ← reads usage from the core's always-on service when it runs (api.json, /health, contract version), CLI fallback with the reason (#182) (+ test)
 │   ├── serviceSettings.ts       ← Settings' accounts and core settings through the service (GET/PUT /api/v1/settings, #337): mapping, validation errors by JSON path, Electron's copy of the accounts (+ test)
+│   ├── serviceControl.ts        ← Settings → Service: the core's `service status|install|start|stop|uninstall|autostart` (#371) through the bundled core, contract fixtures service-status/service-result (#372) (+ test)
 │   ├── coreClient.ts            ← runs the bundled core CLI (execFile, no shell, timeout, --json, secrets on stdin) and parses contract v1 against gocore/contract/v1 (+ test)
 │   ├── windows.ts               ← main window (skins filled/filled-dark/transparent-digital) and Settings window
 │   ├── tray.ts                  ← cross-platform tray; createTray returns { tray, refreshMenu }
@@ -133,6 +134,7 @@ aipermiler/
 │   ├── schedule.ts              ← one-line summary of an account work schedule (+ test)
 │   ├── accountStatus.ts         ← the widget's status line: stale, error, notice, service "refreshing", service not running (+ test)
 │   ├── usageSource.ts           ← Settings → Diagnostics: service or CLI per account (+ test)
+│   ├── serviceSection.ts        ← Settings → Service: state → status line, buttons, start-at-login toggle; the not-running banner with Install/Start (#372) (+ test)
 │   ├── copilotLogin.ts          ← Settings: a Copilot sign-in refused because another one runs, found by error name (+ test)
 │   ├── fieldError.ts            ← Settings: the input a service validation error names (#337) (+ test)
 │   ├── windowLabel.ts           ← localized quota-window labels, including Codex limits (+ test)

@@ -13,16 +13,20 @@ import { coreConfigDir, createServiceClient } from './serviceClient';
 import { createCopilotServiceActions } from './serviceCopilot';
 import { createServiceSettingsClient } from './serviceSettings';
 import { createSnapshotClient } from './serviceSnapshot';
+import { createServiceControl } from './serviceControl';
 
-export const core = createCoreClient({
-  binary: () => resolveCoreBinary({
-    env: process.env,
-    isPackaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    appPath: app.getAppPath(),
-    platform: process.platform,
-  }),
+const coreBinary = (): string => resolveCoreBinary({
+  env: process.env,
+  isPackaged: app.isPackaged,
+  resourcesPath: process.resourcesPath,
+  appPath: app.getAppPath(),
+  platform: process.platform,
 });
+
+export const core = createCoreClient({ binary: coreBinary });
+
+// Settings → Service (#372): the core's per-user service commands (#371), same binary.
+export const serviceControl = createServiceControl({ binary: coreBinary });
 
 const configDir = (): string => coreConfigDir(process.env, process.platform, os.homedir());
 

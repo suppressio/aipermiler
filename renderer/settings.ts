@@ -1,8 +1,8 @@
 // settings.ts — Settings window logic (no direct access to Node.js).
 // Every visible string goes through t() or data-i18n attributes (renderer/i18n).
 
-import type { AccountConfig, AccountId, AppSettings, ProviderId, UpdateSettings, TrayViewState } from '../types/index';
-import type { AipermilerBridge, CoreSettingsFieldError, SettingsLoad } from '../types/ipc';
+import type { AccountConfig, AccountId, AppSettings, ProviderId, UpdateSettings, TrayViewState, UsageSourceReason } from '../types/index';
+import type { AipermilerBridge, CoreSettingsFieldError, ServiceAction, ServiceControl, SettingsLoad } from '../types/ipc';
 import { byId } from './dom.js';
 import { dataFieldOf, withoutJsonPath } from './fieldError.js';
 import { applyTranslations, formatDate, formatDateTime, formatTime, resolveLocale, setLocale, t, type MessageKey } from './i18n/index.js';
@@ -11,6 +11,7 @@ import { windowLabel } from './windowLabel.js';
 import { renewalFromProvider } from './renewal.js';
 import { usageSourceLine } from './usageSource.js';
 import { isLoginInProgressError } from './copilotLogin.js';
+import { serviceBanner, serviceView } from './serviceSection.js';
 
 declare global {
   interface Window {
@@ -44,6 +45,12 @@ let newAccountId: AccountId | null = null;
 // The core's service runs (#337): accounts and the core settings are read from it and
 // saved through it. Without it they are shown read-only, with a message.
 let serviceAvailable = false;
+// Why the settings could not go through the service (null while they can).
+let serviceUnavailableReason: UsageSourceReason | null = null;
+// Settings → Service (#372): the registration read from the core, null until read;
+// serviceBusy while an action runs.
+let serviceControl: ServiceControl | null = null;
+let serviceBusy = false;
 
 // Fields saved through the service besides the accounts (the rest of `ui` stays in Electron).
 const CORE_UI_FIELDS = ['ui.refreshIntervalMinutes', 'ui.notificationThresholdPercent'];
@@ -344,10 +351,104 @@ function lockCoreFields(): void {
 function applyLoad(loaded: SettingsLoad): void {
   settings = loaded.settings;
   serviceAvailable = loaded.service.available;
-  const notice = byId('service-notice', HTMLElement);
-  notice.hidden = loaded.service.available;
-  notice.textContent = loaded.service.available ? '' : t('settings.service.unavailable', { reason: loaded.service.reason });
+  serviceUnavailableReason = loaded.service.available ? null : loaded.service.reason;
+  renderServiceNotice();
   byId('upgrade-notice', HTMLElement).hidden = !loaded.upgradeNotice;
+}
+
+// The banner while the settings cannot go through the service: plain words and the
+// one action that would fix it (Install or Start), never a terminal command (#372).
+function renderServiceNotice(): void {
+  const notice = byId('service-notice', HTMLElement);
+  notice.hidden = serviceUnavailableReason === null;
+  if (serviceUnavailableReason === null) return;
+  const banner = serviceBanner(serviceUnavailableReason, serviceControl ?? { ok: false, error: '', canInstall: false });
+  byId('service-notice-text', HTMLElement).textContent = banner.text;
+  const button = byId('btn-service-notice', HTMLButtonElement);
+  button.hidden = banner.action === null;
+  button.disabled = serviceBusy;
+  button.dataset.action = banner.action ?? '';
+  if (banner.action !== null) button.textContent = t(banner.action === 'install' ? 'settings.service.install' : 'settings.service.start');
+}
+
+function renderServiceCard(): void {
+  const status = byId('service-status', HTMLElement);
+  if (serviceControl === null) {
+    status.textContent = '…';
+    return;
+  }
+  const view = serviceView(serviceControl, serviceBusy);
+  status.textContent = serviceBusy ? t('settings.serviceCard.working') : view.status;
+  for (const [id, state] of [
+    ['btn-service-install', view.install], ['btn-service-start', view.start],
+    ['btn-service-stop', view.stop], ['btn-service-uninstall', view.uninstall],
+  ] as const) {
+    const button = byId(id, HTMLButtonElement);
+    button.hidden = state.hidden;
+    button.disabled = state.disabled;
+  }
+  byId('service-autostart-row', HTMLElement).hidden = view.autostart.hidden;
+  const toggle = byId('service-autostart', HTMLInputElement);
+  toggle.checked = view.autostart.checked;
+  toggle.disabled = view.autostart.disabled;
+  const hint = byId('service-hint', HTMLElement);
+  hint.hidden = view.hint === null;
+  hint.textContent = view.hint ?? '';
+}
+
+async function refreshServiceControl(): Promise<void> {
+  serviceControl = await window.aipermiler.getServiceControl();
+  renderServiceCard();
+  renderServiceNotice();
+}
+
+// One action on the service. Its effect is immediate (no Save): the OS registration
+// changes at once. After a start or a stop the accounts and the core settings are read
+// again from where they now live, so they become editable (or read-only) without
+// reopening Settings; the unsaved changes of the other sections are kept.
+async function runServiceAction(action: ServiceAction): Promise<void> {
+  const error = byId('service-error', HTMLElement);
+  error.hidden = true;
+  serviceBusy = true;
+  renderServiceCard();
+  renderServiceNotice();
+  try {
+    const result = await window.aipermiler.runServiceAction(action);
+    serviceControl = result.control;
+    if (!result.ok) {
+      error.textContent = t('settings.serviceCard.failed', { error: result.error });
+      error.hidden = false;
+    }
+  } finally {
+    serviceBusy = false;
+    renderServiceCard();
+    renderServiceNotice();
+  }
+  const running = serviceControl.ok && serviceControl.state.answering;
+  if (running !== serviceAvailable) {
+    await reloadAfterServiceChange();
+    if (running) window.aipermiler.requestUsageRefresh();
+  }
+}
+
+async function reloadAfterServiceChange(): Promise<void> {
+  const draft = settings;
+  const loaded = await window.aipermiler.loadSettings();
+  applyLoad(loaded);
+  const fresh = loaded.settings;
+  savedSettings = structuredClone(fresh);
+  if (draft) {
+    // Accounts and the core settings (inside ui) come from where they are saved now;
+    // the draft of Electron's own sections stays.
+    const core = { refresh: fresh.ui.refreshIntervalMinutes, threshold: fresh.ui.notificationThresholdPercent };
+    for (const [key, value] of Object.entries(draft)) {
+      if (key !== 'accounts') (fresh as unknown as PlainRecord)[key] = value;
+    }
+    fresh.ui = { ...fresh.ui, refreshIntervalMinutes: core.refresh, notificationThresholdPercent: core.threshold };
+  }
+  settings = fresh;
+  populateForm();
+  await refreshServiceState();
 }
 
 function clearFieldError(): void {
@@ -825,6 +926,20 @@ function bindEvents(): void {
     byId('upgrade-notice', HTMLElement).hidden = true;
   }));
 
+  // Settings → Service (#372).
+  for (const [id, action] of [
+    ['btn-service-install', 'install'], ['btn-service-start', 'start'],
+    ['btn-service-stop', 'stop'], ['btn-service-uninstall', 'uninstall'],
+  ] as const) {
+    byId(id).addEventListener('click', guarded(() => runServiceAction(action)));
+  }
+  byId('service-autostart', HTMLInputElement).addEventListener('change', guarded(() =>
+    runServiceAction(byId('service-autostart', HTMLInputElement).checked ? 'autostartOn' : 'autostartOff')));
+  byId('btn-service-notice').addEventListener('click', guarded(async () => {
+    const action = byId('btn-service-notice', HTMLButtonElement).dataset.action;
+    if (action === 'install' || action === 'start') await runServiceAction(action);
+  }));
+
   byId('btn-check-updates').addEventListener('click', guarded(async () => {
     const btn = byId('btn-check-updates', HTMLButtonElement);
     const status = byId('updates-status', HTMLElement);
@@ -887,6 +1002,7 @@ async function init(): Promise<void> {
   bindEvents();
   byId('app-version', HTMLElement).textContent = await window.aipermiler.getAppVersion();
   runGuarded(refreshServiceState());
+  runGuarded(refreshServiceControl());
   // Not awaited: running the core takes a moment and must not delay the form.
   runGuarded(window.aipermiler.getCoreStatus().then((status) => {
     byId('core-status', HTMLElement).textContent = status.ok ? status.version : t('settings.diagnostics.coreUnavailable', { error: status.error });
