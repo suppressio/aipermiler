@@ -112,19 +112,31 @@ test('service status: the exit code and running must agree', () => {
 
 test('a core started from an AppImage is stopped when the app quits; nothing else is', async () => {
   const acted: string[] = [];
-  const control = { status: () => Promise.reject(new Error('unused')), act: (a: string) => { acted.push(a); return Promise.resolve(); } };
+  const timeouts: (number | undefined)[] = [];
+  let release = (): void => undefined;
+  const control = {
+    status: () => Promise.reject(new Error('unused')),
+    act: (a: string, timeoutMs?: number) => { acted.push(a); timeouts.push(timeoutMs); return new Promise<void>((r) => { release = r; }); },
+  };
   let appImage = true;
   const guard = createQuitStopper(control, () => appImage);
   assert.equal(guard.pending(), false);
-  guard.noteAction('start', false); // a failed start started nothing
-  assert.equal(guard.pending(), false);
-  guard.noteAction('start', true);
+  // A start that timed out may still have started the core: it counts.
+  guard.noteAction('start', false);
   assert.equal(guard.pending(), true);
+  guard.noteAction('stop', false);
+  assert.equal(guard.pending(), true, 'a failed stop stopped nothing');
   guard.noteAction('stop', true);
   assert.equal(guard.pending(), false);
   guard.noteAction('start', true);
-  await guard.stopIfStarted();
+  const first = guard.stopIfStarted();
+  // A second quit while the stop runs waits for the same stop.
+  assert.equal(guard.pending(), true);
+  const second = guard.stopIfStarted();
+  release();
+  await Promise.all([first, second]);
   assert.deepEqual(acted, ['stop']);
+  assert.ok((timeouts[0] ?? 99_999) <= 20_000, 'quit does not wait the full action timeout');
   assert.equal(guard.pending(), false, 'once');
   // Outside an AppImage the core is the user's service: the app never stops it on quit.
   appImage = false;

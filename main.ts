@@ -1119,6 +1119,7 @@ function registerIpcHandlers(): void {
       appImageCore.noteAction(chosen, true);
       return { ok: true, control: await readServiceControl() };
     } catch (err) {
+      appImageCore.noteAction(chosen, false);
       return { ok: false, error: friendlyErrorMessage(err), control: await readServiceControl() };
     }
   });
