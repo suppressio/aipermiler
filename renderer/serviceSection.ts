@@ -77,3 +77,27 @@ export function serviceBanner(reason: UsageSourceReason, control: ServiceControl
   if (!control.ok || control.state.running) return { text, action: null };
   return { text, action: !control.state.installed && control.canInstall ? 'install' : 'start' };
 }
+
+// The core's part of the settings: the accounts and two fields inside `ui` (#337).
+interface CoreShaped {
+  accounts: unknown;
+  ui: { refreshIntervalMinutes: number; notificationThresholdPercent: number };
+}
+
+/**
+ * After a start or a stop the settings are read again from where they now live. The
+ * accounts and the core settings come from there (the service, or Electron's read-only
+ * copy); every other section keeps the unsaved draft.
+ */
+export function mergeAfterServiceChange<T extends CoreShaped>(draft: T, fresh: T): T {
+  const merged = { ...draft, accounts: fresh.accounts };
+  merged.ui = { ...draft.ui, refreshIntervalMinutes: fresh.ui.refreshIntervalMinutes, notificationThresholdPercent: fresh.ui.notificationThresholdPercent };
+  return merged;
+}
+
+/** Unsaved changes to the accounts or the core settings, which a stop would discard. */
+export function coreDraftDirty<T extends CoreShaped>(draft: T, saved: T): boolean {
+  return JSON.stringify(draft.accounts) !== JSON.stringify(saved.accounts)
+    || draft.ui.refreshIntervalMinutes !== saved.ui.refreshIntervalMinutes
+    || draft.ui.notificationThresholdPercent !== saved.ui.notificationThresholdPercent;
+}

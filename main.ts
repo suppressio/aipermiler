@@ -22,7 +22,7 @@ import type { TrayHandle } from './main/tray';
 import { FormatDriftError, liveSignatures, shapeSignature } from './services/_shape';
 import { CoreBinaryError, CoreOutputError, CoreProviderError, CoreTimeoutError } from './main/coreClient';
 import { copilotService, core, serviceControl, settingsService, snapshotService } from './main/core';
-import { ServiceActionError } from './main/serviceControl';
+import { ServiceActionError, createQuitStopper } from './main/serviceControl';
 import { NOT_READ_YET, ServiceUnusableError } from './main/serviceClient';
 import { AuthorizeUrlRejectedError, loginThroughService } from './main/serviceCopilot';
 import { usableInsightsCache } from './main/localInsights';
@@ -266,12 +266,18 @@ function canInstallService(): boolean {
   return !process.env.APPIMAGE;
 }
 
+// A core started from the AppImage's mount is stopped before the app quits (see
+// createQuitStopper).
+const appImageCore = createQuitStopper(serviceControl, () => !canInstallService());
+
 async function readServiceControl(): Promise<ServiceControl> {
   const canInstall = canInstallService();
   try {
     return { ok: true, state: await serviceControl.status(), canInstall };
   } catch (err) {
-    return { ok: false, error: friendlyErrorMessage(err), canInstall };
+    // A failed read: the core's own words, not the "change refused" text of an action.
+    const error = err instanceof ServiceActionError && err.code === 'failed' ? err.message : friendlyErrorMessage(err);
+    return { ok: false, error, canInstall };
   }
 }
 
@@ -1110,6 +1116,7 @@ function registerIpcHandlers(): void {
     }
     try {
       await serviceControl.act(chosen);
+      appImageCore.noteAction(chosen, true);
       return { ok: true, control: await readServiceControl() };
     } catch (err) {
       return { ok: false, error: friendlyErrorMessage(err), control: await readServiceControl() };
@@ -1406,7 +1413,16 @@ app.on('window-all-closed', () => {
   // it quits only from the "Quit" entry of the tray menu.
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  // The AppImage's own core goes before its mount does (createQuitStopper): quit waits
+  // for the planned stop, then quits again (nothing pending the second time).
+  if (appImageCore.pending()) {
+    event.preventDefault();
+    appImageCore.stopIfStarted()
+      .catch((err: unknown) => { console.error('[main] stopping the AppImage core failed:', err); })
+      .finally(() => { app.quit(); });
+    return;
+  }
   if (pollTimer) clearTimeout(pollTimer);
   if (hoverPollTimer) clearInterval(hoverPollTimer);
   if (updateTimer) clearInterval(updateTimer);

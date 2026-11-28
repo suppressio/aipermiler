@@ -8,6 +8,7 @@ import path from 'node:path';
 import { CoreOutputError, type CoreRun, type CoreRunner } from './coreClient';
 import {
   ServiceActionError,
+  createQuitStopper,
   createServiceControl,
   parseServiceActionRun,
   parseServiceStatusRun,
@@ -101,4 +102,32 @@ test('the client runs the bundled binary with the arguments and a timeout above 
   ]);
   // install may first stop a core started outside the manager (15 s), then wait 15 s.
   assert.ok((calls[0]?.timeoutMs ?? 0) > 30_000, String(calls[0]?.timeoutMs));
+});
+
+test('service status: the exit code and running must agree', () => {
+  const stopped = fixture('service-status').replace('"running":true', '"running":false').replace('"answering":true', '"answering":false');
+  assert.throws(() => parseServiceStatusRun({ exitCode: 4, stdout: fixture('service-status') }), CoreOutputError);
+  assert.throws(() => parseServiceStatusRun({ exitCode: 0, stdout: stopped }), CoreOutputError);
+});
+
+test('a core started from an AppImage is stopped when the app quits; nothing else is', async () => {
+  const acted: string[] = [];
+  const control = { status: () => Promise.reject(new Error('unused')), act: (a: string) => { acted.push(a); return Promise.resolve(); } };
+  let appImage = true;
+  const guard = createQuitStopper(control, () => appImage);
+  assert.equal(guard.pending(), false);
+  guard.noteAction('start', false); // a failed start started nothing
+  assert.equal(guard.pending(), false);
+  guard.noteAction('start', true);
+  assert.equal(guard.pending(), true);
+  guard.noteAction('stop', true);
+  assert.equal(guard.pending(), false);
+  guard.noteAction('start', true);
+  await guard.stopIfStarted();
+  assert.deepEqual(acted, ['stop']);
+  assert.equal(guard.pending(), false, 'once');
+  // Outside an AppImage the core is the user's service: the app never stops it on quit.
+  appImage = false;
+  guard.noteAction('start', true);
+  assert.equal(guard.pending(), false);
 });

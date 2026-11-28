@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serviceBanner, serviceView, type ServiceView } from './serviceSection.js';
+import { coreDraftDirty, mergeAfterServiceChange, serviceBanner, serviceView, type ServiceView } from './serviceSection.js';
 import { setLocale } from './i18n/index.js';
 import type { ServiceControl, ServiceControlState } from '../types/ipc';
 
@@ -80,4 +80,17 @@ test('every text has both languages', () => {
     ];
     for (const text of texts) assert.ok(!text.includes('settings.') && !text.includes('{'), `${locale}: ${text}`);
   }
+});
+
+test('after a start or stop: accounts and core settings from the service, the rest of the draft kept', () => {
+  const saved = { accounts: [{ id: 'a', label: 'Old' }], ui: { refreshIntervalMinutes: 30, notificationThresholdPercent: 80, language: 'en' }, updates: { autoCheck: true } };
+  const draft = { accounts: [{ id: 'a', label: 'Edited' }], ui: { refreshIntervalMinutes: 15, notificationThresholdPercent: 80, language: 'it' }, updates: { autoCheck: false } };
+  const fresh = { accounts: [{ id: 'a', label: 'From service' }], ui: { refreshIntervalMinutes: 60, notificationThresholdPercent: 90, language: 'en' }, updates: { autoCheck: true } };
+  assert.deepEqual(mergeAfterServiceChange(draft, fresh), {
+    accounts: [{ id: 'a', label: 'From service' }],
+    ui: { refreshIntervalMinutes: 60, notificationThresholdPercent: 90, language: 'it' },
+    updates: { autoCheck: false },
+  });
+  assert.equal(coreDraftDirty(draft, saved), true);
+  assert.equal(coreDraftDirty({ ...draft, accounts: saved.accounts, ui: { ...draft.ui, refreshIntervalMinutes: 30 } }, saved), false, 'only Electron sections changed');
 });
