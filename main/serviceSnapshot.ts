@@ -8,7 +8,9 @@
 // (the refresh button and the tray) and `GET /api/v1/accounts/{id}/history` (the
 // diagnostic report).
 //
-// Values are exact (I-4) and an undefined one is null (I-5): this module never rounds.
+// Values are exact (I-4) and an undefined one is null (I-5); the only exceptions are what
+// the widget shows as budget.ts did (#376): whole calendar days to the reset and the
+// tips' numbers, named and rounded as their texts need (tipOf).
 
 import { daysUntilReset as calendarDaysUntil } from '../budget';
 import { CoreOutputError, type CoreUsageResult } from './coreClient';
@@ -279,7 +281,7 @@ function tipOf(tip: DailyTip | null, wholeDays: number | null): DailyTip {
       return have('stars', 'average') ? { key: tip.key, params: { stars: n('stars'), avgRatio: Math.round(n('average') * 100) / 100 } } : none;
     case 'nearReset':
     case 'nearResetToday':
-      return have('days', 'used') ? { key: tip.key, params: { days: wholeDays ?? Math.ceil(n('days')), utilization: round1(n('used')) } } : none;
+      return have('days', 'used') && wholeDays !== null ? { key: tip.key, params: { days: wholeDays, utilization: round1(n('used')) } } : none;
     case 'cause':
       return have('highPercent', 'lowPercent', 'days')
         ? { key: tip.key, params: { highPercent: Math.round(n('highPercent')), lowPercent: Math.round(n('lowPercent')), days: n('days') } }
@@ -297,8 +299,9 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
   const rollingHours = window.periodType === 'rolling-hours';
   // Whole calendar days to the reset, as budget.daysUntilReset showed them (owner
   // decision on #376): the core counts 24-hour days on rolling windows (§5 E9). Without
-  // a reset time the core's value is already whole (a billing cycle) or null.
-  const wholeDays = rollingHours || w.daysToReset === null ? null : window.resetsAt ? calendarDaysUntil(window.resetsAt, now) : w.daysToReset;
+  // a reset time the core's value is whole on a billing cycle; it is rounded anyway, so
+  // a fraction never reaches the widget.
+  const wholeDays = rollingHours || w.daysToReset === null ? null : window.resetsAt ? calendarDaysUntil(window.resetsAt, now) : Math.round(w.daysToReset);
   return {
     window,
     // The history lives in the service (#181): the widget draws the chart slots.

@@ -23,6 +23,7 @@ import {
   type SnapshotClient,
 } from './serviceSnapshot';
 import { at } from '../tests/support/at';
+import { daysUntilReset } from '../budget';
 
 const FIXTURES = path.join(__dirname, '..', '..', 'gocore', 'contract', 'v1');
 const fixture = (name: string): string => fs.readFileSync(path.join(FIXTURES, `${name}.json`), 'utf8');
@@ -85,8 +86,10 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.equal(weekly.estimatedAutonomyWorkingDays, 5.055555555555555);
   // Whole calendar days to the reset, as budget.daysUntilReset showed them (#376): the
   // core's 3.75 is in 24-hour days on a rolling window; R keeps its decimal.
-  assert.equal(weekly.daysUntilReset, 4);
-  assert.equal(account.daysUntilReset, 4);
+  // Calendar days count in the local time zone: the expected value too (4 in Europe).
+  const weeklyDays = daysUntilReset('2026-11-08T09:00:00Z', FIXTURE_NOW);
+  assert.equal(weekly.daysUntilReset, weeklyDays);
+  assert.equal(account.daysUntilReset, weeklyDays);
   assert.equal(weekly.preliminary, false);
   assert.deepEqual(weekly.deltaStats, { peak: 15, avg: 10, streakUnderBudget: 3 });
   assert.deepEqual(weekly.efficiencyRating, { stars: 5, avgRatio: 1.746031746031746 });
@@ -101,7 +104,7 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.deepEqual(premium.verdict, { kind: 'no-pacing' });
   assert.deepEqual(premium.dailyTip, { key: 'none', params: {} });
   assert.equal(premium.todayBudget, null);
-  assert.equal(premium.daysUntilReset, 26);
+  assert.equal(premium.daysUntilReset, daysUntilReset('2026-11-30T00:00:00Z', FIXTURE_NOW));
   assert.equal(extra.efficiencyRating, null);
 });
 
@@ -150,8 +153,12 @@ function tipTexts(locale: 'en' | 'it'): Map<string, string> {
   return texts;
 }
 
-const tipOfWeekly = (tip: unknown): { key: string; params: Record<string, number> } =>
-  at(accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, withWeekly((w) => { w.tip = tip; }), 'fake'), undefined, FIXTURE_NOW).windows, 1).dailyTip;
+// The weekly window's tip; `resetsAt` moves the window's reset (usage and pacing alike).
+function tipOfWeekly(tip: unknown, resetsAt?: string): { key: string; params: Record<string, number> } {
+  const doc = JSON.parse(withWeekly((w) => { w.tip = tip; })) as { usage: { quotaWindows: Record<string, unknown>[] } };
+  if (resetsAt) at(doc.usage.quotaWindows, 1).resetsAt = resetsAt;
+  return at(accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, JSON.stringify(doc), 'fake'), undefined, FIXTURE_NOW).windows, 1).dailyTip;
+}
 
 test('#376: every tip the core sends fills every placeholder of its text, in EN and IT', () => {
   // The core's parameter names per tip, the contract its Go test checks.
@@ -178,12 +185,14 @@ test('#376: tip numbers are rounded as budget.ts did; days to reset are whole ca
     { key: 'autonomy', params: { autonomyDays: 2.4, daysToReset: 3.8, reductionPercent: 35 } });
   assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 4, average: 1.1234 } }),
     { key: 'rating', params: { stars: 4, avgRatio: 1.12 } });
-  // The core's days are 24-hour days on a rolling window (1.75 here); the text says
-  // calendar days, as the window's "days to reset" (4 from the fixture's moment).
-  assert.deepEqual(tipOfWeekly({ key: 'nearReset', params: { days: 1.75, used: 81.25 } }),
-    { key: 'nearReset', params: { days: 4, utilization: 81.3 } });
-  assert.deepEqual(tipOfWeekly({ key: 'nearResetToday', params: { days: 0.4, used: 90 } }),
-    { key: 'nearResetToday', params: { days: 4, utilization: 90 } });
+  // The core's days are 24-hour days on a rolling window; the text says calendar days,
+  // as the window's "days to reset" (counted in the local time zone, as budget.ts did).
+  const in175 = '2026-11-06T08:55:00Z';
+  assert.deepEqual(tipOfWeekly({ key: 'nearReset', params: { days: 1.75, used: 81.25 } }, in175),
+    { key: 'nearReset', params: { days: daysUntilReset(in175, FIXTURE_NOW), utilization: 81.3 } });
+  const in04 = '2026-11-05T00:31:00Z';
+  assert.deepEqual(tipOfWeekly({ key: 'nearResetToday', params: { days: 0.4, used: 90 } }, in04),
+    { key: 'nearResetToday', params: { days: daysUntilReset(in04, FIXTURE_NOW), utilization: 90 } });
   assert.deepEqual(tipOfWeekly({ key: 'cause', params: { highPercent: 70.4, lowPercent: 19.6, days: 6 } }),
     { key: 'cause', params: { highPercent: 70, lowPercent: 20, days: 6 } });
 });
