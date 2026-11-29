@@ -70,7 +70,7 @@
       "releaseType": "prerelease"
     },
     "mac": {
-      "target": "dir"
+      "target": "dmg"
     },
     "win": {
       "target": "nsis"
