@@ -29,7 +29,7 @@ Apri l'**[ultima release](https://github.com/suppressio/aipermiler/releases/late
 | Sistema | File |
 |---|---|
 | Windows | `AIpermiler-Setup-<versione>.exe` |
-| macOS (Apple Silicon) | `AIpermiler-<versione>-arm64.pkg` |
+| macOS (Apple Silicon) | `AIpermiler-<versione>-arm64.dmg` |
 | Linux, qualsiasi distribuzione | `AIpermiler-<versione>.AppImage` |
 | Debian, Ubuntu | `aipermiler-core_<versione>_amd64.deb` **e** `aipermiler_<versione>_amd64.deb` |
 | Linux, solo il core (altre distribuzioni) | `aipermiler-core-<versione>-linux-x64.tar.gz` |
@@ -37,8 +37,6 @@ Apri l'**[ultima release](https://github.com/suppressio/aipermiler/releases/late
 Le altre versioni, comprese le pre-release di test, sono nella pagina [Releases](https://github.com/suppressio/aipermiler/releases).
 
 **Windows.** L'installer ha tre componenti: il core di AIpermiler (sempre installato: legge i tuoi account in background e parte quando accedi, solo per il tuo utente, senza diritti di amministratore), l'app e la riga di comando (`aipermiler-core` nel tuo `PATH`). Togli la spunta all'app per avere solo il core. La disinstallazione da Impostazioni → App offre la stessa scelta: togli la spunta al core per rimuovere solo l'app e lasciare acceso il servizio (rimuovere il core rimuove anche l'app); i tuoi dati restano in entrambi i casi. Venendo dalla 0.6.x, esegui il nuovo installer sopra: la vecchia app e il suo servizio vengono sostituiti. Per installazioni automatiche: `/S`, con `--no-app` o `--no-path`; il programma di disinstallazione accetta `/S --keep-core`.
-
-**macOS.** L'installer ha due componenti, come su Windows: il core di AIpermiler (sempre installato, come `aipermiler-core` in `/usr/local/bin`; parte quando accedi, solo per il tuo utente) e l'app, in Applicazioni. Chiede la password di amministratore, come ogni installer che scrive lì. Togli la spunta all'app per avere solo il core. Spostare l'app nel Cestino lascia il core e i tuoi dati; per togliere anche il core: `aipermiler-core service uninstall`, poi `sudo rm /usr/local/bin/aipermiler-core`. Venendo dalla 0.6.x, esegui l'installer: l'app viene sostituita e il suo servizio con lei. Non ancora provato su un Mac vero.
 
 **Linux.** L'app e il suo core sono due pacchetti. Su Debian e Ubuntu installali insieme, dalla cartella in cui li hai scaricati:
 
