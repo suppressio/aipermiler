@@ -31,18 +31,21 @@ Apri l'**[ultima release](https://github.com/suppressio/aipermiler/releases/late
 | Windows | `AIpermiler-Setup-<versione>.exe` |
 | macOS (Apple Silicon) | `AIpermiler-<versione>-arm64.dmg` |
 | Linux, qualsiasi distribuzione | `AIpermiler-<versione>.AppImage` |
-| Debian, Ubuntu | `aipermiler-core_<versione>_amd64.deb` **e** `aipermiler_<versione>_amd64.deb` |
+| Debian, Ubuntu | `aipermiler_<versione>_amd64.deb` (app e core) |
+| Debian, Ubuntu, solo il core (senza app) | `aipermiler-core-<versione>-linux-amd64.deb` |
 | Linux, solo il core (altre distribuzioni) | `aipermiler-core-<versione>-linux-x64.tar.gz` |
 
 Le altre versioni, comprese le pre-release di test, sono nella pagina [Releases](https://github.com/suppressio/aipermiler/releases).
 
-**Linux.** L'app e il suo core sono due pacchetti. Su Debian e Ubuntu installali insieme, dalla cartella in cui li hai scaricati:
+**Linux.** Su Debian e Ubuntu un solo file contiene tutto: `aipermiler_<versione>_amd64.deb`. Installalo dalla cartella in cui l'hai scaricato:
 
 ```bash
-sudo apt install ./aipermiler-core_*.deb ./aipermiler_*.deb
+sudo apt install ./aipermiler_*.deb
 ```
 
-Il pacchetto del core installa il comando `aipermiler-core` e, installato con `sudo` (o una richiesta di `pkexec`), avvia il servizio di AIpermiler per l'utente che lo installa; da lì parte a ogni suo accesso. Un centro software può installarlo senza dire chi sei: in quel caso accendi il servizio da Impostazioni → Servizio. Un altro utente dello stesso computer lo accende con `aipermiler-core service install`, oppure da Impostazioni → Servizio. Un aggiornamento sostituisce entrambi i pacchetti e riavvia il servizio; venendo dalla 0.6.x, installa insieme i due pacchetti nuovi e il vecchio servizio viene sostituito. Rimuovere l'app (`sudo apt remove aipermiler`) lascia il core e i tuoi dati; rimuovere il core ne ferma il servizio, e i dati restano comunque. Il comando `aipermiler` apre l'app; `aipermiler-core` è il core. L'AppImage ha il suo core e fa girare il servizio solo finché è aperta; il tarball contiene solo il core, con i passi nel suo `INSTALL.txt`.
+Installa l'app e il comando `aipermiler-core` e, installato con `sudo` (o una richiesta di `pkexec`), avvia il servizio di AIpermiler per l'utente che lo installa; da lì parte a ogni suo accesso. Un centro software può installarlo senza dire chi sei: in quel caso accendi il servizio da Impostazioni → Servizio. Un altro utente dello stesso computer lo accende con `aipermiler-core service install`, oppure da Impostazioni → Servizio. Un aggiornamento riavvia il servizio. Venendo dalla 0.6.7 o dalla 0.6.8, il file nuovo sostituisce i vecchi pacchetti (nella 0.6.8 app e core erano due) e registra il servizio per te; un altro utente dello stesso computer che lo aveva lo riaccende da Impostazioni → Servizio. Rimuoverlo (`sudo apt remove aipermiler`) ferma il servizio; i tuoi dati restano. Il comando `aipermiler` apre l'app; `aipermiler-core` è il core.
+
+Il file `aipermiler-core-…-linux-amd64.deb` serve solo su un computer senza l'app, per esempio un server: contiene il core e il suo servizio, niente app. Installarci sopra il file completo lo sostituisce; per tornare al solo core, rimuovi prima `aipermiler`. L'AppImage ha il suo core e fa girare il servizio solo finché è aperta; il tarball contiene solo il core, con i passi nel suo `INSTALL.txt`.
 
 I pacchetti non sono firmati: Windows SmartScreen e macOS Gatekeeper mostrano un avviso la prima volta. L'app controlla le nuove versioni all'avvio e ogni 24 ore e apre nel browser il download giusto.
 
@@ -167,7 +170,7 @@ Se li attivi su un account Claude, l'app legge le sessioni di Claude Code su que
 | **Account** | aggiungere, connettere, disconnettere (cancella la sessione salvata), attivare/disattivare; per account: nome, calendario di lavoro, giorno di rinnovo se il provider non lo comunica, insight locali di Claude, dominio e autenticazione Copilot |
 | **Aspetto** | lingua, stile della finestra (chiaro, scuro, trasparente), intervallo del grafico (7 o 30 giorni), intervallo di aggiornamento, colore d'accento, animazioni della finestra (attive di default) |
 | **Notifiche** | soglia di allarme (%), usata anche per i colori |
-| **Servizio** | il servizio di AIpermiler, che legge i tuoi account in background: installarlo (poi parte quando accedi, solo per il tuo utente, senza diritti di amministratore), avviarlo, fermarlo, disinstallarlo, avvio all'accesso sì o no. Finché non è avviato, un avviso in alto offre Installa o Avvia, e gli account diventano modificabili appena parte. L'AppImage non può installarlo (gira da una cartella temporanea): il suo Avvia fa girare il servizio solo finché l'app è aperta; per averlo all'accesso usa il pacchetto o l'archivio del core |
+| **Servizio** | il servizio di AIpermiler, che legge i tuoi account in background: installarlo (poi parte quando accedi, solo per il tuo utente, senza diritti di amministratore), avviarlo, fermarlo, disinstallarlo, avvio all'accesso sì o no. Finché non è avviato, un avviso in alto offre Installa o Avvia, e gli account diventano modificabili appena parte. L'AppImage non può installarlo (gira da una cartella temporanea): il suo Avvia fa girare il servizio solo finché l'app è aperta; per averlo all'accesso installa il pacchetto `.deb` o l'archivio del core |
 | **Aggiornamenti** | versione installata, controllo manuale e automatico; **Guida** apre questa pagina |
 | **Diagnostica** | segnalazione automatica di un cambio di formato del provider; file di report di diagnosi |
 

@@ -112,7 +112,7 @@ export function coreBinaryName(platform: NodeJS.Platform): string {
   return platform === 'win32' ? 'aipermiler-core.exe' : 'aipermiler-core';
 }
 
-// The core package's binary (#373): the Linux .deb of the app ships no core of its own.
+// The .deb packages' core (#373, #386): in /usr/bin, not in the app's resources.
 export const LINUX_PACKAGED_CORE = '/usr/bin/aipermiler-core';
 
 export interface CoreBinaryLocation {
@@ -130,7 +130,7 @@ export interface CoreBinaryLocation {
 /**
  * AIPERMILER_CORE_BIN (absolute) wins, for development against a core built elsewhere;
  * otherwise the packaged copy, or core-bin/ of the repository in development. A packaged
- * Linux app without a bundled core (the .deb, which depends on the core package) runs
+ * Linux app without a bundled core (the complete .deb, #386) runs
  * /usr/bin/aipermiler-core: a fixed path, never a PATH lookup (decision 6 on #152).
  */
 export function resolveCoreBinary(location: CoreBinaryLocation): string {

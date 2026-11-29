@@ -112,9 +112,9 @@ export function pickLatestRelease(releases: GithubRelease[], currentVersion: str
  * Package fitting the current OS, according to the names produced by CI
  * (.github/workflows/build.yml): Windows `.exe` (NSIS), macOS `.dmg` of the same
  * architecture (CI builds only arm64 today: on an Intel Mac no asset fits), Linux
- * `.AppImage` when the app runs as an AppImage; never a `.deb`: the app's `.deb` depends on
- * the `aipermiler-core` package of the same version (#373), which is in no repository, so
- * one file alone does not install. Those installs get the release page, with both.
+ * `.AppImage` when the app runs as an AppImage, otherwise the complete `.deb`
+ * `aipermiler_<version>_<arch>.deb` (app + core, #386); never the core-only
+ * `aipermiler-core-<version>-linux-<arch>.deb`, which has no app.
  * null = no fitting asset → the caller falls back to the release page.
  */
 export function pickDownloadAsset(
@@ -137,7 +137,11 @@ export function pickDownloadAsset(
         ?? null;
     }
     case 'linux': {
-      return isAppImage ? byExt('.appimage')[0] ?? null : null;
+      if (isAppImage) return byExt('.appimage')[0] ?? null;
+      // As scripts/build-core-package.js debArch: the architectures the .debs are built for.
+      const debArch = ({ x64: 'amd64', arm64: 'arm64' } as Record<string, string | undefined>)[arch];
+      if (!debArch) return null;
+      return byExt('.deb').find((a) => a.name.startsWith('aipermiler_') && a.name.endsWith(`_${debArch}.deb`)) ?? null;
     }
     default:
       return null;

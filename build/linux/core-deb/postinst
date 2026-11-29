@@ -5,10 +5,15 @@
 #   systemd manager (no session), print how to do it.
 # - Upgrade: the new binary is already in place (replacing a running one is safe on
 #   Linux), so restart the unit for every user whose core runs (decision 5 on #152).
+# - Upgrade from a version older than FIRST_SERVICE_VERSION, which had no service of
+#   this package: like a first install (#386). The complete .deb (scripts/
+#   build-core-package.js) sets it to its first version: over the 0.6.7 all-in-one app
+#   or the 0.6.8 app-only one, whose core package's prerm has just disabled the unit.
 # Never fails the installation: a user's service is that user's business.
 set -e
 
 UNIT=aipermiler-core.service
+FIRST_SERVICE_VERSION=0.6.8~beta
 # Where systemd keeps each logged-in user's runtime folder (tests point it elsewhere).
 RUN_USER=${AIPERMILER_RUN_USER_ROOT:-/run/user}
 
@@ -33,7 +38,7 @@ installing_user() {
 
 case "$1" in
   configure)
-    if [ -n "$2" ]; then
+    if [ -n "$2" ] && dpkg --compare-versions "$2" ge "$FIRST_SERVICE_VERSION"; then
       for dir in "$RUN_USER"/*; do
         [ -d "$dir" ] || continue
         user=$(getent passwd "${dir##*/}" | cut -d: -f1) || continue
