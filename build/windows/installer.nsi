@@ -249,6 +249,11 @@ Section "$(AipSecCore)" SEC_CORE
   ; Then the app, before the current core is touched: a cancelled wait leaves it
   ; running as it was.
   Call WaitAppClosed
+  ; Again, in case the closed 0.6.x app had started its core in the meantime.
+  ${If} $OldAppDir != ""
+    Push "$OldAppDir\${OLD_CORE}"
+    Call StopCore
+  ${EndIf}
   Push "$CoreDir\${CORE_EXE}"
   Call StopCore
   SetOutPath "$CoreDir"
@@ -317,15 +322,20 @@ Section "$(AipSecPath)" SEC_PATH
       IntOp $2 $2 + 1
     ${Loop}
   ${EndIf}
-  StrLen $2 "$0;$CoreDir"
-  ${If} $2 >= ${NSIS_MAX_STRLEN}
-    DetailPrint "PATH not changed: it would be too long"
-    MessageBox MB_OK|MB_ICONINFORMATION "$(AipPathTooLong)" /SD IDOK
-    StrCpy $DidPath 0
-    Return
-  ${EndIf}
   ${StrContains} $1 ";$CoreDir;" ";$0;"
   ${If} $1 == ""
+    ; Lengths added, not measured on the joined string: NSIS cuts every string at
+    ; NSIS_MAX_STRLEN - 1, so the joined one could never reach the limit.
+    StrLen $2 $0
+    StrLen $3 $CoreDir
+    IntOp $2 $2 + $3
+    IntOp $2 $2 + 1
+    ${If} $2 >= ${NSIS_MAX_STRLEN}
+      DetailPrint "PATH not changed: it would be too long"
+      MessageBox MB_OK|MB_ICONINFORMATION "$(AipPathTooLong)" /SD IDOK
+      StrCpy $DidPath 0
+      Return
+    ${EndIf}
     ${If} $0 == ""
       WriteRegExpandStr HKCU "${ENV_KEY}" "Path" "$CoreDir"
     ${Else}
