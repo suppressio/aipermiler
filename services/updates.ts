@@ -112,7 +112,9 @@ export function pickLatestRelease(releases: GithubRelease[], currentVersion: str
  * Package fitting the current OS, according to the names produced by CI
  * (.github/workflows/build.yml): Windows `.exe` (NSIS), macOS `.dmg` of the same
  * architecture (CI builds only arm64 today: on an Intel Mac no asset fits), Linux
- * `.AppImage` when the app runs as an AppImage, `.deb` otherwise.
+ * `.AppImage` when the app runs as an AppImage; never a `.deb`: the app's `.deb` depends on
+ * the `aipermiler-core` package of the same version (#373), which is in no repository, so
+ * one file alone does not install. Those installs get the release page, with both.
  * null = no fitting asset → the caller falls back to the release page.
  */
 export function pickDownloadAsset(
@@ -135,9 +137,7 @@ export function pickDownloadAsset(
         ?? null;
     }
     case 'linux': {
-      if (isAppImage) return byExt('.appimage')[0] ?? null;
-      const debArch = arch === 'x64' ? 'amd64' : arch;
-      return byExt('.deb').find((a) => a.name.includes(`_${debArch}.deb`)) ?? null;
+      return isAppImage ? byExt('.appimage')[0] ?? null : null;
     }
     default:
       return null;

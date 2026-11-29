@@ -98,7 +98,23 @@ func (s systemd) Install(ctx context.Context) error {
 	if temporaryLocation(exe) {
 		return ErrTemporaryLocation
 	}
-	if !s.packagedFor(exe) || exists(s.userUnit()) {
+	switch {
+	case s.packagedFor(exe) && s.env.ConfigDir == "" && exists(s.userUnit()):
+		// The packaged binary with a user unit left by an earlier install (tarball,
+		// 0.6.x): it would override the package's unit, and the package's prerm would
+		// not stop it on removal. Its enable link goes first, then the file.
+		if _, err := s.systemctl(ctx, "disable", UnitName); err != nil {
+			return err
+		}
+		if err := os.Remove(s.userUnit()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove %s: %w", s.userUnit(), err)
+		}
+		if _, err := s.systemctl(ctx, "daemon-reload"); err != nil {
+			return err
+		}
+	case !s.packagedFor(exe) || s.env.ConfigDir != "":
+		// Another binary, or the development config override (which the package's
+		// unit does not carry): a user unit of its own.
 		if err := writeFileAtomic(s.userUnit(), []byte(UnitFile(exe, s.env.ConfigDir))); err != nil {
 			return err
 		}
@@ -106,7 +122,13 @@ func (s systemd) Install(ctx context.Context) error {
 			return err
 		}
 	}
-	_, err := s.systemctl(ctx, "enable", "--now", UnitName)
+	if _, err := s.systemctl(ctx, "enable", UnitName); err != nil {
+		return err
+	}
+	// restart, not `enable --now`: a unit that already runs (an earlier install, a
+	// tarball's binary now replaced by the package's) must run the binary just
+	// registered, as launchd's bootout + bootstrap does.
+	_, err := s.systemctl(ctx, "restart", UnitName)
 	return err
 }
 

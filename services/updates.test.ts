@@ -73,10 +73,18 @@ test('pickDownloadAsset: right package for every OS', () => {
   assert.equal(pickDownloadAsset(CI_ASSETS, 'win32', 'x64', false)?.name, 'aipermiler-Setup-0.3.0-beta.exe');
   assert.equal(pickDownloadAsset(CI_ASSETS, 'darwin', 'arm64', false)?.name, 'aipermiler-0.3.0-beta-arm64.dmg');
   assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'x64', true)?.name, 'aipermiler-0.3.0-beta.AppImage');
-  assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'x64', false)?.name, 'aipermiler_0.3.0-beta_amd64.deb');
 });
 
-test('pickDownloadAsset: no fitting package → null (Intel Mac with arm64-only dmg, linux arm64 without deb)', () => {
+// #373: the app's .deb depends on aipermiler-core of the same version, which is in no
+// repository: alone it does not install, so a .deb install gets the release page, where
+// both packages are.
+test('pickDownloadAsset: a .deb install gets the release page (app and core packages)', () => {
+  const assets = [...CI_ASSETS, { name: 'aipermiler-core_0.3.0~beta_amd64.deb', browser_download_url: 'https://github.com/suppressio/aipermiler/releases/download/v0.3.0-beta/aipermiler-core_0.3.0~beta_amd64.deb' }];
+  assert.equal(pickDownloadAsset(assets, 'linux', 'x64', false), null);
+  assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'x64', false), null);
+});
+
+test('pickDownloadAsset: no fitting package → null (Intel Mac with arm64-only dmg)', () => {
   assert.equal(pickDownloadAsset(CI_ASSETS, 'darwin', 'x64', false), null);
   assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'arm64', false), null);
   assert.equal(pickDownloadAsset(CI_ASSETS, 'freebsd', 'x64', false), null);
