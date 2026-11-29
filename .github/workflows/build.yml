@@ -44,10 +44,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      # The Go core CLI ships with every package, built on each native runner for its own
-      # OS and architecture: bundled in the app on macOS and in the AppImage
-      # (extraResources, #177), its own package on Linux (#373), its own installer
-      # component on Windows (#374).
+      # The Go core CLI ships inside every package (extraResources, #177), built on each
+      # native runner for its own OS and architecture.
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
