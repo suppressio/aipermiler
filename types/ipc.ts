@@ -44,7 +44,7 @@ export interface ServiceControlState {
   // systemd, launchd or run-key (Windows).
   manager: string;
   installed: boolean;
-  // The core package's systemd unit (uninstall only disables it).
+  // The .deb packages' systemd unit (uninstall only disables it).
   packaged: boolean;
   autostart: boolean;
   // A core holds the lock; answering: its API answers (running but not answering is
@@ -57,7 +57,7 @@ export interface ServiceControlState {
 /**
  * The state, or why it cannot be read (localized). `canInstall` is false where the
  * app cannot register the core: the AppImage runs from a temporary mount (decision 7
- * on #152), Install then points to the core package or tarball.
+ * on #152), Install then points to the .deb package or the core tarball.
  */
 export type ServiceControl = ({ ok: true; state: ServiceControlState } | { ok: false; error: string }) & { canInstall: boolean };
 

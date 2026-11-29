@@ -104,3 +104,46 @@ test('prerm: on removal only the package\'s unit is stopped; on upgrade nothing'
     assert.deepEqual(quiet.log(), [], arg);
   }
 });
+
+// #386: the complete .deb's postinst as built (app part + core part with its own
+// FIRST_SERVICE_VERSION), run in the sandbox: over the 0.6.8 pair it must register the
+// service, between complete packages only restart it.
+interface CompletePackage {
+  buildCompleteDeb(options: { appDeb: string; binary: string; version: string; arch: string }): string;
+  FIRST_COMPLETE_VERSION: string;
+}
+const hasDpkgDeb = spawnSync('dpkg-deb', ['--version'], { stdio: 'ignore' }).status === 0;
+
+function completePostinst(): string {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const builder = require(path.join(SCRIPTS, '..', '..', '..', 'scripts', 'build-core-package.js')) as CompletePackage;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'complete-postinst-'));
+  const tree = path.join(dir, 'app');
+  fs.mkdirSync(path.join(tree, 'DEBIAN'), { recursive: true });
+  fs.mkdirSync(path.join(tree, 'opt', 'AIpermiler'), { recursive: true });
+  fs.writeFileSync(path.join(tree, 'opt', 'AIpermiler', 'aipermiler'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(tree, 'DEBIAN', 'control'), 'Package: aipermiler\nVersion: 0.7.0~beta\nArchitecture: amd64\nMaintainer: t <t@example.org>\nInstalled-Size: 1\nDepends: libnss3\nDescription: app\n');
+  fs.writeFileSync(path.join(tree, 'DEBIAN', 'postinst'), '#!/bin/bash\necho app-postinst\n', { mode: 0o755 });
+  const appDeb = path.join(dir, 'aipermiler_0.7.0-beta_amd64.deb');
+  spawnSync('dpkg-deb', ['--root-owner-group', '--build', tree, appDeb], { stdio: 'ignore' });
+  const binary = path.join(dir, 'aipermiler-core');
+  fs.writeFileSync(binary, '#!/bin/sh\n', { mode: 0o755 });
+  builder.buildCompleteDeb({ appDeb, binary, version: '0.7.0-beta', arch: 'x64' });
+  const control = path.join(dir, 'control');
+  spawnSync('dpkg-deb', ['-e', appDeb, control]);
+  return path.join(control, 'postinst');
+}
+
+test('complete .deb postinst: over the 0.6.8 pair it installs the service, between complete ones it restarts', { skip: skipNoDpkg || (!hasDpkgDeb && 'dpkg-deb not installed') }, () => {
+  const postinst = completePostinst();
+  const over068 = sandbox(['alice']);
+  const first = spawnSync('bash', [postinst, 'configure', '0.6.8~beta'], { env: { ...over068.env, SUDO_USER: 'alice' }, encoding: 'utf8' });
+  assert.equal(first.status, 0);
+  assert.match(first.stdout, /^app-postinst$/m);
+  assert.match(first.stdout, /service installed and started for alice/);
+  const between = sandbox(['alice']);
+  const next = spawnSync('bash', [postinst, 'configure', '0.6.9~beta'], { env: { ...between.env, SUDO_USER: 'alice' }, encoding: 'utf8' });
+  assert.equal(next.status, 0);
+  assert.ok(between.log().some((l) => l.endsWith('try-restart aipermiler-core.service')));
+  assert.ok(between.log().every((l) => !l.endsWith('service install')));
+});

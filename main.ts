@@ -261,7 +261,7 @@ function friendlyErrorMessage(err: unknown): string {
 const SERVICE_ACTIONS: readonly ServiceAction[] = ['install', 'start', 'stop', 'uninstall', 'autostartOn', 'autostartOff'];
 
 // The AppImage runs from a temporary mount (/tmp/.mount_*), so it cannot register the
-// core (decision 7 on #152): Settings points to the core package or tarball instead.
+// core (decision 7 on #152): Settings points to the .deb package or the core tarball instead.
 function canInstallService(): boolean {
   return !process.env.APPIMAGE;
 }
