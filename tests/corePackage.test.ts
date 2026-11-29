@@ -69,7 +69,8 @@ test('core .deb: binary in PATH, the user unit, maintainer scripts, no app', { s
   }
 });
 
-test('core tarball: the binary, the licence and how to install it', () => {
+// The Linux tarball's file modes and `tar` options are Unix ones: not built on Windows.
+test('core tarball: the binary, the licence and how to install it', { skip: process.platform === 'win32' && 'Linux package' }, () => {
   const { dir, binary } = standIn();
   const tarball = pkg.buildCoreTarball({ binary, version: '0.7.0-beta', arch: 'x64', outDir: dir });
   assert.equal(path.basename(tarball), 'aipermiler-core-0.7.0-beta-linux-x64.tar.gz');

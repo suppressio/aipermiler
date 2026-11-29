@@ -13,6 +13,9 @@ const SCRIPTS = path.join(__dirname, '..', '..', 'build', 'linux', 'core-deb');
 
 const USERS: Record<string, number> = { alice: 1000, bob: 1001 };
 
+// Debian maintainer scripts: POSIX sh with awk and grep, Linux and macOS runners only.
+const skip = process.platform === 'win32' && 'POSIX shell scripts (Linux package)';
+
 function sandbox(loggedIn: string[], fragments: Record<string, string> = {}): { env: NodeJS.ProcessEnv; log: () => string[] } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'core-deb-'));
   const bin = path.join(dir, 'bin');
@@ -38,7 +41,7 @@ function run(script: string, args: string[], env: NodeJS.ProcessEnv): { status: 
   return { status: result.status, stdout: result.stdout };
 }
 
-test('postinst, first install: service install for the sudo user, against their manager', () => {
+test('postinst, first install: service install for the sudo user, against their manager', { skip }, () => {
   const box = sandbox(['alice']);
   const out = run('postinst', ['configure', ''], { ...box.env, SUDO_USER: 'alice' });
   assert.equal(out.status, 0);
@@ -46,7 +49,7 @@ test('postinst, first install: service install for the sudo user, against their 
   assert.deepEqual(box.log(), [`-u alice -- env HOME=/home/alice XDG_RUNTIME_DIR=${String(box.env.AIPERMILER_RUN_USER_ROOT)}/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=${String(box.env.AIPERMILER_RUN_USER_ROOT)}/1000/bus /usr/bin/aipermiler-core service install`]);
 });
 
-test('postinst, first install: pkexec user; no user, root or no session → the hint only', () => {
+test('postinst, first install: pkexec user; no user, root or no session → the hint only', { skip }, () => {
   const pk = sandbox(['bob']);
   assert.match(run('postinst', ['configure', ''], { ...pk.env, PKEXEC_UID: '1001' }).stdout, /started for bob/);
   for (const extra of [{}, { SUDO_USER: 'root' }, { PKEXEC_UID: '0' }, { SUDO_USER: 'bob' }]) {
@@ -58,7 +61,7 @@ test('postinst, first install: pkexec user; no user, root or no session → the 
   }
 });
 
-test('postinst, upgrade: try-restart for every logged-in user, nothing installed', () => {
+test('postinst, upgrade: try-restart for every logged-in user, nothing installed', { skip }, () => {
   const box = sandbox(['alice', 'bob']);
   const out = run('postinst', ['configure', '0.7.0~beta'], { ...box.env, SUDO_USER: 'alice' });
   assert.equal(out.status, 0);
@@ -69,7 +72,7 @@ test('postinst, upgrade: try-restart for every logged-in user, nothing installed
   ]);
 });
 
-test('prerm: on removal only the package\'s unit is stopped; on upgrade nothing', () => {
+test('prerm: on removal only the package\'s unit is stopped; on upgrade nothing', { skip }, () => {
   const box = sandbox(['alice', 'bob'], { alice: '/usr/lib/systemd/user/aipermiler-core.service', bob: '/home/bob/.config/systemd/user/aipermiler-core.service' });
   const out = run('prerm', ['remove'], box.env);
   assert.equal(out.status, 0);

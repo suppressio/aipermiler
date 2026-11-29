@@ -260,7 +260,8 @@ test('resolveCoreBinary: override, packaged resources, development core-bin', ()
 test('resolveCoreBinary: a packaged Linux app without a bundled core runs /usr/bin/aipermiler-core', () => {
   const base = { env: {}, isPackaged: true, resourcesPath: '/opt/AIpermiler/resources', appPath: '/opt/AIpermiler/resources/app.asar', platform: 'linux' as const };
   assert.equal(resolveCoreBinary({ ...base, exists: () => false }), '/usr/bin/aipermiler-core');
-  assert.equal(resolveCoreBinary({ ...base, exists: (p) => p === '/opt/AIpermiler/resources/core/aipermiler-core' }), '/opt/AIpermiler/resources/core/aipermiler-core');
+  const bundled = path.join('/opt/AIpermiler/resources', 'core', 'aipermiler-core');
+  assert.equal(resolveCoreBinary({ ...base, exists: (p) => p === bundled }), bundled);
   // Elsewhere the bundled path stays, so a missing core is reported where it should be.
   assert.equal(resolveCoreBinary({ ...base, platform: 'darwin', exists: () => false }), path.join('/opt/AIpermiler/resources', 'core', 'aipermiler-core'));
 });
