@@ -36,8 +36,6 @@ Open the **[latest release](https://github.com/suppressio/aipermiler/releases/la
 
 Other versions, including pre-releases for testing, are on the [Releases](https://github.com/suppressio/aipermiler/releases) page.
 
-**Windows.** The installer has three components: the AIpermiler core (always installed: it reads your accounts in the background and starts when you log in, for your user only, with no administrator rights), the app, and the command line (`aipermiler-core` in your `PATH`). Untick the app for the core alone. Uninstalling from Settings → Apps offers the same choice: untick the core to remove only the app and keep the service running; your data stays in both cases. Coming from 0.6.x, run the new installer over it: the old app and its service are replaced. For scripted installs: `/S`, with `--no-app` or `--no-path`; the uninstaller takes `/S --keep-core`.
-
 **Linux.** The app and its core are two packages. On Debian and Ubuntu install both together, from the folder you downloaded them to:
 
 ```bash

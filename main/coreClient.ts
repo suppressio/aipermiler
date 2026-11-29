@@ -131,9 +131,7 @@ export interface CoreBinaryLocation {
  * AIPERMILER_CORE_BIN (absolute) wins, for development against a core built elsewhere;
  * otherwise the packaged copy, or core-bin/ of the repository in development. A packaged
  * Linux app without a bundled core (the .deb, which depends on the core package) runs
- * /usr/bin/aipermiler-core, a Windows one the installer's core component in
- * %LOCALAPPDATA%\Programs\aipermiler-core (#374): fixed paths, never a PATH lookup
- * (decision 6 on #152).
+ * /usr/bin/aipermiler-core: a fixed path, never a PATH lookup (decision 6 on #152).
  */
 export function resolveCoreBinary(location: CoreBinaryLocation): string {
   const override = location.env.AIPERMILER_CORE_BIN?.trim();
@@ -145,15 +143,7 @@ export function resolveCoreBinary(location: CoreBinaryLocation): string {
   if (!location.isPackaged) return path.join(location.appPath, 'core-bin', name);
   const bundled = path.join(location.resourcesPath, 'core', name);
   const exists = location.exists ?? fs.existsSync;
-  if (exists(bundled)) return bundled;
-  if (location.platform === 'linux') return LINUX_PACKAGED_CORE;
-  if (location.platform === 'win32') {
-    // The installer's core component (#374), outside the app's folder so the app can
-    // be removed without it: a fixed folder under the user's local app data.
-    const localAppData = location.env.LOCALAPPDATA;
-    if (!localAppData) throw new CoreBinaryError('%LOCALAPPDATA% is not set: cannot locate the installed core');
-    return path.join(localAppData, 'Programs', 'aipermiler-core', 'aipermiler-core.exe');
-  }
+  if (location.platform === 'linux' && !exists(bundled)) return LINUX_PACKAGED_CORE;
   return bundled;
 }
 

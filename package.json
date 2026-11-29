@@ -55,6 +55,17 @@
       "en-US",
       "it"
     ],
+    "extraResources": [
+      {
+        "from": "core-bin",
+        "to": "core",
+        "filter": [
+          "aipermiler-core",
+          "aipermiler-core.exe",
+          "aipermiler-core-service.exe"
+        ]
+      }
+    ],
     "files": [
       "dist/main.js",
       "dist/preload.js",
@@ -70,29 +81,13 @@
       "releaseType": "prerelease"
     },
     "mac": {
-      "target": "dmg",
-      "extraResources": [
-        {
-          "from": "core-bin",
-          "to": "core",
-          "filter": [
-            "aipermiler-core"
-          ]
-        }
-      ]
+      "target": "dmg"
     },
     "win": {
       "target": "nsis"
     },
     "nsis": {
-      "guid": "33e92a1e-bfee-5ad0-a902-f1cafb612da7",
-      "oneClick": false,
-      "perMachine": false,
-      "script": "windows/installer.nsi",
-      "installerLanguages": [
-        "en_US",
-        "it_IT"
-      ]
+      "guid": "33e92a1e-bfee-5ad0-a902-f1cafb612da7"
     },
     "linux": {
       "target": [
@@ -104,16 +99,7 @@
           "Name": "AIpermiler"
         }
       },
-      "category": "Utility",
-      "extraResources": [
-        {
-          "from": "core-bin",
-          "to": "core",
-          "filter": [
-            "aipermiler-core"
-          ]
-        }
-      ]
+      "category": "Utility"
     },
     "deb": {
       "fpm": [
