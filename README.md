@@ -31,7 +31,8 @@ Open the **[latest release](https://github.com/suppressio/aipermiler/releases/la
 | Windows | `AIpermiler-Setup-<version>.exe` |
 | macOS (Apple Silicon) | `AIpermiler-<version>-arm64.pkg` |
 | Linux, any distribution | `AIpermiler-<version>.AppImage` |
-| Debian, Ubuntu | `aipermiler-core_<version>_amd64.deb` **and** `aipermiler_<version>_amd64.deb` |
+| Debian, Ubuntu | `aipermiler_<version>_amd64.deb` (app and core) |
+| Debian, Ubuntu, the core alone (no app) | `aipermiler-core-<version>-linux-amd64.deb` |
 | Linux, the core alone (other distributions) | `aipermiler-core-<version>-linux-x64.tar.gz` |
 
 Other versions, including pre-releases for testing, are on the [Releases](https://github.com/suppressio/aipermiler/releases) page.
@@ -40,13 +41,15 @@ Other versions, including pre-releases for testing, are on the [Releases](https:
 
 **macOS.** The installer has two components, like on Windows: the AIpermiler core (always installed, as `aipermiler-core` in `/usr/local/bin`; it starts when you log in, for your user only) and the app, in Applications. It asks for your administrator password, as any installer that writes there. Untick the app for the core alone. Moving the app to the Trash keeps the core and your data; to remove the core too: `aipermiler-core service uninstall`, then `sudo rm /usr/local/bin/aipermiler-core`. Coming from 0.6.x, run the installer: the app is replaced and its service with it. The installer is not signed: recent macOS versions block it when you open it; then open System Settings → Privacy & Security and choose *Open Anyway*. The app it installs opens without that step. Not yet tried on a real Mac.
 
-**Linux.** The app and its core are two packages. On Debian and Ubuntu install both together, from the folder you downloaded them to:
+**Linux.** On Debian and Ubuntu one file has everything: `aipermiler_<version>_amd64.deb`. Install it from the folder you downloaded it to:
 
 ```bash
-sudo apt install ./aipermiler-core_*.deb ./aipermiler_*.deb
+sudo apt install ./aipermiler_*.deb
 ```
 
-The core package installs the `aipermiler-core` command and, installed with `sudo` (or a `pkexec` prompt), starts the AIpermiler service for the user who installs it; it then starts every time that user logs in. A software center may install it without saying who you are: then turn the service on from Settings → Service. Another user of the same computer turns it on with `aipermiler-core service install`, or from Settings → Service. An update replaces both packages and restarts the service; coming from 0.6.x, install the two new packages together and the old service is replaced. Removing the app (`sudo apt remove aipermiler`) keeps the core and your data; removing the core stops its service, and your data still stays. The `aipermiler` command opens the app; `aipermiler-core` is the core. The AppImage has its own core and runs the service only while it is open; the tarball has the core alone, with the steps in its `INSTALL.txt`.
+It installs the app and the `aipermiler-core` command and, installed with `sudo` (or a `pkexec` prompt), starts the AIpermiler service for the user who installs it; it then starts every time that user logs in. A software center may install it without saying who you are: then turn the service on from Settings → Service. Another user of the same computer turns it on with `aipermiler-core service install`, or from Settings → Service. An update restarts the service. Coming from 0.6.7 or 0.6.8, the new file replaces the old packages (on 0.6.8 the app and the core were two) and registers the service. Removing it (`sudo apt remove aipermiler`) stops the service; your data stays. The `aipermiler` command opens the app; `aipermiler-core` is the core.
+
+The `aipermiler-core-…-linux-amd64.deb` file is only for a computer without the app, such as a server: it has the core and its service, no app. Installing the complete file over it replaces it. The AppImage has its own core and runs the service only while it is open; the tarball has the core alone, with the steps in its `INSTALL.txt`.
 
 The packages are not signed: Windows SmartScreen and macOS Gatekeeper show a warning the first time. The app checks for new versions at startup and every 24 hours and opens the right download in your browser.
 

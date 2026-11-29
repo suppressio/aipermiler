@@ -15,6 +15,9 @@ const USERS: Record<string, number> = { alice: 1000, bob: 1001 };
 
 // Debian maintainer scripts: POSIX sh with awk and grep, Linux and macOS runners only.
 const skip = process.platform === 'win32' && 'POSIX shell scripts (Linux package)';
+// postinst compares versions with dpkg (#386): not on the macOS runner.
+const hasDpkg = spawnSync('dpkg', ['--version'], { stdio: 'ignore' }).status === 0;
+const skipNoDpkg = skip || (!hasDpkg && 'dpkg not installed');
 
 function sandbox(loggedIn: string[], fragments: Record<string, string> = {}): { env: NodeJS.ProcessEnv; log: () => string[] } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'core-deb-'));
@@ -61,7 +64,7 @@ test('postinst, first install: pkexec user; no user, root or no session → the 
   }
 });
 
-test('postinst, upgrade: try-restart for every logged-in user, nothing installed', { skip }, () => {
+test('postinst, upgrade: try-restart for every logged-in user, nothing installed', { skip: skipNoDpkg }, () => {
   const box = sandbox(['alice', 'bob']);
   const out = run('postinst', ['configure', '0.7.0~beta'], { ...box.env, SUDO_USER: 'alice' });
   assert.equal(out.status, 0);
@@ -70,6 +73,21 @@ test('postinst, upgrade: try-restart for every logged-in user, nothing installed
     '-u alice systemctl --user daemon-reload', '-u alice systemctl --user try-restart aipermiler-core.service',
     '-u bob systemctl --user daemon-reload', '-u bob systemctl --user try-restart aipermiler-core.service',
   ]);
+});
+
+// #386: an upgrade from a version older than FIRST_SERVICE_VERSION had no service of this
+// package (the complete .deb over the 0.6.7 all-in-one or the 0.6.8 app-only one, whose
+// core package's prerm just disabled the unit): it registers the service like a first install.
+test('postinst, upgrade from a version without this package\'s service: service install', { skip: skipNoDpkg }, () => {
+  const box = sandbox(['alice']);
+  const out = run('postinst', ['configure', '0.6.7~beta'], { ...box.env, SUDO_USER: 'alice' });
+  assert.equal(out.status, 0);
+  assert.match(out.stdout, /service installed and started for alice/);
+  assert.ok(box.log().every((l) => !l.includes('try-restart')));
+  const same = sandbox(['alice']);
+  run('postinst', ['configure', '0.6.8~beta'], { ...same.env, SUDO_USER: 'alice' });
+  assert.ok(same.log().some((l) => l.endsWith('try-restart aipermiler-core.service')));
+  assert.ok(same.log().every((l) => !l.endsWith('service install')));
 });
 
 test('prerm: on removal only the package\'s unit is stopped; on upgrade nothing', { skip }, () => {
