@@ -162,3 +162,23 @@ func TestLaunchdInstallGivesUpOnAPersistentBootstrapFailure(t *testing.T) {
 		t.Fatal("install succeeded")
 	}
 }
+
+func TestLaunchdActive(t *testing.T) {
+	t.Parallel()
+	fake, _, m := newLaunchd(t, "/usr/local/bin/aipermiler-core")
+	if err := m.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	fake.answer("launchctl print gui/501/com.suppressio.aipermiler.core", "gui/501/com.suppressio.aipermiler.core = {\n\tactive count = 1\n\tstate = running\n}\n", 0)
+	if st, err := m.State(t.Context()); err != nil || !st.Active {
+		t.Errorf("running: state = %+v, %v", st, err)
+	}
+	fake.answer("launchctl print gui/501/com.suppressio.aipermiler.core", "gui/501/com.suppressio.aipermiler.core = {\n\tstate = not running\n}\n", 0)
+	if st, _ := m.State(t.Context()); st.Active {
+		t.Error("not running read as active")
+	}
+	fake.answer("launchctl print gui/501/com.suppressio.aipermiler.core", "Could not find service", 113)
+	if st, err := m.State(t.Context()); err != nil || st.Active {
+		t.Errorf("not loaded: state = %+v, %v", st, err)
+	}
+}

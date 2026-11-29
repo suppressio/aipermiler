@@ -1,0 +1,20 @@
+AIpermiler core {version} for Linux ({arch})
+
+The AIpermiler core reads your AI accounts in the background (the AIpermiler
+service) for the AIpermiler app. This archive is for Linux systems without the
+.deb package. Everything below runs as your user, with no administrator rights.
+
+1. Put the binary somewhere it stays, for example:
+     mkdir -p ~/.local/bin && cp aipermiler-core ~/.local/bin/
+2. Register the service for your user (systemd user unit), start it, and have it
+   start when you log in:
+     ~/.local/bin/aipermiler-core service install
+3. Check it:
+     ~/.local/bin/aipermiler-core service status
+
+To stop it starting at login:  aipermiler-core service autostart off
+To remove it (data and settings stay):  aipermiler-core service uninstall
+To upgrade: replace the binary, then restart the service:
+     aipermiler-core service stop && aipermiler-core service start
+
+More: https://github.com/suppressio/aipermiler/blob/main/docs/CORE-CLI.md

@@ -125,7 +125,7 @@ func (l launchd) SetAutostart(_ context.Context, on bool) error {
 	return writeFileAtomic(l.plist(), []byte(AgentPlist(l.env.Exe, l.env.LogDir, l.env.ConfigDir, on)))
 }
 
-func (l launchd) State(context.Context) (State, error) {
+func (l launchd) State(ctx context.Context) (State, error) {
 	data, err := os.ReadFile(l.plist())
 	if errors.Is(err, os.ErrNotExist) {
 		return State{Manager: "launchd"}, nil
@@ -133,5 +133,12 @@ func (l launchd) State(context.Context) (State, error) {
 	if err != nil {
 		return State{}, fmt.Errorf("read %s: %w", l.plist(), err)
 	}
-	return State{Manager: "launchd", Installed: true, Autostart: strings.Contains(string(data), "<key>RunAtLoad</key><true/>")}, nil
+	// launchctl print fails for an agent that is not loaded: not active, not an error.
+	out, err := l.launchctl(ctx, "print", l.service())
+	var exitErr *ExitError
+	if err != nil && !errors.As(err, &exitErr) {
+		return State{}, err
+	}
+	active := err == nil && strings.Contains(out, "state = running")
+	return State{Manager: "launchd", Installed: true, Autostart: strings.Contains(string(data), "<key>RunAtLoad</key><true/>"), Active: active}, nil
 }

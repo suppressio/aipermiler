@@ -1,0 +1,35 @@
+#!/bin/sh
+# aipermiler-core prerm (#373): on removal, stop and disable the package's unit for
+# every logged-in user who runs it, so no core keeps running from a deleted binary.
+# A user's own unit (written by the tarball's `service install`) is left alone. Data
+# and settings stay. On upgrade nothing is stopped: postinst restarts the new binary.
+set -e
+
+UNIT=aipermiler-core.service
+
+as_user() {
+  user="$1"
+  shift
+  uid=$(id -u "$user" 2>/dev/null) || return 1
+  [ -d "/run/user/$uid" ] || return 1
+  home=$(getent passwd "$user" | cut -d: -f6)
+  runuser -u "$user" -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+}
+
+case "$1" in
+  remove)
+    for dir in /run/user/*; do
+      [ -d "$dir" ] || continue
+      user=$(getent passwd "${dir##*/}" | cut -d: -f1) || continue
+      [ -n "$user" ] || continue
+      fragment=$(as_user "$user" systemctl --user show -P FragmentPath "$UNIT" 2>/dev/null) || continue
+      if [ "$fragment" = "/usr/lib/systemd/user/$UNIT" ]; then
+        as_user "$user" systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
+        echo "aipermiler-core: stopped and disabled for $user"
+      fi
+    done
+    ;;
+esac
+
+exit 0

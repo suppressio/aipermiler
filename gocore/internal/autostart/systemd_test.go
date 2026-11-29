@@ -313,3 +313,37 @@ func TestSystemdStateReportsAnUnreachableManager(t *testing.T) {
 		t.Error("a bus failure read as start at login off")
 	}
 }
+
+// The core package ships this unit (#373): it must be the one `service install` would
+// write for /usr/bin/aipermiler-core, so packagedFor recognises it.
+func TestPackagedUnitFileMatchesTheGeneratedOne(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "build", "linux", "aipermiler-core.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := autostart.UnitFile("/usr/bin/aipermiler-core", ""); string(data) != want {
+		t.Errorf("build/linux/aipermiler-core.service =\n%s\nwant\n%s", data, want)
+	}
+}
+
+// Active: systemd itself runs the core (#373: a core started by hand next to the
+// package's unit is not, and install must stop it first).
+func TestSystemdActive(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/home/u/core/aipermiler-core")
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.fake.answer("systemctl --user is-enabled", "enabled\n", 0)
+	for out, want := range map[string]bool{"active\n": true, "activating\n": true, "reloading\n": true, "inactive\n": false, "failed\n": false} {
+		code := 0
+		if !want {
+			code = 3
+		}
+		f.fake.answer("systemctl --user is-active", out, code)
+		if st, err := f.manager.State(t.Context()); err != nil || st.Active != want {
+			t.Errorf("is-active %q: state = %+v, %v", out, st, err)
+		}
+	}
+}

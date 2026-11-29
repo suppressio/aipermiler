@@ -26,6 +26,10 @@ type State struct {
 	Packaged bool
 	// Autostart: the core starts at login.
 	Autostart bool
+	// Active: the manager itself runs the core right now (systemd active, launchd
+	// running). A core started by hand or detached is not active; on Windows nothing
+	// runs the core after login, so it is never active.
+	Active bool
 }
 
 // Manager registers and controls the core's per-user service.

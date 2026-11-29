@@ -31,9 +31,18 @@ Open the **[latest release](https://github.com/suppressio/aipermiler/releases/la
 | Windows | `AIpermiler-Setup-<version>.exe` |
 | macOS (Apple Silicon) | `AIpermiler-<version>-arm64.dmg` |
 | Linux, any distribution | `AIpermiler-<version>.AppImage` |
-| Debian, Ubuntu | `aipermiler_<version>_amd64.deb` |
+| Debian, Ubuntu | `aipermiler-core_<version>_amd64.deb` **and** `aipermiler_<version>_amd64.deb` |
+| Linux, the core alone (other distributions) | `aipermiler-core-<version>-linux-x64.tar.gz` |
 
 Other versions, including pre-releases for testing, are on the [Releases](https://github.com/suppressio/aipermiler/releases) page.
+
+**Linux.** The app and its core are two packages. On Debian and Ubuntu install both together, from the folder you downloaded them to:
+
+```bash
+sudo apt install ./aipermiler-core_*.deb ./aipermiler_*.deb
+```
+
+The core package installs the `aipermiler-core` command and starts the AIpermiler service for the user who installs it; it then starts every time that user logs in. Another user of the same computer turns it on with `aipermiler-core service install`, or from Settings → Service. An update replaces both packages and restarts the service; coming from 0.6.x, install the two new packages together and the old service is replaced. Removing the app (`sudo apt remove aipermiler`) keeps the core and your data; removing the core stops its service, and your data still stays. The `aipermiler` command opens the app; `aipermiler-core` is the core. The AppImage has its own core and runs the service only while it is open; the tarball has the core alone, with the steps in its `INSTALL.txt`.
 
 The packages are not signed: Windows SmartScreen and macOS Gatekeeper show a warning the first time. The app checks for new versions at startup and every 24 hours and opens the right download in your browser.
 

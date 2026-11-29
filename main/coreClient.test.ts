@@ -242,13 +242,27 @@ test('a binary that cannot be resolved fails that call, not the client', async (
 });
 
 test('resolveCoreBinary: override, packaged resources, development core-bin', () => {
-  const base = { env: {}, isPackaged: false, resourcesPath: path.join(path.sep, 'app', 'resources'), appPath: path.join(path.sep, 'repo'), platform: 'linux' as const };
-  assert.equal(resolveCoreBinary(base), path.join(path.sep, 'repo', 'core-bin', 'aipermiler'));
-  assert.equal(resolveCoreBinary({ ...base, isPackaged: true }), path.join(path.sep, 'app', 'resources', 'core', 'aipermiler'));
-  assert.equal(resolveCoreBinary({ ...base, isPackaged: true, platform: 'win32' }), path.join(path.sep, 'app', 'resources', 'core', 'aipermiler.exe'));
-  const override = path.resolve('custom', 'aipermiler');
+  const bundled = new Set<string>();
+  const exists = (p: string): boolean => bundled.has(p);
+  const base = { env: {}, isPackaged: false, resourcesPath: path.join(path.sep, 'app', 'resources'), appPath: path.join(path.sep, 'repo'), platform: 'linux' as const, exists };
+  assert.equal(resolveCoreBinary(base), path.join(path.sep, 'repo', 'core-bin', 'aipermiler-core'));
+  bundled.add(path.join(path.sep, 'app', 'resources', 'core', 'aipermiler-core'));
+  bundled.add(path.join(path.sep, 'app', 'resources', 'core', 'aipermiler-core.exe'));
+  assert.equal(resolveCoreBinary({ ...base, isPackaged: true }), path.join(path.sep, 'app', 'resources', 'core', 'aipermiler-core'));
+  assert.equal(resolveCoreBinary({ ...base, isPackaged: true, platform: 'win32' }), path.join(path.sep, 'app', 'resources', 'core', 'aipermiler-core.exe'));
+  const override = path.resolve('custom', 'aipermiler-core');
   assert.equal(resolveCoreBinary({ ...base, isPackaged: true, env: { AIPERMILER_CORE_BIN: override } }), override);
-  assert.throws(() => resolveCoreBinary({ ...base, env: { AIPERMILER_CORE_BIN: 'relative/aipermiler' } }), CoreBinaryError);
+  assert.throws(() => resolveCoreBinary({ ...base, env: { AIPERMILER_CORE_BIN: 'relative/aipermiler-core' } }), CoreBinaryError);
+});
+
+// Decision 6 on #152 (#373): the Linux .deb of the app ships no core; it runs the core
+// package's fixed path, never a PATH lookup. The AppImage keeps its bundled one.
+test('resolveCoreBinary: a packaged Linux app without a bundled core runs /usr/bin/aipermiler-core', () => {
+  const base = { env: {}, isPackaged: true, resourcesPath: '/opt/AIpermiler/resources', appPath: '/opt/AIpermiler/resources/app.asar', platform: 'linux' as const };
+  assert.equal(resolveCoreBinary({ ...base, exists: () => false }), '/usr/bin/aipermiler-core');
+  assert.equal(resolveCoreBinary({ ...base, exists: (p) => p === '/opt/AIpermiler/resources/core/aipermiler-core' }), '/opt/AIpermiler/resources/core/aipermiler-core');
+  // Elsewhere the bundled path stays, so a missing core is reported where it should be.
+  assert.equal(resolveCoreBinary({ ...base, platform: 'darwin', exists: () => false }), path.join('/opt/AIpermiler/resources', 'core', 'aipermiler-core'));
 });
 
 // The real runner, with Node itself as the "binary" (cross-platform, no shell).

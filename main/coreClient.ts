@@ -9,6 +9,7 @@
 // the same files the Go tests reproduce byte for byte (coreClient.test.ts).
 
 import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { FormatDriftError } from '../services/_shape';
 import type { ClaudeLocalInsights, LocalDailyTokens, QuotaWindow, RawAccountUsage, ToolUsageShare } from '../types/index';
@@ -105,9 +106,14 @@ export interface CoreVersion {
 // Binary location
 // ---------------------------------------------------------------------------
 
+// `aipermiler-core` (owner decision 1 on #152, #373): distinct from the app's own
+// `aipermiler` command, which opens the window.
 export function coreBinaryName(platform: NodeJS.Platform): string {
-  return platform === 'win32' ? 'aipermiler.exe' : 'aipermiler';
+  return platform === 'win32' ? 'aipermiler-core.exe' : 'aipermiler-core';
 }
+
+// The core package's binary (#373): the Linux .deb of the app ships no core of its own.
+export const LINUX_PACKAGED_CORE = '/usr/bin/aipermiler-core';
 
 export interface CoreBinaryLocation {
   env: NodeJS.ProcessEnv;
@@ -117,11 +123,15 @@ export interface CoreBinaryLocation {
   // app.getAppPath(): the repository root in development, where scripts/build-core.js writes core-bin/.
   appPath: string;
   platform: NodeJS.Platform;
+  // Whether a file exists (tests replace it); fs.existsSync by default.
+  exists?: (file: string) => boolean;
 }
 
 /**
  * AIPERMILER_CORE_BIN (absolute) wins, for development against a core built elsewhere;
- * otherwise the packaged copy, or core-bin/ of the repository in development.
+ * otherwise the packaged copy, or core-bin/ of the repository in development. A packaged
+ * Linux app without a bundled core (the .deb, which depends on the core package) runs
+ * /usr/bin/aipermiler-core: a fixed path, never a PATH lookup (decision 6 on #152).
  */
 export function resolveCoreBinary(location: CoreBinaryLocation): string {
   const override = location.env.AIPERMILER_CORE_BIN?.trim();
@@ -130,9 +140,11 @@ export function resolveCoreBinary(location: CoreBinaryLocation): string {
     return override;
   }
   const name = coreBinaryName(location.platform);
-  return location.isPackaged
-    ? path.join(location.resourcesPath, 'core', name)
-    : path.join(location.appPath, 'core-bin', name);
+  if (!location.isPackaged) return path.join(location.appPath, 'core-bin', name);
+  const bundled = path.join(location.resourcesPath, 'core', name);
+  const exists = location.exists ?? fs.existsSync;
+  if (location.platform === 'linux' && !exists(bundled)) return LINUX_PACKAGED_CORE;
+  return bundled;
 }
 
 // ---------------------------------------------------------------------------
@@ -326,7 +338,7 @@ export function providerError(doc: Record<string, unknown>, provider: string): E
 }
 
 /**
- * Reads the result of `aipermiler usage <provider> --json`: the usage on exit 0, the
+ * Reads the result of `aipermiler-core usage <provider> --json`: the usage on exit 0, the
  * provider error (thrown) on exit 1. Anything else — a usage error (exit 2), a document
  * that contradicts its exit code, an unknown exit code — is a CoreOutputError.
  */
@@ -424,7 +436,7 @@ function parseInsights(value: unknown): ClaudeLocalInsights {
 }
 
 /**
- * Reads the result of `aipermiler insights claude --json` (#298): the insights on exit 0
+ * Reads the result of `aipermiler-core insights claude --json` (#298): the insights on exit 0
  * (null when the window has no output tokens), the error on exit 1 (`format_drift`
  * becomes the FormatDriftError of the drift report), like usage.
  */

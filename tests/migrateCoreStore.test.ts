@@ -307,7 +307,7 @@ test('run: any HTTP answer on api.json\'s port means the service is there, even 
   try {
     const refused = await run(env, '--yes');
     assert.notEqual(refused.code, 0);
-    assert.match(refused.stderr, /aipermiler service stop/);
+    assert.match(refused.stderr, /aipermiler-core service stop/);
     assert.ok(!fs.existsSync(path.join(core, 'store.json')));
   } finally {
     await new Promise((resolve) => server.close(resolve));

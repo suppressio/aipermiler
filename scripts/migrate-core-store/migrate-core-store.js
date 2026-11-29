@@ -472,7 +472,7 @@ function stamp(date) {
 
 class Failure extends Error {}
 
-const STILL_RUNNING = 'the AIpermiler service is running. Quit the app, stop the service (`aipermiler service stop`, the core binary in the app\'s resources/core folder) and run this script again. If no service runs, delete the leftover api.json in the core\'s folder.';
+const STILL_RUNNING = 'the AIpermiler service is running. Quit the app, stop the service (`aipermiler-core service stop`, the core binary in the app\'s resources/core folder) and run this script again. If no service runs, delete the leftover api.json in the core\'s folder.';
 
 async function main(argv) {
   const args = new Set(argv);

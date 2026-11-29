@@ -1,5 +1,5 @@
 // Package service is the always-on part of the core: the process that stays up
-// (`aipermiler serve`), its single-instance lock, the loopback HTTP API and the
+// (`aipermiler-core serve`), its single-instance lock, the loopback HTTP API and the
 // api.json file clients read to find it (#247, approach in #246).
 package service
 

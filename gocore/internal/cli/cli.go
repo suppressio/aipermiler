@@ -205,7 +205,7 @@ func runUsage(env Env, args []string, jsonMode bool) int {
 }
 
 func newFlags(command string) *flag.FlagSet {
-	flags := flag.NewFlagSet(buildinfo.Name+" "+command, flag.ContinueOnError)
+	flags := flag.NewFlagSet(buildinfo.Command+" "+command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.Usage = func() {}
 	return flags
@@ -298,7 +298,7 @@ Common flags:
   --json                Print the versioned JSON document(s)
   --timeout <duration>  Deadline (usage: default and at most 2m; token/raw: default 25s, at most 2m; login: default 5m, at most 15m)
   --secret-stdin        usage only: read a secret from stdin (at most 64 KiB, if supported)
-`, buildinfo.Name)
+`, buildinfo.Command)
 }
 
 // stopContext ends on env.Context or, without one, on SIGINT/SIGTERM: the

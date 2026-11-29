@@ -7,23 +7,23 @@
 ## Commands and scope
 
 ```text
-aipermiler usage <provider> [--json] [--timeout <duration>] [--secret-stdin] [provider flags]
-aipermiler token set <provider> [--json] [provider flags]      # token on stdin
-aipermiler token delete <provider> [--json] [provider flags]
-aipermiler login <provider> [--json] [--timeout 5m] [provider flags] [login flags]   # client secret on stdin
-aipermiler raw <provider> [provider flags]
-aipermiler version [--json]
-aipermiler paths [--json]
-aipermiler insights claude [--json] [--days N] [--timeout <duration>]
-aipermiler serve
-aipermiler service stop [--json] [--timeout 15s]
-aipermiler service install|start [--json] [--timeout 15s]
-aipermiler service uninstall|status [--json]
-aipermiler service autostart on|off [--json]
-aipermiler help
+aipermiler-core usage <provider> [--json] [--timeout <duration>] [--secret-stdin] [provider flags]
+aipermiler-core token set <provider> [--json] [provider flags]      # token on stdin
+aipermiler-core token delete <provider> [--json] [provider flags]
+aipermiler-core login <provider> [--json] [--timeout 5m] [provider flags] [login flags]   # client secret on stdin
+aipermiler-core raw <provider> [provider flags]
+aipermiler-core version [--json]
+aipermiler-core paths [--json]
+aipermiler-core insights claude [--json] [--days N] [--timeout <duration>]
+aipermiler-core serve
+aipermiler-core service stop [--json] [--timeout 15s]
+aipermiler-core service install|start [--json] [--timeout 15s]
+aipermiler-core service uninstall|status [--json]
+aipermiler-core service autostart on|off [--json]
+aipermiler-core help
 ```
 
-The CLI commands fetch on demand and exit. The one exception is `serve` (see [Service](#service)): the always-on process of #31, which reads the accounts on its own refresh loop (#283) and serves the same usage documents over HTTP, with `refresh` and `raw` (#248), reads and writes the settings (#284), runs the Copilot account actions (#285), serves the pacing snapshot (#326) and the history for the diagnostic report (#339). #177 adds the TypeScript client. Claude (#147), Codex (#148) and Copilot (#149) are registered; `token`, `login` and `raw` are Copilot's (account commands below). An unknown provider such as `aipermiler usage nope` fails with exit 2, `Unknown provider: nope`. Tests register a synthetic provider named `fake`.
+The CLI commands fetch on demand and exit. The one exception is `serve` (see [Service](#service)): the always-on process of #31, which reads the accounts on its own refresh loop (#283) and serves the same usage documents over HTTP, with `refresh` and `raw` (#248), reads and writes the settings (#284), runs the Copilot account actions (#285), serves the pacing snapshot (#326) and the history for the diagnostic report (#339). #177 adds the TypeScript client. Claude (#147), Codex (#148) and Copilot (#149) are registered; `token`, `login` and `raw` are Copilot's (account commands below). An unknown provider such as `aipermiler-core usage nope` fails with exit 2, `Unknown provider: nope`. Tests register a synthetic provider named `fake`.
 
 Put the provider before its flags. Unexpected positional arguments and unknown flags are usage errors.
 
@@ -40,7 +40,7 @@ Secrets are accepted only on stdin, never as flags: argv is visible in the proce
 ### Claude
 
 ```text
-aipermiler usage claude [--json] [--claude-bin /absolute/path/to/claude]
+aipermiler-core usage claude [--json] [--claude-bin /absolute/path/to/claude]
 ```
 
 Quotas come only through the user's own, unmodified `claude` binary and sign-in (#139, #140): the core never reads Claude's credentials and never signs in. The approach was decided on #183 and #218 ([spike](CLAUDE-USAGE-SOURCE.md)). Linux, macOS and Windows (#223). Claude accepts no `--secret-stdin`.
@@ -52,7 +52,7 @@ One fetch:
 3. The folder trust prompt is answered once, only for that empty folder. The core types only `/usage`, Esc and `/exit`, never a prompt, so no model request is made on the user's plan. Claude Code's question about an API key in its environment (*Detected a custom API key*) is never answered: its default is No, and any Enter typed into it would store that answer in the user's Claude Code, so the core leaves it untouched and kills the session (#228). For the same reason Enter follows `/usage` only once the prompt shows the typed `/usage`: a screen that does not echo it is an unknown dialog, which gets no Enter: the probe ends at the deadline without confirming anything.
 
    The probe waits for events, never for guessed times, and has no time limit of its own: only the CLI deadline (`--timeout`, 2 min for `usage`) ends it, as a guard against a `claude` that hangs (#266). Claude runs our status line command as it draws its prompt, also at startup before any message, and again after `/usage`, that time with `rate_limits` (verified on Linux with 2.1.322 and Windows 11 with 2.1.319). The first run in the sink file, then 0.5 s without output, is the prompt; silence alone never is, since a pause during a slow start looks the same, and without a run the read could not succeed anyway. A run seen before the folder trust answer does not count. `/usage` is typed only then, and its echo, the panel, its closing and the status line run after it are each awaited as long as they take: on a Windows 11 VM with both cores saturated, `claude` alone took 18-23 s to draw its prompt, and Windows PowerShell, which runs the status line there, several more seconds. `/usage` is never typed twice: a late echo of both would send `/usage/usage` to Claude. A dialog that never echoes `/usage` gets no Enter and ends at the deadline. The question about an API key is recognized also while the echo is awaited, and the usage tab drawn without quota windows once it is done refreshing (seen with the Keychain out of reach on macOS over SSH), so both are reported at once. Only a run after `/usage` without `rate_limits` is a `format_drift`.
-4. Claude runs the status line command. It is the hidden subcommand `aipermiler claude-statusline <file>`, which appends the JSON it receives on stdin as one line to a file `<user cache>/aipermiler/claude-status-*.jsonl` created for this fetch. It never creates a file and prints nothing. On Linux and macOS Claude runs the command with `sh`, so both paths are single-quoted. On Windows it runs it with Windows PowerShell, or with Git Bash when Git for Windows is installed (both verified on Windows 11 with 2.1.302 and 2.1.316), and the two quote differently: the paths go unquoted, their folders as 8.3 short names with forward slashes (`C:/Users/MARIOR~1/…/aipermiler.exe`), which PowerShell, bash and cmd all read as the same word. A path that still holds a character other than ASCII letters, digits and `:/._-~` (a volume without short names) is `unavailable`. Once the panel is closed with Esc, the core waits for a run after `/usage`, or one carrying `rate_limits`.
+4. Claude runs the status line command. It is the hidden subcommand `aipermiler-core claude-statusline <file>`, which appends the JSON it receives on stdin as one line to a file `<user cache>/aipermiler/claude-status-*.jsonl` created for this fetch. It never creates a file and prints nothing. On Linux and macOS Claude runs the command with `sh`, so both paths are single-quoted. On Windows it runs it with Windows PowerShell, or with Git Bash when Git for Windows is installed (both verified on Windows 11 with 2.1.302 and 2.1.316), and the two quote differently: the paths go unquoted, their folders as 8.3 short names with forward slashes (`C:/Users/MARIOR~1/…/aipermiler.exe`), which PowerShell, bash and cmd all read as the same word. A path that still holds a character other than ASCII letters, digits and `:/._-~` (a volume without short names) is `unavailable`. Once the panel is closed with Esc, the core waits for a run after `/usage`, or one carrying `rate_limits`.
 5. `/exit` gets 5 s, then the whole process tree is killed (the process group on POSIX, the job on Windows), and its end is awaited at most 2 s. Both bounds only keep a stuck exit from holding an answer already read, never fail it; a probe that reached the deadline is killed at once. The core therefore answers at most 7 s after its deadline, and the client's timeout is 15 s above it (#266).
 6. Cleanup, also after a failed probe: the sink file is deleted, and so is the probe's own transcript. That is the `transcript_path` of a status line run whose `cwd` is the probe folder, only a `.jsonl` directly inside a folder of `projectsDirectory` (paths compared as files, not as spellings). The folder is removed too when nothing else is left in it. Without `projectsDirectory` nothing is deleted. A fetch also deletes the sink files of earlier fetches cut short (a killed core), when untouched for 10 min (#229). Nothing else of Claude's is touched: the `/usage` line in `history.jsonl` stays.
 
@@ -89,7 +89,7 @@ On a plan billed through usage credits (`subscriptionType` `enterprise`, no `rat
 ### Codex
 
 ```text
-aipermiler usage codex [--json] [--codex-bin /absolute/path/to/codex]
+aipermiler-core usage codex [--json] [--codex-bin /absolute/path/to/codex]
 ```
 
 `--codex-bin` selects an explicit native binary; a relative path or a missing/non-executable binary returns `unavailable`, without fallback. Codex accepts no `--secret-stdin`: it uses the user's own CLI or extension login. The core runs only `codex app-server`, once per fetch, without a shell. It inherits the environment unchanged (including `CODEX_HOME`); Aipermiler reads nothing under `CODEX_HOME`, including `auth.json`. On Windows it runs in the user's logon session with no console window, so keyring credentials remain accessible.
@@ -122,7 +122,7 @@ Windows are recognized by duration in either `primary` or `secondary`, with the 
 
 ### Copilot
 
-`aipermiler usage copilot --account <id> [--host github.com|<tenant>.ghe.com] [--scope personal|organization] [--manual-quota <credits>]`, port of `services/copilot.ts` (#149).
+`aipermiler-core usage copilot --account <id> [--host github.com|<tenant>.ghe.com] [--scope personal|organization] [--manual-quota <credits>]`, port of `services/copilot.ts` (#149).
 
 - **The token lives in the OS keyring** (decided on #179; library `github.com/zalando/go-keyring`): Windows Credential Manager, macOS Keychain (through `/usr/bin/security` with the secret on its stdin), Secret Service on Linux. Service `aipermiler`, entry `copilot/<account id>`. It never crosses argv, stdin of `usage`, or any JSON document. There is no file fallback: an unreachable keyring (e.g. a Linux session without Secret Service, or a Windows SSH logon without the user's logon session, as for Codex in #158) is `unavailable` with reason `keyring_unavailable`.
 - `--account` is required (letters, digits, `.`, `_`, `-`, at most 128): it names the keyring entry. `--host` must normalize to `github.com` or `<tenant>.ghe.com` (the token is sent only there: API on `api.<host>`, OAuth on `<host>/login/oauth`). Invalid flags are usage errors (exit 2), before any keyring or network access.
@@ -143,7 +143,7 @@ Text output: `claude probe: <path>`. Unexpected arguments are usage errors (exit
 ## Local insights
 
 ```text
-aipermiler insights claude [--json] [--days N] [--timeout <duration>]
+aipermiler-core insights claude [--json] [--days N] [--timeout <duration>]
 ```
 
 Behavioural insights from the local Claude Code sessions (#298, part of #150; approach in #297): output tokens per local day, the share spent with a large context or in long sessions, the most used tools, and the first session start of each day. The output is the app's `ClaudeLocalInsights`, counted correctly (the double count of #301). Electron reads them from this command since #299 (`main/coreClient.ts`, `insights()`).
@@ -315,7 +315,7 @@ With `--json`, usage errors have no provider key. Help is text-only; requesting 
 
 ## Service
 
-`aipermiler serve` keeps the process up as the always-on service (#31, first slice #247; approach in #246). It takes no flags. It reads the accounts on its refresh loop (below) and serves what the loop holds (endpoints below, #248), the settings (#284), the pacing snapshot (#326; local insights in it with #340) and the history (#339), and runs the Copilot account actions (#285). Logs go to stderr (`AIPERMILER_LOG_LEVEL=info` shows start and stop).
+`aipermiler-core serve` keeps the process up as the always-on service (#31, first slice #247; approach in #246). It takes no flags. It reads the accounts on its refresh loop (below) and serves what the loop holds (endpoints below, #248), the settings (#284), the pacing snapshot (#326; local insights in it with #340) and the history (#339), and runs the Copilot account actions (#285). Logs go to stderr (`AIPERMILER_LOG_LEVEL=info` shows start and stop).
 
 - **One instance per config folder** (so per user, unless `AIPERMILER_CONFIG_DIR` points elsewhere; a network filesystem may not honour the lock). Do not delete the config folder while a service runs: its lock file goes with it, so a second service could start next to the first. `serve` takes an exclusive lock on `service.lock` in the config folder (`flock(LOCK_EX|LOCK_NB)` on Unix, `LockFileEx` with `LOCKFILE_FAIL_IMMEDIATELY` on Windows). A second `serve` prints `The service is already running` and exits with **3**. The operating system drops the lock when the process dies, so a `kill -9` leaves nothing stale (tested on Unix with a killed process; on a Windows 11 VM with `taskkill /F`: the next `serve` takes the lock, replaces the dead instance's `api.json` and answers `/health`; a second `serve` meanwhile exits 3, #292).
 - **Loopback only.** It listens on `127.0.0.1` (not `localhost`, which may resolve to `::1`) on a random port. Every request needs `Authorization: Bearer <token>`, a 32-byte random token generated at each start and compared in constant time (401 otherwise). A `Host` other than `127.0.0.1:<port>` (DNS rebinding) and any request with an `Origin` header get 403 before the token is looked at. The token is the real protection: browsers send no `Origin` on simple cross-origin GETs, so the `Origin` check only narrows what a web page can try.
@@ -349,7 +349,7 @@ With `--json`, usage errors have no provider key. Help is text-only; requesting 
 
 ### Stopping the service: `service stop` (#286, for the installer and the updater of #152)
 
-`aipermiler service stop [--json] [--timeout <duration>]` is the one way a planned stop is done, the same on Linux, macOS and Windows, with no signal involved (Windows has no simple equivalent of SIGTERM from a script). The installer and the updater call it before they replace the binary, and treat exit **0** and **4** as success.
+`aipermiler-core service stop [--json] [--timeout <duration>]` is the one way a planned stop is done, the same on Linux, macOS and Windows, with no signal involved (Windows has no simple equivalent of SIGTERM from a script). The installer and the updater call it before they replace the binary, and treat exit **0** and **4** as success.
 
 1. It tries the lock of `service.lock`. Free: no service, exit **4** (`not_running`); a stale `api.json` is not even read.
 2. Held: it reads `api.json` and sends `POST /api/v1/shutdown` with the token, to `127.0.0.1:<port>` only (the host is never taken from the file). While the lock is held but `api.json` is missing or refused (a service that is starting or already stopping), it keeps retrying.
@@ -361,11 +361,11 @@ With `--json`, usage errors have no provider key. Help is text-only; requesting 
 ### Registering the service: `service install|uninstall|start|status|autostart` (#371, part of #152)
 
 ```text
-aipermiler service install   [--json] [--timeout 15s]   # register for this user, start, wait for the API
-aipermiler service start     [--json] [--timeout 15s]   # start (registered or not), wait for the API
-aipermiler service status    [--json]
-aipermiler service autostart on|off [--json]
-aipermiler service uninstall [--json]                    # planned stop, then remove the registration
+aipermiler-core service install   [--json] [--timeout 15s]   # register for this user, start, wait for the API
+aipermiler-core service start     [--json] [--timeout 15s]   # start (registered or not), wait for the API
+aipermiler-core service status    [--json]
+aipermiler-core service autostart on|off [--json]
+aipermiler-core service uninstall [--json]                    # planned stop, then remove the registration
 ```
 
 The core registers itself with the operating system's own manager, for the current user, with no admin rights (`internal/autostart`). Each manager is driven through its own command line tool, so the tests run all three on any OS.
@@ -374,11 +374,11 @@ The core registers itself with the operating system's own manager, for the curre
 |---|---|---|---|
 | Linux | systemd user unit `aipermiler-core.service`: `Restart=on-failure`, `RestartPreventExitStatus=3` (a second `serve` that finds the lock taken is not restarted), `WantedBy=default.target` | `systemctl --user disable` (the unit stays) | yes |
 | macOS | launchd agent `~/Library/LaunchAgents/com.suppressio.aipermiler.core.plist` in `gui/<uid>`, stderr to `~/Library/Logs/aipermiler-core.log` | `RunAtLoad` false, plist rewritten (no `KeepAlive` either) | yes, only while the start at login is on (`KeepAlive` `SuccessfulExit` false) |
-| Windows | value `AIpermiler Core` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`: `"<folder>\aipermiler-service.exe" serve` | the mark Settings > Apps > Startup and Task Manager write (`…\Explorer\StartupApproved\Run`, first byte `03`), so both show the same state | no: the next login or `service start` |
+| Windows | value `AIpermiler Core` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`: `"<folder>\aipermiler-core-service.exe" serve` | the mark Settings > Apps > Startup and Task Manager write (`…\Explorer\StartupApproved\Run`, first byte `03`), so both show the same state | no: the next login or `service start` |
 
 - **Which file on Linux.** A package (#373) ships `/usr/lib/systemd/user/aipermiler-core.service`; when the running binary is the one that unit starts and the user has no unit of their own, `install` only enables it (`status` reports `packaged`, `uninstall` only disables it: the package owns the file). Otherwise (a tarball, a binary somewhere else) `install` writes `~/.config/systemd/user/aipermiler-core.service` (or under `XDG_CONFIG_HOME`), which overrides the package's, then `daemon-reload` and `enable --now`. The unit starts with the user's systemd manager, at the first login.
-- **Windows: no logon task, no Windows Service.** A Task Scheduler task "at logon" would restart a crashed core, but Windows 11 answers *Access denied* when a standard user creates one (a daily task is allowed; tried in the root folder and in a subfolder, Windows 11 VM, #371). A Windows Service runs outside the user's session, away from Credential Manager and the user's Claude Code login (decision on #152). The Run value is per user, needs no admin and is what Windows itself lists as a startup app. It starts the windowless build `aipermiler-service.exe` (`-H windowsgui`, built next to the core by `scripts/build-core.js`), so no console window opens at login; `install` refuses when it is missing.
-- **`install`** registers the running binary and starts it; run twice, same result (it also rewrites a registration that points elsewhere). A core that runs while nothing is registered (a detached `start`, a `serve` by hand) is stopped first with the planned stop, so the manager starts its own: otherwise the registered `serve` would find the lock taken and exit 3, and nothing would restart the other one; if it does not stop in time, nothing is installed (exit **5**); if the registration then fails, the stopped core is started again (detached). A core started by hand while a registration already exists is not looked for. A package unit that starts another binary is not this core's registration: `status`, `start`, `autostart` and `uninstall` leave it alone. It refuses a binary in an AppImage mount (`/tmp/.mount_*`, a new path at each start): the AppImage keeps its bundled core for itself and the service comes from the `.deb` or the tarball (decision 7 on #152).
+- **Windows: no logon task, no Windows Service.** A Task Scheduler task "at logon" would restart a crashed core, but Windows 11 answers *Access denied* when a standard user creates one (a daily task is allowed; tried in the root folder and in a subfolder, Windows 11 VM, #371). A Windows Service runs outside the user's session, away from Credential Manager and the user's Claude Code login (decision on #152). The Run value is per user, needs no admin and is what Windows itself lists as a startup app. It starts the windowless build `aipermiler-core-service.exe` (`-H windowsgui`, built next to the core by `scripts/build-core.js`), so no console window opens at login; `install` refuses when it is missing.
+- **`install`** registers the running binary and starts it; run twice, same result (it also rewrites a registration that points elsewhere). A core the manager does not run (a detached `start`, a `serve` by hand, the 0.6.x core still running when the core package installs, #373) is stopped first with the planned stop, so the manager starts its own (on Windows nothing runs the core after login, so a running core is stopped and started again): otherwise the registered `serve` would find the lock taken and exit 3, and nothing would restart the other one; if it does not stop in time, nothing is installed (exit **5**); if the registration then fails, the stopped core is started again (detached). A package unit that starts another binary is not this core's registration: `status`, `start`, `autostart` and `uninstall` leave it alone. It refuses a binary in an AppImage mount (`/tmp/.mount_*`, a new path at each start): the AppImage keeps its bundled core for itself and the service comes from the `.deb` or the tarball (decision 7 on #152).
 - **`start`** starts through the manager when the core is registered (`systemctl --user start`, `launchctl kickstart`, on Windows the same detached start as below); otherwise it starts `serve` detached: in its own session with no terminal on Unix; on Windows with no console window and out of the caller's job object (the app's children and an ssh session's are in jobs killed on exit: without leaving the job the core died with them, Windows 11 VM). A core that already answers is not started again; one that holds the lock without answering yet (starting or stopping) is waited for.
 - **`install` and `start` wait for the API** (`/health` with the token of `api.json`) up to `--timeout` (default 15 s, at most 5 min): exit **0** `running`, or **5** `timeout`. They never take the service lock while they wait, so they cannot make a starting `serve` exit 3; `serve` itself waits up to 250 ms for a lock that a check holds for an instant.
 - **`uninstall`** stops the service with the planned stop of `service stop` (a manager that restarts on failure does not restart a core that exits 0), then removes the registration: exit **0** `uninstalled`. Nothing registered: exit **6** `not_installed`. A stop that times out leaves the registration in place (exit **5**). Data and settings stay.
@@ -399,7 +399,7 @@ The core registers itself with the operating system's own manager, for the curre
 
 ## Electron client
 
-`main/coreClient.ts` (#177) is the app's side of this contract. For each read it runs the binary with `execFile`: no shell, `windowsHide` (no console window on Windows), `--json`, `--timeout 120s` and a client timeout of 135 s (only guards against a hung core, #266), stdin always closed (the secret written first with `--secret-stdin` when there is one), at most 1 MiB of output. The binary is `AIPERMILER_CORE_BIN` when set (absolute), else `<resources>/core/aipermiler[.exe]` in the package or `core-bin/` of the repository in development. Errors: binary missing or not startable → `CoreBinaryError`; killed at the client timeout → `CoreTimeoutError`; output that is not a v1 document, contradicts its exit code, or a usage error (exit 2, a bug in the arguments) → `CoreOutputError`, never quoting the output; `format_drift` → the same `FormatDriftError` as the TypeScript services, so the drift report works unchanged; other codes → `CoreProviderError` with the code. `version --json` feeds Settings → Diagnostics and the diagnostic report. Codex reads through it since #178 (`main/core.ts`, `main/providers.ts`), Copilot since #179 and Claude since #180; `insights claude --json` gives the local insights since #299 (the core skips its probe folder itself).
+`main/coreClient.ts` (#177) is the app's side of this contract. The binary is `aipermiler-core` (`.exe` on Windows; #373): the one bundled in the app's resources when there is one (AppImage, Windows, macOS), otherwise, in the Linux `.deb` that ships no core, the core package's `/usr/bin/aipermiler-core`; never a `PATH` lookup (decision 6 on #152). For each read it runs the binary with `execFile`: no shell, `windowsHide` (no console window on Windows), `--json`, `--timeout 120s` and a client timeout of 135 s (only guards against a hung core, #266), stdin always closed (the secret written first with `--secret-stdin` when there is one), at most 1 MiB of output. The binary is `AIPERMILER_CORE_BIN` when set (absolute), else `<resources>/core/aipermiler[.exe]` in the package or `core-bin/` of the repository in development. Errors: binary missing or not startable → `CoreBinaryError`; killed at the client timeout → `CoreTimeoutError`; output that is not a v1 document, contradicts its exit code, or a usage error (exit 2, a bug in the arguments) → `CoreOutputError`, never quoting the output; `format_drift` → the same `FormatDriftError` as the TypeScript services, so the drift report works unchanged; other codes → `CoreProviderError` with the code. `version --json` feeds Settings → Diagnostics and the diagnostic report. Codex reads through it since #178 (`main/core.ts`, `main/providers.ts`), Copilot since #179 and Claude since #180; `insights claude --json` gives the local insights since #299 (the core skips its probe folder itself).
 
 **Reading from the service** (#182, `main/serviceClient.ts`). When the service runs, an account's usage comes from it instead of a CLI run. On every read the app reads `api.json` in the core's config folder (the same folder as the Go `config.Dir()`: `AIPERMILER_CONFIG_DIR`, else `<user config>/aipermiler`; Node reads the file with delete sharing on Windows), calls `/api/v1/health` with the token on `127.0.0.1:<port>` (2 s), checks that `contractVersion` is the client's own (1), then reads `GET /api/v1/accounts/{id}/usage` (10 s) with the same parser as the CLI's output. It falls back to the CLI for that read, with a reason, when there is no `api.json` (`not_running`), nobody answers at its port (`unreachable`), the token is refused (`unauthorized`), `contractVersion` is lower, higher or missing (`incompatible`), the account is unknown to the service (404, e.g. added after the v0.7 migration: `unknown_account`), the service refused the read (400, `rejected`), it answers a 5xx without an error document of the account's provider (its own 503s while stopping or without a refresh loop: `failed`) or something that is not a v1 document (`malformed`). The requests never follow a redirect. An error document of the account's provider, with 502 or 503 (a failed read, `not_ready`, `not_read_yet`, or a stale document), is the account's answer, not a fallback: while the service serves an account the app never probes it itself, so a CLI probe can run next to the service's own only on a fallback. `not_read_yet` is shown as a neutral "refreshing" state with the last data, never as a failure. Since #341 the app keeps no history and no refresh timer of its own: the widget reads the pacing snapshot instead (below). The source of each account's last read (service, or CLI and why) is shown in Settings → Diagnostics and in the diagnostic report (`interpretation.source`). The diagnostic report reads Claude and Codex through the same path (no probe of its own while the service runs) and Copilot's raw response through the CLI.
 

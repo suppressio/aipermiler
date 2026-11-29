@@ -55,6 +55,9 @@ func (m *fakeManager) Uninstall(context.Context) error {
 
 func (m *fakeManager) Start(context.Context) error {
 	m.record("start")
+	m.mu.Lock()
+	m.state.Active = true
+	m.mu.Unlock()
 	m.runService()
 	return nil
 }
@@ -354,5 +357,24 @@ func TestServiceContractFixtures(t *testing.T) {
 	got := regexp.MustCompile(`"address":"127\.0\.0\.1:\d+"`).ReplaceAllString(out, `"address":"127.0.0.1:0"`)
 	if want := string(fixture(t, "service-status")); got != want {
 		t.Errorf("status output = %s, want the fixture %s", got, want)
+	}
+}
+
+// The core package's unit is already registered when its postinst runs `service
+// install`, while the 0.6.x core started by hand still holds the lock (#373, seen in a
+// real upgrade): install stops it, or the unit's serve would exit 3 and stay down.
+func TestServiceInstallStopsAHandStartedCoreNextToARegistration(t *testing.T) {
+	m := newManager(t)
+	t.Setenv("AIPERMILER_CONFIG_DIR", m.dir)
+	m.state.Installed = true
+	m.runService() // `serve` by hand: not the manager's
+	if _, ok := service.WaitAnswering(t.Context(), m.dir, 5*time.Second); !ok {
+		t.Fatal("the hand-started core never answered")
+	}
+	if code, out, _ := runSvc(t, m, "install", "--json"); code != cli.ExitOK {
+		t.Fatalf("install: exit = %d, out = %q", code, out)
+	}
+	if got := strings.Join(m.calls, ","); got != "install,start" {
+		t.Errorf("calls = %s, want install,start (the hand-started core stopped first)", got)
 	}
 }

@@ -54,7 +54,7 @@ func TestRun(t *testing.T) { // uses t.Setenv; paralleltest recognizes this cons
 				t.Errorf("unexpected output on unused stream: %q", unused)
 			}
 			if tt.wantUsage {
-				for _, text := range []string{"Usage: " + buildinfo.Name, "version", "help"} {
+				for _, text := range []string{"Usage: aipermiler-core <command>", "version", "help"} {
 					if !strings.Contains(output, text) {
 						t.Errorf("output %q does not contain %q", output, text)
 					}

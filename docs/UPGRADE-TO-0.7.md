@@ -20,7 +20,7 @@ What is copied: accounts and their settings (renewal day, work schedule, Copilot
 
 ## What the script does
 
-1. Stops if the app's file is missing, or if the core service is running (stop it with `aipermiler service stop`); it checks again just before writing.
+1. Stops if the app's file is missing, or if the core service is running (stop it with `aipermiler-core service stop`); it checks again just before writing.
 2. Reads and decrypts the app's file, without changing it.
 3. If the core already has a `store.json`, asks before replacing it and keeps it as `store.json.bak-<date>` next to it.
 4. Writes the new `store.json`, readable by your user only, and lists anything it left out or changed (by account id and field, never with values).

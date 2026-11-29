@@ -38,7 +38,8 @@ if (!goos || !goarch) {
 }
 
 const version = process.env.AIPERMILER_CORE_VERSION || require(path.join(root, 'package.json')).version;
-const binary = path.join(outDir, platform === 'win32' ? 'aipermiler.exe' : 'aipermiler');
+// aipermiler-core: the name in PATH, distinct from the app's `aipermiler` (decision 1 on #152, #373).
+const binary = path.join(outDir, platform === 'win32' ? 'aipermiler-core.exe' : 'aipermiler-core');
 
 // One binary at a time in core-bin/: a Linux core must never ship in a Windows package.
 fs.rmSync(outDir, { recursive: true, force: true });

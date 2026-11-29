@@ -20,7 +20,7 @@ Cosa viene copiato: gli account e le loro impostazioni (giorno di rinnovo, orari
 
 ## Cosa fa lo script
 
-1. Si ferma se il file dell'app manca o se il servizio del core è in esecuzione (si ferma con `aipermiler service stop`); ricontrolla subito prima di scrivere.
+1. Si ferma se il file dell'app manca o se il servizio del core è in esecuzione (si ferma con `aipermiler-core service stop`); ricontrolla subito prima di scrivere.
 2. Legge e decifra il file dell'app, senza modificarlo.
 3. Se il core ha già uno `store.json`, chiede prima di sostituirlo e lo conserva accanto come `store.json.bak-<data>`.
 4. Scrive il nuovo `store.json`, leggibile solo dal tuo utente, ed elenca quello che ha lasciato fuori o cambiato (per id di account e campo, mai con i valori).

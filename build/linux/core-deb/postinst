@@ -1,0 +1,55 @@
+#!/bin/sh
+# aipermiler-core postinst (#373): the per-user service of the AIpermiler core.
+# - First install: register and start it for the user who ran the installation
+#   (sudo or pkexec), through the core's own `service install`. Without that user's
+#   systemd manager (no session), print how to do it.
+# - Upgrade: the new binary is already in place (replacing a running one is safe on
+#   Linux), so restart the unit for every user whose core runs (decision 5 on #152).
+# Never fails the installation: a user's service is that user's business.
+set -e
+
+UNIT=aipermiler-core.service
+
+# as_user USER CMD...: CMD as USER, against USER's systemd manager.
+as_user() {
+  user="$1"
+  shift
+  uid=$(id -u "$user" 2>/dev/null) || return 1
+  [ -d "/run/user/$uid" ] || return 1
+  home=$(getent passwd "$user" | cut -d: -f6)
+  runuser -u "$user" -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+}
+
+installing_user() {
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+    echo "$SUDO_USER"
+  elif [ -n "${PKEXEC_UID:-}" ] && [ "$PKEXEC_UID" != 0 ]; then
+    getent passwd "$PKEXEC_UID" | cut -d: -f1
+  fi
+}
+
+case "$1" in
+  configure)
+    if [ -n "$2" ]; then
+      for dir in /run/user/*; do
+        [ -d "$dir" ] || continue
+        user=$(getent passwd "${dir##*/}" | cut -d: -f1) || continue
+        [ -n "$user" ] || continue
+        as_user "$user" systemctl --user daemon-reload >/dev/null 2>&1 || true
+        if as_user "$user" systemctl --user try-restart "$UNIT" >/dev/null 2>&1; then
+          echo "aipermiler-core: restarted for $user"
+        fi
+      done
+    else
+      user=$(installing_user)
+      if [ -n "$user" ] && as_user "$user" /usr/bin/aipermiler-core service install >/dev/null 2>&1; then
+        echo "aipermiler-core: service installed and started for $user (it starts at login)."
+      else
+        echo "aipermiler-core: to start the service at login, run as your user: aipermiler-core service install"
+      fi
+    fi
+    ;;
+esac
+
+exit 0

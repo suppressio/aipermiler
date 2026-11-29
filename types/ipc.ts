@@ -39,7 +39,7 @@ export interface ServiceStatus {
 // changed through the bundled core's `service` commands.
 export type ServiceAction = 'install' | 'start' | 'stop' | 'uninstall' | 'autostartOn' | 'autostartOff';
 
-/** `aipermiler service status --json`, without the address. */
+/** `aipermiler-core service status --json`, without the address. */
 export interface ServiceControlState {
   // systemd, launchd or run-key (Windows).
   manager: string;
