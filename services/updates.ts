@@ -129,11 +129,12 @@ export function pickDownloadAsset(
     case 'win32':
       return byExt('.exe')[0] ?? null;
     case 'darwin': {
-      const archTag = arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'x64' : arch;
+      const archTagPkg = arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'x64' : arch;
       // The installer with the core and the app (#375); older releases had only a .dmg.
       const pkgs = byExt('.pkg');
-      if (pkgs.length > 0) return pkgs.find((a) => a.name.endsWith(`-${archTag}.pkg`)) ?? null;
+      if (pkgs.length > 0) return pkgs.find((a) => a.name.endsWith(`-${archTagPkg}.pkg`)) ?? null;
       const dmgs = byExt('.dmg');
+      const archTag = arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'x64' : arch;
       // Without an architecture suffix electron-builder produces the x64 dmg.
       return dmgs.find((a) => a.name.includes(`-${archTag}.dmg`))
         ?? (archTag === 'x64' ? dmgs.find((a) => !/-(arm64|universal)\.dmg$/.test(a.name)) : undefined)
