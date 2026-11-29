@@ -30,6 +30,10 @@ test('distribution: the core is required, the app optional, both always offered'
   assert.match(xml, /<choice id="app" [^>]*start_selected="true"/);
   assert.match(xml, /<pkg-ref id="com\.suppressio\.aipermiler\.core" version="0\.7\.0-beta"[^>]*>aipermiler-core\.pkg<\/pkg-ref>/);
   assert.match(xml, /<pkg-ref id="com\.suppressio\.aipermiler\.app" version="0\.7\.0-beta"[^>]*>aipermiler-app\.pkg<\/pkg-ref>/);
+  // Installer names Intel x86_64, not Node's x64.
+  assert.match(mac.distributionXml({ version: '1', arch: 'x64' }), /hostArchitectures="x86_64"/);
+  // The licence is shown.
+  assert.match(xml, /<license file="LICENSE"\/>/);
   // The core installs first: its postinstall registers the service.
   assert.ok(xml.indexOf('<line choice="core"/>') < xml.indexOf('<line choice="app"/>'));
 });
@@ -106,4 +110,12 @@ test('postinstall: nobody at the console, or a user not logged in → the hint o
     assert.match(out.stdout, /run as your user: aipermiler-core service install/, consoleUser);
     assert.deepEqual(box.log(), [], consoleUser);
   }
+});
+
+test('postinstall: a failed service install for the console user still prints the hint', { skip }, () => {
+  const box = sandbox('alice', ['alice'], ['alice']);
+  fs.writeFileSync(path.join(String(box.env.PATH).split(':')[0] ?? '', 'launchctl'), '#!/bin/sh\ncase "$1" in print) exit 0 ;; asuser) exit 1 ;; esac\n', { mode: 0o755 });
+  const out = run(box.env);
+  assert.equal(out.status, 0);
+  assert.match(out.stdout, /run as your user: aipermiler-core service install/);
 });

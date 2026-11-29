@@ -83,6 +83,12 @@ jobs:
             # artifacts: uploaded to the release here.
             node scripts/package-mac.js --version "$version"
             if [ "$publish" = always ]; then
+              # The other jobs' electron-builder may not have created the release yet.
+              for attempt in 1 2 3 4 5 6 7 8 9 10; do
+                gh release view "${{ github.ref_name }}" >/dev/null 2>&1 && break
+                sleep 60
+              done
+              gh release view "${{ github.ref_name }}" >/dev/null 2>&1 || gh release create "${{ github.ref_name }}" --prerelease --title "${{ github.ref_name }}" --notes ""
               gh release upload "${{ github.ref_name }}" release/AIpermiler-*.pkg --clobber
             fi
           elif [ "${{ runner.os }}" = "Linux" ]; then
