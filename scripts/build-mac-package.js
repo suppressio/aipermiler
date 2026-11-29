@@ -32,12 +32,18 @@ function escapeXml(text) {
 }
 
 /** productbuild's distribution: the components and how the installer offers them. */
+// Installer's architecture names: Intel is x86_64, not Node's x64.
+function hostArch(arch) {
+  return arch === 'x64' ? 'x86_64' : arch;
+}
+
 function distributionXml({ version, arch }) {
   const v = escapeXml(version);
   return `<?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
   <title>AIpermiler</title>
-  <options customize="always" require-scripts="false" hostArchitectures="${escapeXml(arch)}"/>
+  <options customize="always" require-scripts="false" hostArchitectures="${escapeXml(hostArch(arch))}"/>
+  <license file="LICENSE"/>
   <domains enable_localSystem="true"/>
   <choices-outline>
     <line choice="core"/>

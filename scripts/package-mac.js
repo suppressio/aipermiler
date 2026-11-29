@@ -31,9 +31,9 @@ async function main() {
     config: { extraMetadata: { version }, directories: { output: outDir } },
     publish: 'never',
   });
-  const dirs = fs.readdirSync(outDir).filter((d) => d.startsWith('mac'));
-  const appBundle = dirs.map((d) => path.join(outDir, d, 'AIpermiler.app')).find((p) => fs.existsSync(p));
-  if (!appBundle) throw new Error(`package-mac: no AIpermiler.app under ${outDir}/mac*`);
+  // electron-builder's folder for this architecture: mac-arm64, or mac for x64.
+  const appBundle = path.join(outDir, process.arch === 'x64' ? 'mac' : `mac-${process.arch}`, 'AIpermiler.app');
+  if (!fs.existsSync(appBundle)) throw new Error(`package-mac: ${appBundle} not found`);
   console.log(`package-mac: ${buildMacPackage({
     appBundle,
     coreBinary: path.join(root, 'core-bin', 'aipermiler-core'),
