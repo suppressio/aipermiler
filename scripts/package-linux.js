@@ -54,7 +54,7 @@ async function main() {
       ...base,
       // null, not []: electron-builder merges this config into package.json's build, and
       // arrays are concatenated there while null replaces.
-      linux: { extraResources: null },
+      extraResources: null,
       deb: { depends: [...defaultDebDepends(), `aipermiler-core (= ${debVersion(version)})`] },
     },
     publish,
