@@ -66,7 +66,7 @@ export const en = {
   'error.serviceTimeout': 'The AIpermiler service did not start or stop in time. Try again in a moment.',
   'error.serviceNotInstalled': 'The AIpermiler service is not installed.',
   'error.serviceFailed': 'The system did not accept the change to the AIpermiler service: {detail}',
-  'error.serviceAppImage': 'The AppImage cannot install the service: it runs from a temporary folder. Install the core package (.deb) or the core archive (.tar.gz), then install the service from there.',
+  'error.serviceAppImage': 'The AppImage cannot install the service: it runs from a temporary folder. Install the AIpermiler .deb package or the core archive (.tar.gz), then install the service from there.',
   'report.confirmTitle': "Create a diagnostic report?",
   'report.confirmDetail': "The report reads the usage of {accounts} connected account(s) and saves one text file in your Downloads folder with:\n• the usage responses of Claude/GitHub, with real values (percentages, amounts, dates)\n• the settings that affect pacing (scope, renewal day, work schedule)\n• how the app read the data (windows, verdicts, budgets)\n• the last 7 days of history and today's samples\n• the last errors and warnings of the app\n• system facts: time zone, screens and scaling, memory/CPU used by the app, its internal timings, number of cores and RAM\n\nNever included: account names, credentials, cookies, ids, your company domain, free text, CPU/GPU model, computer or user name.\n\nNothing is sent: the folder opens and a GitHub issue draft opens in the browser. You decide whether to attach the file and submit it.",
   'report.confirm': "Create report",

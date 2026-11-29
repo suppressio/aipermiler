@@ -65,7 +65,7 @@ export const it: Record<MainMessageKey, string> = {
   'error.serviceTimeout': 'Il servizio di AIpermiler non si è avviato o fermato in tempo. Riprova tra un momento.',
   'error.serviceNotInstalled': 'Il servizio di AIpermiler non è installato.',
   'error.serviceFailed': 'Il sistema non ha accettato la modifica al servizio di AIpermiler: {detail}',
-  'error.serviceAppImage': "L'AppImage non può installare il servizio: gira da una cartella temporanea. Installa il pacchetto del core (.deb) o l'archivio del core (.tar.gz), poi installa il servizio da lì.",
+  'error.serviceAppImage': "L'AppImage non può installare il servizio: gira da una cartella temporanea. Installa il pacchetto .deb di AIpermiler o l'archivio del core (.tar.gz), poi installa il servizio da lì.",
   'report.confirmTitle': "Creare un report di diagnosi?",
   'report.confirmDetail': "Il report legge l'utilizzo di {accounts} account collegati e salva un file di testo nella cartella Download con:\n• le risposte di utilizzo di Claude/GitHub, con valori reali (percentuali, importi, date)\n• le impostazioni che influiscono sul pacing (ambito, giorno di rinnovo, calendario di lavoro)\n• come l'app ha letto i dati (finestre, verdetti, budget)\n• gli ultimi 7 giorni di storico e i campioni di oggi\n• gli ultimi errori e avvisi dell'app\n• dati di sistema: fuso orario, schermi e scalatura, memoria/CPU usate dall'app, i suoi tempi interni, numero di core e RAM\n\nMai inclusi: nomi degli account, credenziali, cookie, id, il dominio aziendale, testi liberi, modello di CPU/GPU, nome del computer o dell'utente.\n\nNon viene inviato nulla: si apre la cartella e una bozza di issue GitHub nel browser. Sei tu a decidere se allegare il file e inviarla.",
   'report.confirm': "Crea report",

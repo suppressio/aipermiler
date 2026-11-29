@@ -92,12 +92,13 @@ jobs:
               gh release upload "${{ github.ref_name }}" release/AIpermiler-*.pkg --clobber
             fi
           elif [ "${{ runner.os }}" = "Linux" ]; then
-            # AppImage (bundled core), the app's .deb (no core, depends on
-            # aipermiler-core) and the core's own .deb and tarball (#373).
+            # AppImage (bundled core), the complete .deb (app + core, rebuilt from
+            # electron-builder's), the core-only .deb and the core tarball (#373, #386).
             node scripts/package-linux.js --publish "$publish" --version "$version"
             if [ "$publish" = always ]; then
-              # electron-builder publishes only its own packages: the core's go next to them.
-              gh release upload "${{ github.ref_name }}" release/aipermiler-core_*.deb release/aipermiler-core-*.tar.gz --clobber
+              # electron-builder publishes the AppImage only: the .debs, rebuilt or built by
+              # scripts/build-core-package.js, and the tarball go next to it.
+              gh release upload "${{ github.ref_name }}" release/aipermiler_*.deb release/aipermiler-core-*.deb release/aipermiler-core-*.tar.gz --clobber
             fi
           else
             npx electron-builder ${{ matrix.flag }} --publish="$publish" -c.extraMetadata.version="$version"
