@@ -160,7 +160,7 @@ function rebuildAsComplete({ appDeb, binary, version, arch, firstServiceVersion 
       .join('\n')
       .replace(/^(Depends: .*)$/m, '$1\nProvides: aipermiler-core\nConflicts: aipermiler-core\nReplaces: aipermiler-core');
     if (!/^Provides: aipermiler-core$/m.test(out) || !/^Replaces: aipermiler-core$/m.test(out)) {
-      throw new Error('build-core-package: the app .deb control has no single-line Depends to put Provides/Conflicts/Replaces after');
+      throw new Error('build-core-package: the app .deb control has no Depends line to put Provides/Conflicts/Replaces after');
     }
     fs.writeFileSync(path.join(debian, 'control'), out);
 
