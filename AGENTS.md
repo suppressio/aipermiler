@@ -42,7 +42,7 @@ aipermiler/
 ├── LICENSE                      ← MIT
 ├── .editorconfig, .vscode/      ← editor settings and recommended extensions
 ├── .claude/settings.json        ← shared Claude Code project settings
-├── .github/                     ← dependabot.yml (github-actions, gomod, npm) + workflows/ci.yml (lint + tests on PRs) and workflows/build.yml (cross-platform packages)
+├── .github/                     ← dependabot.yml (github-actions, gomod, npm) + workflows/ci.yml (lint + tests on PRs, the Windows installer compiled on every PR, #374) and workflows/build.yml (cross-platform packages)
 ├── README.md / README.it.md     ← user guide only: what the app does, install, how to read every indicator (EN primary, IT secondary)
 ├── docs/                        ← every other document, EN + .it.md
 │   ├── DEVELOPMENT.md           ← build from source, tests, packaging, CI, project structure and status
@@ -79,7 +79,7 @@ aipermiler/
 │   ├── pacing-parity.js         ← `npm run parity:pacing` (#325): budget.ts and the Go pacing packages on the same scenarios, outputs compared, every difference mapped to a §9/§8 item of docs/PACING.md; pacing-parity/scenarios/ = synthetic scenarios
 │   ├── migrate-core-store/      ← user script (plain JS, Node built-ins only, run by node or the app with ELECTRON_RUN_AS_NODE) that copies Electron's store into the core's store.json for v0.7.0 (#311, docs/UPGRADE-TO-0.7.md); testdata/ = files written by the real conf
 │   └── spikes/                  ← throwaway research code for the Claude/Codex reads: claude-usage-pty.py, claude-usage-pty-go/ (own Go module), codex-rate-limits.js
-├── build/                       ← electron-builder resources (icons) — TRACKED, not an output (packages go to release/)
+├── build/                       ← electron-builder resources (icons; linux/ core unit and maintainer scripts; windows/installer.nsi, the custom NSIS installer with components, #374) — TRACKED, not an output (packages go to release/)
 ├── main.ts                      ← Electron main process: wiring only (lifecycle, windows, tray, IPC, timers, notifications, update checks)
 ├── preload.ts                   ← contextBridge renderer ↔ main
 ├── gocore/                      ← Go core module (#145), strict lint + depguard; CI job `go-checks`
@@ -338,8 +338,8 @@ from the spec may fail on a known deviation (`PACING.md` §9): say so in the PR,
 - `npm run typecheck` — `tsc --noEmit` on every config.
 - `npm test` — build + `cd dist && node --env-file-if-exists=../.env.test --test`. **Not** `node --test dist` from the root: on Node 22 a bare directory argument fails with MODULE_NOT_FOUND. Unit tests mock `fetch`/SDK and never touch the network; renderer tests run as ES modules thanks to `dist/renderer/package.json`.
 - `npm run coverage` — tests with Node's built-in coverage (counts only files imported by at least one test).
-- `npm run package` — build + Go core (`npm run build:core`) + `scripts/package.js` (installers in `release/`, **not** `dist/`): electron-builder on macOS/Windows, where the core ships in `<resources>/core/` (`extraResources`); on Linux `scripts/package-linux.js` (#373): AppImage with the core, the app's `.deb` without it (Depends `aipermiler-core`), the core's own `.deb` and tarball.
-- `npm run package:test` — LOCAL test build (`scripts/test-build.js`): lint + tests like CI, then the Linux `.deb`s (app and core), the core tarball and the Windows packages in `release/test/`, version `<version>.dev.<timestamp>`, never published. Windows: NSIS `.exe` only with Wine (or on Windows), otherwise a ready-to-run `.zip`. The preferred way to try changes: no pipeline run; the user shares the files over the local network.
+- `npm run package` — build + Go core (`npm run build:core`) + `scripts/package.js` (installers in `release/`, **not** `dist/`): electron-builder on macOS/Windows: on macOS the core ships in `<resources>/core/` (`extraResources`), on Windows it is the installer's own component (`build/windows/installer.nsi`, #374); on Linux `scripts/package-linux.js` (#373): AppImage with the core, the app's `.deb` without it (Depends `aipermiler-core`), the core's own `.deb` and tarball.
+- `npm run package:test` — LOCAL test build (`scripts/test-build.js`): lint + tests like CI, then the Linux `.deb`s (app and core), the core tarball and the Windows packages in `release/test/`, version `<version>.dev.<timestamp>`, never published. Windows: the NSIS `.exe` from any host (custom script, #374); without Wine the app executable keeps the default icon and version info. The preferred way to try changes: no pipeline run; the user shares the files over the local network.
 
 ### CI — cross-platform build (GitHub Actions)
 `.github/workflows/build.yml` builds on macos/windows/ubuntu in parallel:

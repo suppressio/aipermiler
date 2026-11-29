@@ -31,7 +31,7 @@ func Detach(exe string) error {
 		command = WindowlessExe(exe)
 	}
 	start := func(flags uint32) (*exec.Cmd, error) {
-		cmd := exec.Command(command, "serve") //nolint:gosec // command is the running core binary or its windowless build
+		cmd := detachedCommand(command)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
 		return cmd, cmd.Start()
 	}

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -111,4 +112,14 @@ func temporaryLocation(exe string) bool {
 		}
 	}
 	return false
+}
+
+// detachedCommand is `command serve` run from the binary's own folder: a detached
+// core started from an installer, the app or a terminal must not keep the caller's
+// folder as its working directory (Windows cannot delete a folder a running process
+// has as its working directory; an uninstalled app's folder stayed behind, #374).
+func detachedCommand(command string) *exec.Cmd {
+	cmd := exec.Command(command, "serve") //nolint:gosec // command is the running core binary or its windowless build
+	cmd.Dir = filepath.Dir(command)
+	return cmd
 }

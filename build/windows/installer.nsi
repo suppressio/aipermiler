@@ -1,0 +1,466 @@
+; build/windows/installer.nsi — the AIpermiler Windows installer (#374): one installer
+; with components (owner decision 8 on #152, choice B on #374), per user, no admin.
+;
+;   Core (required)   aipermiler-core.exe and its windowless build in
+;                     %LOCALAPPDATA%\Programs\aipermiler-core; registered with
+;                     `service install` (the user's Run key, decision on #371) and started.
+;   App               the Electron app in %LOCALAPPDATA%\Programs\AIpermiler, shortcuts.
+;   Command line      the core's folder in the user's PATH: `aipermiler-core` in a terminal.
+;
+; electron-builder runs this script instead of its own (nsis.script) and prepends its
+; header (OutFile, icons, compression, the plugin and include folders) and defines
+; (PRODUCT_NAME, VERSION, APP_64, APP_GUID, UNINSTALL_APP_KEY, PROJECT_DIR…). With a
+; custom script it does not build a separate uninstaller: this one writes its own
+; (WriteUninstaller), next to the core, which is always installed. The uninstaller has
+; components too: unticking the core removes only the app and keeps the core, its
+; service and the data. Data and settings are never removed. Silent use: the installer
+; takes /S with --no-app and --no-path, the uninstaller /S with --keep-core.
+;
+; Every running core is stopped with `service stop` (exit 0 and 4 are fine, 5 means it
+; is still running) before its binary is replaced or removed: the new core's folder and
+; the 0.6.x core bundled inside the app folder.
+;
+; CI builds this installer on the Dependabot PRs that bump electron-builder (ci.yml),
+; so a change in what electron-builder passes to a custom script shows up there.
+
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "Sections.nsh"
+!include "FileFunc.nsh"
+!include "WinMessages.nsh"
+!include "StrContains.nsh"
+!include "nsProcess.nsh"
+
+!define /ifndef INSTALL_REGISTRY_KEY "Software\${APP_GUID}"
+!define /ifndef UNINSTALL_REGISTRY_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}"
+!define APP_EXE "${PRODUCT_FILENAME}.exe"
+!define UNINSTALL_EXE "Uninstall ${PRODUCT_FILENAME}.exe"
+!define CORE_DIR_NAME "aipermiler-core"
+!define CORE_EXE "aipermiler-core.exe"
+; The core 0.6.x bundled inside the app folder (before #373 and #374).
+!define OLD_CORE "resources\core\aipermiler.exe"
+!define ENV_KEY "Environment"
+
+Name "${PRODUCT_NAME}"
+BrandingText "${PRODUCT_NAME} ${VERSION}"
+RequestExecutionLevel user
+InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_FILENAME}"
+ShowInstDetails show
+ShowUninstDetails show
+
+Var CoreDir
+Var OldAppDir
+; What this run installs, set by the sections themselves (and the command-line options):
+; never read back from section flags, which this makensis build (electron-builder's NSIS
+; 3.0.4 for Linux) does not get right at run time (#374).
+Var WantApp
+Var WantPath
+Var DidApp
+Var DidPath
+
+; ---------------------------------------------------------------------------
+; Pages
+; ---------------------------------------------------------------------------
+
+!define MUI_ABORTWARNING
+!define MUI_COMPONENTSPAGE_SMALLDESC
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION RunApp
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_UNPAGE_COMPONENTS
+!insertmacro MUI_UNPAGE_INSTFILES
+
+; English and Italian (nsis.installerLanguages): electron-builder defines this macro.
+!insertmacro addLangs
+
+LangString AipSecCore ${LANG_ENGLISH} "AIpermiler core (service)"
+LangString AipSecCore ${LANG_ITALIAN} "Core di AIpermiler (servizio)"
+LangString AipSecApp ${LANG_ENGLISH} "AIpermiler app"
+LangString AipSecApp ${LANG_ITALIAN} "App AIpermiler"
+LangString AipSecPath ${LANG_ENGLISH} "Command line (aipermiler-core in PATH)"
+LangString AipSecPath ${LANG_ITALIAN} "Riga di comando (aipermiler-core nel PATH)"
+LangString AipDescCore ${LANG_ENGLISH} "Reads your accounts in the background and keeps the history. Starts when you log in, for your user only."
+LangString AipDescCore ${LANG_ITALIAN} "Legge i tuoi account in background e conserva lo storico. Parte quando accedi, solo per il tuo utente."
+LangString AipDescApp ${LANG_ENGLISH} "The widget, the tray icon and the settings."
+LangString AipDescApp ${LANG_ITALIAN} "Il widget, l'icona nell'area di notifica e le impostazioni."
+LangString AipDescPath ${LANG_ENGLISH} "Adds the core's folder to your PATH, so aipermiler-core works in a terminal."
+LangString AipDescPath ${LANG_ITALIAN} "Aggiunge la cartella del core al tuo PATH, così aipermiler-core funziona in un terminale."
+LangString AipUnSecCore ${LANG_ENGLISH} "AIpermiler core and its service (your data stays)"
+LangString AipUnSecCore ${LANG_ITALIAN} "Core di AIpermiler e il suo servizio (i tuoi dati restano)"
+LangString AipCoreStillRunning ${LANG_ENGLISH} "The AIpermiler service did not stop in time. Retry, or cancel the installation."
+LangString AipCoreStillRunning ${LANG_ITALIAN} "Il servizio di AIpermiler non si è fermato in tempo. Riprova, oppure annulla l'installazione."
+LangString AipAppRunning ${LANG_ENGLISH} "AIpermiler is open. Quit it (also from its tray icon), then Retry."
+LangString AipAppRunning ${LANG_ITALIAN} "AIpermiler è aperto. Chiudilo (anche dalla sua icona nell'area di notifica), poi Riprova."
+LangString AipServiceNotRegistered ${LANG_ENGLISH} "The AIpermiler service could not be registered for start at login. Start it from the app: Settings > Service."
+LangString AipServiceNotRegistered ${LANG_ITALIAN} "Non è stato possibile registrare il servizio di AIpermiler per l'avvio all'accesso. Avvialo dall'app: Impostazioni > Servizio."
+
+; ---------------------------------------------------------------------------
+; Shared functions (the installer's and the uninstaller's copies)
+; ---------------------------------------------------------------------------
+
+; StopCore <path to a core binary>: the planned stop of the core that binary belongs to
+; (`service stop`, #286). Exit 0 stopped, 4 not running: fine. 5 still running: ask.
+!macro StopCoreFunction un
+Function ${un}StopCore
+  Exch $R0
+  Push $R1
+  ${If} ${FileExists} "$R0"
+    retry:
+    DetailPrint "service stop: $R0"
+    nsExec::ExecToLog '"$R0" service stop --json'
+    Pop $R1
+    ${If} $R1 == 5
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(AipCoreStillRunning)" /SD IDCANCEL IDRETRY retry
+      Abort
+    ${EndIf}
+  ${EndIf}
+  Pop $R1
+  Pop $R0
+FunctionEnd
+!macroend
+!insertmacro StopCoreFunction ""
+!insertmacro StopCoreFunction "un."
+
+; WaitAppClosed: the app's files are locked while it runs.
+!macro WaitAppClosedFunction un
+Function ${un}WaitAppClosed
+  Push $R0
+  check:
+  ${nsProcess::FindProcess} "${APP_EXE}" $R0
+  ${If} $R0 == 0
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(AipAppRunning)" /SD IDCANCEL IDRETRY check
+    Abort
+  ${EndIf}
+  ${nsProcess::Unload}
+  Pop $R0
+FunctionEnd
+!macroend
+!insertmacro WaitAppClosedFunction ""
+!insertmacro WaitAppClosedFunction "un."
+
+; RemoveDir <folder>: RMDir /r, tried again for a moment: a folder just emptied can stay
+; held for an instant (search indexer, antivirus), seen as an empty folder left behind.
+!macro RemoveDirFunction un
+Function ${un}RemoveDir
+  Exch $R0
+  Push $R1
+  SetOutPath "$TEMP"
+  StrCpy $R1 0
+  ${Do}
+    RMDir /r "$R0"
+    ${IfNot} ${FileExists} "$R0\*.*"
+      ${Break}
+    ${EndIf}
+    IntOp $R1 $R1 + 1
+    ${If} $R1 >= 10
+      ${Break}
+    ${EndIf}
+    Sleep 500
+  ${Loop}
+  Pop $R1
+  Pop $R0
+FunctionEnd
+!macroend
+!insertmacro RemoveDirFunction ""
+!insertmacro RemoveDirFunction "un."
+
+; RemoveFromPath <folder>: drops every PATH entry equal to the folder (case-insensitive,
+; as Windows paths) from the user's PATH (HKCU\Environment), keeping the others in order.
+!macro RemoveFromPathFunction un
+Function ${un}RemoveFromPath
+  Exch $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  ReadRegStr $R1 HKCU "${ENV_KEY}" "Path"
+  StrCpy $R2 ""
+  StrCpy $R3 ""
+  StrLen $R4 $R1
+  StrCpy $R5 0
+  next:
+    ${If} $R5 < $R4
+      StrCpy $0 $R1 1 $R5
+      IntOp $R5 $R5 + 1
+      ${If} $0 != ";"
+        StrCpy $R3 "$R3$0"
+        Goto next
+      ${EndIf}
+    ${EndIf}
+    ; End of an entry: keep it unless it is the folder (or empty).
+    ${If} $R3 != ""
+    ${AndIf} $R3 != $R0
+      ${If} $R2 == ""
+        StrCpy $R2 $R3
+      ${Else}
+        StrCpy $R2 "$R2;$R3"
+      ${EndIf}
+    ${EndIf}
+    StrCpy $R3 ""
+    ${If} $R5 < $R4
+      Goto next
+    ${EndIf}
+  ${If} $R2 != $R1
+    WriteRegExpandStr HKCU "${ENV_KEY}" "Path" "$R2"
+    SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+  ${EndIf}
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+FunctionEnd
+!macroend
+!insertmacro RemoveFromPathFunction ""
+!insertmacro RemoveFromPathFunction "un."
+
+; ---------------------------------------------------------------------------
+; Installer
+; ---------------------------------------------------------------------------
+
+
+; The core first: it stops every running core (the 0.6.x one runs from the old app
+; folder, which the app section replaces).
+Section "$(AipSecCore)" SEC_CORE
+  SectionIn RO
+  Push "$CoreDir\${CORE_EXE}"
+  Call StopCore
+  ${If} $OldAppDir != ""
+    Push "$OldAppDir\${OLD_CORE}"
+    Call StopCore
+  ${EndIf}
+  SetOutPath "$CoreDir"
+  File "${PROJECT_DIR}\core-bin\aipermiler-core.exe"
+  File "${PROJECT_DIR}\core-bin\aipermiler-core-service.exe"
+  WriteUninstaller "$CoreDir\${UNINSTALL_EXE}"
+SectionEnd
+
+Section "!$(AipSecApp)" SEC_APP
+  ${If} $WantApp != 1
+    Return
+  ${EndIf}
+  StrCpy $DidApp 1
+  Call WaitAppClosed
+  ; 0.6.x was installed by electron-builder's own installer: its uninstaller removes
+  ; it (and its uninstall entry) and keeps the app data, as on an update.
+  ${If} $OldAppDir != ""
+  ${AndIf} ${FileExists} "$OldAppDir\${UNINSTALL_EXE}"
+    ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" Components
+    ${If} $0 == ""
+      DetailPrint "Removing the previous version in $OldAppDir"
+      ExecWait '"$OldAppDir\${UNINSTALL_EXE}" /S --updated --keep-shortcuts _?=$OldAppDir'
+      Delete "$OldAppDir\${UNINSTALL_EXE}"
+    ${EndIf}
+  ${EndIf}
+  ; A clean folder: no file of the previous version stays behind.
+  Push "$INSTDIR"
+  Call RemoveDir
+  SetOutPath "$INSTDIR"
+  SetCompress off
+  File "/oname=$PLUGINSDIR\app-64.7z" "${APP_64}"
+  SetCompress auto
+  Nsis7z::Extract "$PLUGINSDIR\app-64.7z"
+  Delete "$PLUGINSDIR\app-64.7z"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+  WinShell::SetLnkAUMI "$SMPROGRAMS\${PRODUCT_NAME}.lnk" "${APP_ID}"
+  CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+  WinShell::SetLnkAUMI "$DESKTOP\${PRODUCT_NAME}.lnk" "${APP_ID}"
+SectionEnd
+
+Section "$(AipSecPath)" SEC_PATH
+  ${If} $WantPath != 1
+    Return
+  ${EndIf}
+  StrCpy $DidPath 1
+  ReadRegStr $0 HKCU "${ENV_KEY}" "Path"
+  ${StrContains} $1 ";$CoreDir;" ";$0;"
+  ${If} $1 == ""
+    ${If} $0 == ""
+      WriteRegExpandStr HKCU "${ENV_KEY}" "Path" "$CoreDir"
+    ${Else}
+      WriteRegExpandStr HKCU "${ENV_KEY}" "Path" "$0;$CoreDir"
+    ${EndIf}
+    SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+  ${EndIf}
+SectionEnd
+
+; Unticked components go away, then the uninstall entry, then the service starts.
+Section "-post"
+  StrCpy $1 "core"
+  ${If} $DidApp == 1
+    StrCpy $1 "$1,app"
+    WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
+  ${Else}
+    Call WaitAppClosed
+    Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+    Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
+    Push "$INSTDIR"
+    Call RemoveDir
+    DeleteRegValue HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ${EndIf}
+  ${If} $DidPath == 1
+    StrCpy $1 "$1,path"
+  ${Else}
+    Push "$CoreDir"
+    Call RemoveFromPath
+  ${EndIf}
+  WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" Components "$1"
+  WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" CoreLocation "$CoreDir"
+
+  !ifdef UNINSTALL_REGISTRY_KEY_2
+    DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY_2}"
+  !endif
+  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayName "${PRODUCT_NAME}"
+  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayVersion "${VERSION}"
+  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" Publisher "${COMPANY_NAME}"
+  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$CoreDir"
+  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" UninstallString '"$CoreDir\${UNINSTALL_EXE}"'
+  WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" QuietUninstallString '"$CoreDir\${UNINSTALL_EXE}" /S'
+  ${If} $DidApp == 1
+    WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayIcon "$INSTDIR\${APP_EXE},0"
+  ${Else}
+    WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayIcon "$CoreDir\${CORE_EXE},0"
+  ${EndIf}
+  WriteRegDWORD HKCU "${UNINSTALL_REGISTRY_KEY}" NoModify 1
+  WriteRegDWORD HKCU "${UNINSTALL_REGISTRY_KEY}" NoRepair 1
+
+  ; Register and start the service for this user (the Run key, #371). A failure does
+  ; not fail the installation: the app's Settings > Service can do it later.
+  ; From the core's folder: the core started now must not inherit the app's as its
+  ; working directory (that folder could then not be removed while the core runs).
+  SetOutPath "$CoreDir"
+  nsExec::ExecToLog '"$CoreDir\${CORE_EXE}" service install --json'
+  Pop $0
+  ${If} $0 != 0
+    DetailPrint "service install: exit $0"
+    MessageBox MB_OK|MB_ICONINFORMATION "$(AipServiceNotRegistered)" /SD IDOK
+  ${EndIf}
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_CORE} "$(AipDescCore)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_APP} "$(AipDescApp)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_PATH} "$(AipDescPath)"
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+; After the sections: it selects them by id.
+Function .onInit
+  SetShellVarContext current
+  StrCpy $CoreDir "$LOCALAPPDATA\Programs\${CORE_DIR_NAME}"
+  ; The app's previous folder: 0.6.x (electron-builder's installer) or ours.
+  ReadRegStr $OldAppDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ; Command line, for silent installs (/S): --no-app, --no-path.
+  StrCpy $WantApp 1
+  StrCpy $WantPath 1
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "--no-app" $1
+  ${IfNot} ${Errors}
+    StrCpy $WantApp 0
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "--no-path" $1
+  ${IfNot} ${Errors}
+    StrCpy $WantPath 0
+  ${EndIf}
+FunctionEnd
+
+; "Run AIpermiler" on the last page only when the app was installed.
+Function FinishShow
+  ${If} $DidApp != 1
+    SendMessage $mui.FinishPage.Run ${BM_SETCHECK} ${BST_UNCHECKED} 0
+    ShowWindow $mui.FinishPage.Run ${SW_HIDE}
+  ${EndIf}
+FunctionEnd
+
+Function RunApp
+  ${If} $DidApp == 1
+    Exec '"$INSTDIR\${APP_EXE}"'
+  ${EndIf}
+FunctionEnd
+
+; ---------------------------------------------------------------------------
+; Uninstaller (in the core's folder: $INSTDIR is that folder here)
+; ---------------------------------------------------------------------------
+
+Var UnAppDir
+Var KeepCore
+Var DidCore
+
+
+Section "un.$(AipSecApp)" UNSEC_APP
+  ${If} $UnAppDir != ""
+    Call un.WaitAppClosed
+    Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+    Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
+    Push "$UnAppDir"
+    Call un.RemoveDir
+    DeleteRegValue HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ${EndIf}
+SectionEnd
+
+; Unticked: only the app goes, the core keeps running with its data.
+Section "un.$(AipUnSecCore)" UNSEC_CORE
+  ${If} $KeepCore == 1
+    Return
+  ${EndIf}
+  StrCpy $DidCore 1
+  ; The planned stop and the Run key gone (exit 6: nothing registered, fine).
+  nsExec::ExecToLog '"$CoreDir\${CORE_EXE}" service uninstall --json'
+  Pop $0
+  ${If} $0 == 5
+    Push "$CoreDir\${CORE_EXE}"
+    Call un.StopCore
+  ${EndIf}
+  Push "$CoreDir"
+  Call un.RemoveFromPath
+  Push "$CoreDir"
+  Call un.RemoveDir
+SectionEnd
+
+Function un.onInit
+  SetShellVarContext current
+  StrCpy $CoreDir "$INSTDIR"
+  ReadRegStr $UnAppDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ; No app installed: its component has nothing to do.
+  ${If} $UnAppDir == ""
+  ${OrIfNot} ${FileExists} "$UnAppDir\${APP_EXE}"
+    StrCpy $UnAppDir ""
+  ${EndIf}
+  ; Command line, for silent uninstalls (/S): --keep-core removes the app only.
+  StrCpy $KeepCore 0
+  ${un.GetParameters} $0
+  ClearErrors
+  ${un.GetOptions} $0 "--keep-core" $1
+  ${IfNot} ${Errors}
+    StrCpy $KeepCore 1
+  ${EndIf}
+FunctionEnd
+
+Section "-un.post"
+  ${If} $DidCore == 1
+    DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
+    DeleteRegKey HKCU "${INSTALL_REGISTRY_KEY}"
+  ${Else}
+    ; The core stays: so does its uninstall entry, now without the app.
+    ; Without the app, and the PATH entry as it was.
+    ; Components is one of core, core,app, core,path, core,app,path (written by -post).
+    ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" Components
+    ${If} $0 == "core,app,path"
+    ${OrIf} $0 == "core,path"
+      WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" Components "core,path"
+    ${Else}
+      WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" Components "core"
+    ${EndIf}
+    WriteRegStr HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayIcon "$CoreDir\${CORE_EXE},0"
+  ${EndIf}
+SectionEnd
