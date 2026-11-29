@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -125,12 +125,12 @@ function completePostinst(): string {
   fs.writeFileSync(path.join(tree, 'DEBIAN', 'control'), 'Package: aipermiler\nVersion: 0.7.0~beta\nArchitecture: amd64\nMaintainer: t <t@example.org>\nInstalled-Size: 1\nDepends: libnss3\nDescription: app\n');
   fs.writeFileSync(path.join(tree, 'DEBIAN', 'postinst'), '#!/bin/bash\necho app-postinst\n', { mode: 0o755 });
   const appDeb = path.join(dir, 'aipermiler_0.7.0-beta_amd64.deb');
-  spawnSync('dpkg-deb', ['--root-owner-group', '--build', tree, appDeb], { stdio: 'ignore' });
+  execFileSync('dpkg-deb', ['--root-owner-group', '--build', tree, appDeb], { stdio: 'ignore' });
   const binary = path.join(dir, 'aipermiler-core');
   fs.writeFileSync(binary, '#!/bin/sh\n', { mode: 0o755 });
   builder.buildCompleteDeb({ appDeb, binary, version: '0.7.0-beta', arch: 'x64' });
   const control = path.join(dir, 'control');
-  spawnSync('dpkg-deb', ['-e', appDeb, control]);
+  execFileSync('dpkg-deb', ['-e', appDeb, control]);
   return path.join(control, 'postinst');
 }
 
