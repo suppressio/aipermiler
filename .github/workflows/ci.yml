@@ -94,3 +94,36 @@ jobs:
         with:
           version: v2.15
           working-directory: gocore
+
+  # The Windows installer is a custom NSIS script (build/windows/installer.nsi, #374)
+  # run by electron-builder: compile it on every PR, Dependabot's electron-builder
+  # bumps included (decision 8 on #152), so a change in what electron-builder passes
+  # to a custom script fails here and not at release time. makensis runs on Linux;
+  # no Wine, so the app executable keeps electron-builder's default resources.
+  windows-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: gocore/go.mod
+          cache-dependency-path: gocore/go.mod
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the Windows installer
+        run: |
+          npm run build
+          node scripts/build-core.js --target win32-x64
+          npx electron-builder --win nsis --x64 --publish=never -c.win.signAndEditExecutable=false
+          ls -l release/*.exe

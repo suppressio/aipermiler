@@ -262,6 +262,10 @@ test('resolveCoreBinary: a packaged Linux app without a bundled core runs /usr/b
   assert.equal(resolveCoreBinary({ ...base, exists: () => false }), '/usr/bin/aipermiler-core');
   const bundled = path.join('/opt/AIpermiler/resources', 'core', 'aipermiler-core');
   assert.equal(resolveCoreBinary({ ...base, exists: (p) => p === bundled }), bundled);
+  // Windows (#374): the installer puts the core in its own folder, outside the app's.
+  const win = { ...base, platform: 'win32' as const, resourcesPath: 'C:\\Users\\u\\AppData\\Local\\Programs\\AIpermiler\\resources', env: { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' } };
+  assert.equal(resolveCoreBinary({ ...win, exists: () => false }), path.join('C:\\Users\\u\\AppData\\Local', 'Programs', 'aipermiler-core', 'aipermiler-core.exe'));
+  assert.throws(() => resolveCoreBinary({ ...win, env: {}, exists: () => false }), CoreBinaryError);
   // Elsewhere the bundled path stays, so a missing core is reported where it should be.
   assert.equal(resolveCoreBinary({ ...base, platform: 'darwin', exists: () => false }), path.join('/opt/AIpermiler/resources', 'core', 'aipermiler-core'));
 });
