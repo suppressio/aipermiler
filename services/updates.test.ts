@@ -84,6 +84,14 @@ test('pickDownloadAsset: a .deb install gets the release page (app and core pack
   assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'x64', false), null);
 });
 
+// #375: the macOS installer is a .pkg with the core and the app (same scheme as Linux
+// and Windows); a release still carrying only a .dmg keeps working.
+test('pickDownloadAsset: macOS prefers the .pkg of its architecture', () => {
+  const assets = [...CI_ASSETS, asset('AIpermiler-0.3.0-beta-arm64.pkg')];
+  assert.equal(pickDownloadAsset(assets, 'darwin', 'arm64', false)?.name, 'AIpermiler-0.3.0-beta-arm64.pkg');
+  assert.equal(pickDownloadAsset(assets, 'darwin', 'x64', false), null);
+});
+
 test('pickDownloadAsset: no fitting package → null (Intel Mac with arm64-only dmg)', () => {
   assert.equal(pickDownloadAsset(CI_ASSETS, 'darwin', 'x64', false), null);
   assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'arm64', false), null);

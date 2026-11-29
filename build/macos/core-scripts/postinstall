@@ -1,0 +1,54 @@
+#!/bin/sh
+# AIpermiler core component, postinstall (#375): the same as the Linux .deb's postinst
+# (#373) and the Windows installer's core section (#374). Runs as root after
+# /usr/local/bin/aipermiler-core is in place.
+# - Every logged-in user who has the core's launchd agent: `service install` again,
+#   as that user, which reloads the agent, so the new binary runs (an update).
+# - The user at the console, on a first install: `service install` registers and
+#   starts it. Without one (installed from a script, nobody logged in), print how to.
+# Never fails the installation: a user's service is that user's business.
+
+CORE=/usr/local/bin/aipermiler-core
+LABEL=com.suppressio.aipermiler.core
+# The users' home folders (tests point it elsewhere).
+USERS=${AIPERMILER_USERS_ROOT:-/Users}
+
+# as_user USER CMD...: CMD as USER, in USER's launchd GUI session.
+as_user() {
+  user="$1"
+  shift
+  uid=$(id -u "$user" 2>/dev/null) || return 1
+  launchctl asuser "$uid" sudo -u "$user" -H "$@"
+}
+
+logged_in() {
+  uid=$(id -u "$1" 2>/dev/null) || return 1
+  launchctl print "gui/$uid" >/dev/null 2>&1
+}
+
+console=$(stat -f%Su /dev/console 2>/dev/null)
+handled=""
+
+for home in "$USERS"/*; do
+  user=${home##*/}
+  [ -f "$home/Library/LaunchAgents/$LABEL.plist" ] || continue
+  logged_in "$user" || continue
+  if as_user "$user" "$CORE" service install >/dev/null 2>&1; then
+    echo "aipermiler-core: restarted for $user"
+  fi
+  [ "$user" = "$console" ] && handled=1
+done
+
+if [ -z "$handled" ]; then
+  case "$console" in
+    "" | root | loginwindow) ok="" ;;
+    *) logged_in "$console" && ok=1 || ok="" ;;
+  esac
+  if [ -n "$ok" ] && as_user "$console" "$CORE" service install >/dev/null 2>&1; then
+    echo "aipermiler-core: service installed and started for $console (it starts at login)."
+  else
+    echo "aipermiler-core: to start the service at login, run as your user: aipermiler-core service install"
+  fi
+fi
+
+exit 0
