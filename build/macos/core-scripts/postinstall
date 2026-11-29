@@ -35,8 +35,9 @@ for home in "$USERS"/*; do
   logged_in "$user" || continue
   if as_user "$user" "$CORE" service install >/dev/null 2>&1; then
     echo "aipermiler-core: restarted for $user"
+    # Done for the console user only when it worked: otherwise the hint below.
+    [ "$user" = "$console" ] && handled=1
   fi
-  [ "$user" = "$console" ] && handled=1
 done
 
 if [ -z "$handled" ]; then
