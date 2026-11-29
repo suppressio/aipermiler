@@ -4,9 +4,8 @@
 // packages for Linux (the app's and the core's .deb, the core tarball) and Windows, versioned "<package.json version>.dev.<timestamp>"
 // and never published (no release, no update notification). Output: release/test/.
 //
-// Windows: the NSIS installer (.exe) can be built from Linux/macOS only with Wine;
-// without it a .zip of the ready-to-run app is built instead (extract and start
-// "AIpermiler.exe"). Usage: `npm run package:test` (add `-- --linux` or `-- --win`
+// Windows: the NSIS installer (.exe), from any host; without Wine the app executable
+// keeps the default icon and version info. Usage: `npm run package:test` (add `-- --linux` or `-- --win`
 // for one platform only).
 
 const { spawnSync } = require('child_process');
@@ -59,12 +58,12 @@ if (wantLinux) {
   run(process.execPath, [path.join(__dirname, 'package-linux.js'), '--skip-appimage', '--version', version, '--out', outDir]);
 }
 if (wantWin) {
-  // Without Wine (non-Windows host) neither NSIS nor the icon/version edit of the .exe
-  // (rcedit) can run.
+  // The installer is a custom NSIS script (#374): makensis runs anywhere. Without Wine
+  // (non-Windows host) only the icon/version edit of the app's .exe (rcedit) is skipped.
   const native = process.platform === 'win32' || hasCommand('wine');
   buildCore('win32-x64');
-  run(npx, ['electron-builder', '--win', native ? 'nsis' : 'zip', ...common, ...(native ? [] : ['-c.win.signAndEditExecutable=false'])]);
-  if (!native) console.log('\nNo Wine on this machine: Windows build as .zip (extract it and start "AIpermiler.exe"). Install Wine for the .exe installer.');
+  run(npx, ['electron-builder', '--win', 'nsis', ...common, ...(native ? [] : ['-c.win.signAndEditExecutable=false'])]);
+  if (!native) console.log('\nNo Wine on this machine: the app executable keeps the default icon and version info.');
 }
 
 const files = fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((f) => /\.(deb|exe|zip|tar\.gz)$/.test(f)) : [];
