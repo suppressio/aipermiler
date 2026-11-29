@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/test-build.js — local TEST build, the same steps as the CI workflow
 // (.github/workflows/build.yml) without spending a pipeline run: lint, tests, then
-// packages for Linux (the app's and the core's .deb, the core tarball) and Windows, versioned "<package.json version>.dev.<timestamp>"
+// packages for Linux (the complete .deb, the core-only .deb, the core tarball) and Windows, versioned "<package.json version>.dev.<timestamp>"
 // and never published (no release, no update notification). Output: release/test/.
 //
 // Windows: the NSIS installer (.exe) can be built from Linux/macOS only with Wine;
@@ -55,7 +55,7 @@ const buildCore = (target) => run(process.execPath, [path.join(__dirname, 'build
 
 if (wantLinux) {
   buildCore('linux-x64');
-  // The app's .deb (no core) and the core's .deb and tarball (#373).
+  // The complete .deb (app + core), the core-only .deb and the core tarball (#373, #386).
   run(process.execPath, [path.join(__dirname, 'package-linux.js'), '--skip-appimage', '--version', version, '--out', outDir]);
 }
 if (wantWin) {

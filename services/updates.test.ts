@@ -75,13 +75,13 @@ test('pickDownloadAsset: right package for every OS', () => {
   assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'x64', true)?.name, 'aipermiler-0.3.0-beta.AppImage');
 });
 
-// #373: the app's .deb depends on aipermiler-core of the same version, which is in no
-// repository: alone it does not install, so a .deb install gets the release page, where
-// both packages are.
-test('pickDownloadAsset: a .deb install gets the release page (app and core packages)', () => {
-  const assets = [...CI_ASSETS, { name: 'aipermiler-core_0.3.0~beta_amd64.deb', browser_download_url: 'https://github.com/suppressio/aipermiler/releases/download/v0.3.0-beta/aipermiler-core_0.3.0~beta_amd64.deb' }];
-  assert.equal(pickDownloadAsset(assets, 'linux', 'x64', false), null);
-  assert.equal(pickDownloadAsset(CI_ASSETS, 'linux', 'x64', false), null);
+// #386: the complete .deb (app + core) is the one to offer; the core-only package is
+// named without `_<arch>.deb`, so neither this picker nor the 0.6.7 one takes it.
+test('pickDownloadAsset: a .deb install gets the complete .deb, never the core-only one', () => {
+  const core = asset('aipermiler-core-0.3.0-beta-linux-amd64.deb');
+  const oldCore = asset('aipermiler-core_0.3.0~beta_amd64.deb');
+  assert.equal(pickDownloadAsset([core, oldCore, ...CI_ASSETS], 'linux', 'x64', false)?.name, 'aipermiler_0.3.0-beta_amd64.deb');
+  assert.equal(pickDownloadAsset([core, oldCore], 'linux', 'x64', false), null);
 });
 
 test('pickDownloadAsset: no fitting package → null (Intel Mac with arm64-only dmg)', () => {

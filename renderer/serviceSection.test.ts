@@ -47,7 +47,7 @@ test('the status line and the hints, in plain words', () => {
   assert.equal(serviceView(ok({ running: true, answering: true, version: '0.7.0' }), false).status, 'Running (version 0.7.0), but not installed: it will not start at the next login.');
   assert.equal(serviceView({ ok: false, error: 'The core is missing.', canInstall: true }, false).status, 'Cannot read the service state: The core is missing.');
   assert.match(serviceView(ok({}, false), false).hint ?? '', /AppImage/);
-  assert.match(serviceView(ok({ installed: true, packaged: true }), false).hint ?? '', /core package/);
+  assert.match(serviceView(ok({ installed: true, packaged: true }), false).hint ?? '', /\.deb package/);
   assert.equal(serviceView(ok({ installed: true }), false).hint, null);
 });
 

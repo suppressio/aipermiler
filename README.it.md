@@ -31,18 +31,21 @@ Apri l'**[ultima release](https://github.com/suppressio/aipermiler/releases/late
 | Windows | `AIpermiler-Setup-<versione>.exe` |
 | macOS (Apple Silicon) | `AIpermiler-<versione>-arm64.dmg` |
 | Linux, qualsiasi distribuzione | `AIpermiler-<versione>.AppImage` |
-| Debian, Ubuntu | `aipermiler-core_<versione>_amd64.deb` **e** `aipermiler_<versione>_amd64.deb` |
+| Debian, Ubuntu | `aipermiler_<versione>_amd64.deb` (app e core) |
+| Debian, Ubuntu, solo il core (senza app) | `aipermiler-core-<versione>-linux-amd64.deb` |
 | Linux, solo il core (altre distribuzioni) | `aipermiler-core-<versione>-linux-x64.tar.gz` |
 
 Le altre versioni, comprese le pre-release di test, sono nella pagina [Releases](https://github.com/suppressio/aipermiler/releases).
 
-**Linux.** L'app e il suo core sono due pacchetti. Su Debian e Ubuntu installali insieme, dalla cartella in cui li hai scaricati:
+**Linux.** Su Debian e Ubuntu un solo file contiene tutto: `aipermiler_<versione>_amd64.deb`. Installalo dalla cartella in cui l'hai scaricato:
 
 ```bash
-sudo apt install ./aipermiler-core_*.deb ./aipermiler_*.deb
+sudo apt install ./aipermiler_*.deb
 ```
 
-Il pacchetto del core installa il comando `aipermiler-core` e, installato con `sudo` (o una richiesta di `pkexec`), avvia il servizio di AIpermiler per l'utente che lo installa; da lì parte a ogni suo accesso. Un centro software può installarlo senza dire chi sei: in quel caso accendi il servizio da Impostazioni → Servizio. Un altro utente dello stesso computer lo accende con `aipermiler-core service install`, oppure da Impostazioni → Servizio. Un aggiornamento sostituisce entrambi i pacchetti e riavvia il servizio; venendo dalla 0.6.x, installa insieme i due pacchetti nuovi e il vecchio servizio viene sostituito. Rimuovere l'app (`sudo apt remove aipermiler`) lascia il core e i tuoi dati; rimuovere il core ne ferma il servizio, e i dati restano comunque. Il comando `aipermiler` apre l'app; `aipermiler-core` è il core. L'AppImage ha il suo core e fa girare il servizio solo finché è aperta; il tarball contiene solo il core, con i passi nel suo `INSTALL.txt`.
+Installa l'app e il comando `aipermiler-core` e, installato con `sudo` (o una richiesta di `pkexec`), avvia il servizio di AIpermiler per l'utente che lo installa; da lì parte a ogni suo accesso. Un centro software può installarlo senza dire chi sei: in quel caso accendi il servizio da Impostazioni → Servizio. Un altro utente dello stesso computer lo accende con `aipermiler-core service install`, oppure da Impostazioni → Servizio. Un aggiornamento riavvia il servizio. Venendo dalla 0.6.7 o dalla 0.6.8, il file nuovo sostituisce i vecchi pacchetti (nella 0.6.8 app e core erano due) e registra il servizio. Rimuoverlo (`sudo apt remove aipermiler`) ferma il servizio; i tuoi dati restano. Il comando `aipermiler` apre l'app; `aipermiler-core` è il core.
+
+Il file `aipermiler-core-…-linux-amd64.deb` serve solo su un computer senza l'app, per esempio un server: contiene il core e il suo servizio, niente app. Installarci sopra il file completo lo sostituisce. L'AppImage ha il suo core e fa girare il servizio solo finché è aperta; il tarball contiene solo il core, con i passi nel suo `INSTALL.txt`.
 
 I pacchetti non sono firmati: Windows SmartScreen e macOS Gatekeeper mostrano un avviso la prima volta. L'app controlla le nuove versioni all'avvio e ogni 24 ore e apre nel browser il download giusto.
 
