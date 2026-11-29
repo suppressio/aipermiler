@@ -66,6 +66,7 @@ Var DidPath
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunApp
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -91,18 +92,14 @@ LangString AipDescApp ${LANG_ENGLISH} "The widget, the tray icon and the setting
 LangString AipDescApp ${LANG_ITALIAN} "Il widget, l'icona nell'area di notifica e le impostazioni."
 LangString AipDescPath ${LANG_ENGLISH} "Adds the core's folder to your PATH, so aipermiler-core works in a terminal."
 LangString AipDescPath ${LANG_ITALIAN} "Aggiunge la cartella del core al tuo PATH, così aipermiler-core funziona in un terminale."
-LangString AipUnSecCore ${LANG_ENGLISH} "AIpermiler core and service (and the app; data stays)"
-LangString AipUnSecCore ${LANG_ITALIAN} "Core e servizio di AIpermiler (e l'app; i dati restano)"
-LangString AipPathTooLong ${LANG_ENGLISH} "Your PATH could not be read or is too long to change safely: add the core's folder to it by hand if you want aipermiler-core in a terminal."
-LangString AipPathTooLong ${LANG_ITALIAN} "Non è stato possibile leggere il tuo PATH, oppure è troppo lungo per modificarlo in sicurezza: aggiungi a mano la cartella del core se vuoi aipermiler-core in un terminale."
-LangString AipCoreNotRemoved ${LANG_ENGLISH} "The AIpermiler core could not be removed (it may still be running). Its uninstall entry stays: try again later."
-LangString AipCoreNotRemoved ${LANG_ITALIAN} "Non è stato possibile rimuovere il core di AIpermiler (forse è ancora in esecuzione). La sua voce di disinstallazione resta: riprova più tardi."
+LangString AipUnSecCore ${LANG_ENGLISH} "AIpermiler core and its service (your data stays)"
+LangString AipUnSecCore ${LANG_ITALIAN} "Core di AIpermiler e il suo servizio (i tuoi dati restano)"
 LangString AipCoreStillRunning ${LANG_ENGLISH} "The AIpermiler service did not stop in time. Retry, or cancel the installation."
 LangString AipCoreStillRunning ${LANG_ITALIAN} "Il servizio di AIpermiler non si è fermato in tempo. Riprova, oppure annulla l'installazione."
 LangString AipAppRunning ${LANG_ENGLISH} "AIpermiler is open. Quit it (also from its tray icon), then Retry."
 LangString AipAppRunning ${LANG_ITALIAN} "AIpermiler è aperto. Chiudilo (anche dalla sua icona nell'area di notifica), poi Riprova."
-LangString AipServiceNotRegistered ${LANG_ENGLISH} "The AIpermiler service could not be registered for start at login. Run aipermiler-core service install, or use the app's Settings > Service."
-LangString AipServiceNotRegistered ${LANG_ITALIAN} "Non è stato possibile registrare il servizio di AIpermiler per l'avvio all'accesso. Esegui aipermiler-core service install, oppure usa Impostazioni > Servizio nell'app."
+LangString AipServiceNotRegistered ${LANG_ENGLISH} "The AIpermiler service could not be registered for start at login. Start it from the app: Settings > Service."
+LangString AipServiceNotRegistered ${LANG_ITALIAN} "Non è stato possibile registrare il servizio di AIpermiler per l'avvio all'accesso. Avvialo dall'app: Impostazioni > Servizio."
 
 ; ---------------------------------------------------------------------------
 ; Shared functions (the installer's and the uninstaller's copies)
@@ -135,13 +132,10 @@ FunctionEnd
 !macro WaitAppClosedFunction un
 Function ${un}WaitAppClosed
   Push $R0
-  ; Any session's AIpermiler.exe counts (nsProcess sees them all): on a shared PC
-  ; another user's open app also asks to wait.
   check:
   ${nsProcess::FindProcess} "${APP_EXE}" $R0
   ${If} $R0 == 0
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(AipAppRunning)" /SD IDCANCEL IDRETRY check
-    ${nsProcess::Unload}
     Abort
   ${EndIf}
   ${nsProcess::Unload}
@@ -178,8 +172,7 @@ FunctionEnd
 !insertmacro RemoveDirFunction "un."
 
 ; RemoveFromPath <folder>: drops every PATH entry equal to the folder (case-insensitive,
-; as Windows paths; with or without a trailing backslash) from the user's PATH
-; (HKCU\Environment), keeping the others in order. Uses $0 as scratch.
+; as Windows paths) from the user's PATH (HKCU\Environment), keeping the others in order.
 !macro RemoveFromPathFunction un
 Function ${un}RemoveFromPath
   Exch $R0
@@ -205,7 +198,6 @@ Function ${un}RemoveFromPath
     ; End of an entry: keep it unless it is the folder (or empty).
     ${If} $R3 != ""
     ${AndIf} $R3 != $R0
-    ${AndIf} $R3 != "$R0\"
       ${If} $R2 == ""
         StrCpy $R2 $R3
       ${Else}
@@ -240,17 +232,12 @@ FunctionEnd
 ; folder, which the app section replaces).
 Section "$(AipSecCore)" SEC_CORE
   SectionIn RO
-  ; The 0.6.x core first: its file is aipermiler.exe, the app's name, so while it runs
-  ; the open-app check below would take it for the app (seen on the VM).
+  Push "$CoreDir\${CORE_EXE}"
+  Call StopCore
   ${If} $OldAppDir != ""
     Push "$OldAppDir\${OLD_CORE}"
     Call StopCore
   ${EndIf}
-  ; Then the app, before the current core is touched: a cancelled wait leaves it
-  ; running as it was.
-  Call WaitAppClosed
-  Push "$CoreDir\${CORE_EXE}"
-  Call StopCore
   SetOutPath "$CoreDir"
   File "${PROJECT_DIR}\core-bin\aipermiler-core.exe"
   File "${PROJECT_DIR}\core-bin\aipermiler-core-service.exe"
@@ -262,6 +249,7 @@ Section "!$(AipSecApp)" SEC_APP
     Return
   ${EndIf}
   StrCpy $DidApp 1
+  Call WaitAppClosed
   ; 0.6.x was installed by electron-builder's own installer: its uninstaller removes
   ; it (and its uninstall entry) and keeps the app data, as on an update.
   ${If} $OldAppDir != ""
@@ -273,12 +261,9 @@ Section "!$(AipSecApp)" SEC_APP
       Delete "$OldAppDir\${UNINSTALL_EXE}"
     ${EndIf}
   ${EndIf}
-  ; A clean folder: no file of the previous version stays behind. Only a folder that
-  ; holds the app is emptied (never whatever folder /D named).
-  ${If} ${FileExists} "$INSTDIR\${APP_EXE}"
-    Push "$INSTDIR"
-    Call RemoveDir
-  ${EndIf}
+  ; A clean folder: no file of the previous version stays behind.
+  Push "$INSTDIR"
+  Call RemoveDir
   SetOutPath "$INSTDIR"
   SetCompress off
   File "/oname=$PLUGINSDIR\app-64.7z" "${APP_64}"
@@ -296,34 +281,7 @@ Section "$(AipSecPath)" SEC_PATH
     Return
   ${EndIf}
   StrCpy $DidPath 1
-  ; ReadRegStr fails both on a missing value and on one longer than NSIS's string
-  ; limit (NSIS_MAX_STRLEN, 8192): only a missing one may be written from scratch, and
-  ; nothing is written that would not fit, so the user's PATH is never cut or lost.
-  ClearErrors
   ReadRegStr $0 HKCU "${ENV_KEY}" "Path"
-  ${If} ${Errors}
-    StrCpy $2 0
-    ${Do}
-      EnumRegValue $3 HKCU "${ENV_KEY}" $2
-      ${If} $3 == ""
-        ${Break}
-      ${EndIf}
-      ${If} $3 == "Path"
-        DetailPrint "PATH not changed: it could not be read"
-        MessageBox MB_OK|MB_ICONINFORMATION "$(AipPathTooLong)" /SD IDOK
-        StrCpy $DidPath 0
-        Return
-      ${EndIf}
-      IntOp $2 $2 + 1
-    ${Loop}
-  ${EndIf}
-  StrLen $2 "$0;$CoreDir"
-  ${If} $2 >= ${NSIS_MAX_STRLEN}
-    DetailPrint "PATH not changed: it would be too long"
-    MessageBox MB_OK|MB_ICONINFORMATION "$(AipPathTooLong)" /SD IDOK
-    StrCpy $DidPath 0
-    Return
-  ${EndIf}
   ${StrContains} $1 ";$CoreDir;" ";$0;"
   ${If} $1 == ""
     ${If} $0 == ""
@@ -341,13 +299,12 @@ Section "-post"
   ${If} $DidApp == 1
     StrCpy $1 "$1,app"
     WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
-  ${ElseIf} ${FileExists} "$INSTDIR\${APP_EXE}"
+  ${Else}
+    Call WaitAppClosed
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
     Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
     Push "$INSTDIR"
     Call RemoveDir
-    DeleteRegValue HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
-  ${Else}
     DeleteRegValue HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${EndIf}
   ${If} $DidPath == 1
@@ -440,7 +397,7 @@ Var KeepCore
 Var DidCore
 
 
-!macro RemoveAppMacro
+Section "un.$(AipSecApp)" UNSEC_APP
   ${If} $UnAppDir != ""
     Call un.WaitAppClosed
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
@@ -448,12 +405,7 @@ Var DidCore
     Push "$UnAppDir"
     Call un.RemoveDir
     DeleteRegValue HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
-    StrCpy $UnAppDir ""
   ${EndIf}
-!macroend
-
-Section "un.$(AipSecApp)" UNSEC_APP
-  !insertmacro RemoveAppMacro
 SectionEnd
 
 ; Unticked: only the app goes, the core keeps running with its data.
@@ -461,15 +413,11 @@ Section "un.$(AipUnSecCore)" UNSEC_CORE
   ${If} $KeepCore == 1
     Return
   ${EndIf}
-  ; The app does not work without the core: it goes too, even if unticked (left
-  ; behind it would have no core and no uninstall entry).
-  !insertmacro RemoveAppMacro
+  StrCpy $DidCore 1
   ; The planned stop and the Run key gone (exit 6: nothing registered, fine).
   nsExec::ExecToLog '"$CoreDir\${CORE_EXE}" service uninstall --json'
   Pop $0
-  ${If} $0 != 0
-  ${AndIf} $0 != 6
-    DetailPrint "service uninstall: exit $0"
+  ${If} $0 == 5
     Push "$CoreDir\${CORE_EXE}"
     Call un.StopCore
   ${EndIf}
@@ -477,13 +425,6 @@ Section "un.$(AipUnSecCore)" UNSEC_CORE
   Call un.RemoveFromPath
   Push "$CoreDir"
   Call un.RemoveDir
-  ; Gone: the uninstall entry can go too. Still there (a core that would not stop):
-  ; the entry stays, so the user can try again.
-  ${If} ${FileExists} "$CoreDir\${CORE_EXE}"
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(AipCoreNotRemoved)" /SD IDOK
-  ${Else}
-    StrCpy $DidCore 1
-  ${EndIf}
 SectionEnd
 
 Function un.onInit
