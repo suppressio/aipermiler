@@ -70,7 +70,16 @@
       "releaseType": "prerelease"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "extraResources": [
+        {
+          "from": "core-bin",
+          "to": "core",
+          "filter": [
+            "aipermiler-core"
+          ]
+        }
+      ]
     },
     "win": {
       "target": "nsis"

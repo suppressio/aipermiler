@@ -110,9 +110,8 @@ export function pickLatestRelease(releases: GithubRelease[], currentVersion: str
 
 /**
  * Package fitting the current OS, according to the names produced by CI
- * (.github/workflows/build.yml): Windows `.exe` (NSIS), macOS `.pkg` (core and app, #375;
- * a `.dmg` on older releases) of the same architecture (CI builds only arm64 today: on
- * an Intel Mac no asset fits), Linux
+ * (.github/workflows/build.yml): Windows `.exe` (NSIS), macOS `.dmg` of the same
+ * architecture (CI builds only arm64 today: on an Intel Mac no asset fits), Linux
  * `.AppImage` when the app runs as an AppImage; never a `.deb`: the app's `.deb` depends on
  * the `aipermiler-core` package of the same version (#373), which is in no repository, so
  * one file alone does not install. Those installs get the release page, with both.
@@ -129,10 +128,6 @@ export function pickDownloadAsset(
     case 'win32':
       return byExt('.exe')[0] ?? null;
     case 'darwin': {
-      const archTagPkg = arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'x64' : arch;
-      // The installer with the core and the app (#375); older releases had only a .dmg.
-      const pkgs = byExt('.pkg');
-      if (pkgs.length > 0) return pkgs.find((a) => a.name.endsWith(`-${archTagPkg}.pkg`)) ?? null;
       const dmgs = byExt('.dmg');
       const archTag = arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'x64' : arch;
       // Without an architecture suffix electron-builder produces the x64 dmg.
