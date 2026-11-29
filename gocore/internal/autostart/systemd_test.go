@@ -46,7 +46,7 @@ func TestSystemdInstallWritesTheUserUnitAndEnablesIt(t *testing.T) {
 			t.Errorf("unit has no %q:\n%s", line, unit)
 		}
 	}
-	want := []string{"systemctl --user daemon-reload", "systemctl --user enable --now aipermiler-core.service"}
+	want := []string{"systemctl --user daemon-reload", "systemctl --user enable aipermiler-core.service", "systemctl --user restart aipermiler-core.service"}
 	if got := f.fake.commands(); !slices.Equal(got, want) {
 		t.Errorf("commands = %q, want %q", got, want)
 	}
@@ -95,7 +95,7 @@ func TestSystemdInstallUsesThePackagedUnitForThePackagedBinary(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.userDir, "aipermiler-core.service")); !os.IsNotExist(err) {
 		t.Errorf("a user unit was written next to the packaged one: %v", err)
 	}
-	want := []string{"systemctl --user enable --now aipermiler-core.service"}
+	want := []string{"systemctl --user enable aipermiler-core.service", "systemctl --user restart aipermiler-core.service"}
 	if got := f.fake.commands(); !slices.Equal(got, want) {
 		t.Errorf("commands = %q, want %q", got, want)
 	}
@@ -345,5 +345,35 @@ func TestSystemdActive(t *testing.T) {
 		if st, err := f.manager.State(t.Context()); err != nil || st.Active != want {
 			t.Errorf("is-active %q: state = %+v, %v", out, st, err)
 		}
+	}
+}
+
+// A user unit left by an earlier `service install` (tarball, 0.6.x) would override the
+// package's: installing the packaged binary removes it, so the package's unit runs and
+// the package's prerm stops it on removal (#373 review).
+func TestSystemdInstallOfThePackagedBinaryReplacesAnOldUserUnit(t *testing.T) {
+	t.Parallel()
+	f := newSystemd(t, "/usr/bin/aipermiler-core")
+	writePackaged(t, f.packaged)
+	user := filepath.Join(f.userDir, "aipermiler-core.service")
+	if err := os.MkdirAll(f.userDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(user, []byte(autostart.UnitFile("/home/u/.local/bin/aipermiler-core", "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.Install(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(user); !os.IsNotExist(err) {
+		t.Errorf("the old user unit is still there: %v", err)
+	}
+	want := []string{"systemctl --user disable aipermiler-core.service", "systemctl --user daemon-reload", "systemctl --user enable aipermiler-core.service", "systemctl --user restart aipermiler-core.service"}
+	if got := f.fake.commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+	f.fake.answer("systemctl --user is-enabled", "enabled\n", 0)
+	if st, err := f.manager.State(t.Context()); err != nil || !st.Packaged {
+		t.Errorf("state = %+v, %v; want packaged", st, err)
 	}
 }

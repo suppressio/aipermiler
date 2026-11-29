@@ -42,11 +42,8 @@ async function main() {
   const publish = option(args, '--publish', 'never');
   const version = option(args, '--version', pkg.version);
   const outDir = path.resolve(root, option(args, '--out', path.join(root, 'release')));
-  const base = {
-    ...pkg.build,
-    extraMetadata: { ...(pkg.build.extraMetadata || {}), version },
-    directories: { ...pkg.build.directories, output: outDir },
-  };
+  // Only the overrides: electron-builder merges them into package.json's build.
+  const base = { extraMetadata: { version }, directories: { output: outDir } };
 
   if (!args.includes('--skip-appimage')) {
     await build({ targets: Platform.LINUX.createTarget('AppImage'), config: base, publish });
@@ -58,7 +55,7 @@ async function main() {
       // null, not []: electron-builder merges this config into package.json's build, and
       // arrays are concatenated there while null replaces.
       extraResources: null,
-      deb: { ...base.deb, depends: [...defaultDebDepends(), `aipermiler-core (= ${debVersion(version)})`] },
+      deb: { depends: [...defaultDebDepends(), `aipermiler-core (= ${debVersion(version)})`] },
     },
     publish,
   });

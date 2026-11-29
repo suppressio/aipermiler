@@ -6,20 +6,22 @@
 set -e
 
 UNIT=aipermiler-core.service
+# Where systemd keeps each logged-in user's runtime folder (tests point it elsewhere).
+RUN_USER=${AIPERMILER_RUN_USER_ROOT:-/run/user}
 
 as_user() {
   user="$1"
   shift
   uid=$(id -u "$user" 2>/dev/null) || return 1
-  [ -d "/run/user/$uid" ] || return 1
+  [ -d "$RUN_USER/$uid" ] || return 1
   home=$(getent passwd "$user" | cut -d: -f6)
-  runuser -u "$user" -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
-    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+  runuser -u "$user" -- env HOME="$home" XDG_RUNTIME_DIR="$RUN_USER/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$RUN_USER/$uid/bus" "$@"
 }
 
 case "$1" in
   remove)
-    for dir in /run/user/*; do
+    for dir in "$RUN_USER"/*; do
       [ -d "$dir" ] || continue
       user=$(getent passwd "${dir##*/}" | cut -d: -f1) || continue
       [ -n "$user" ] || continue
