@@ -266,8 +266,8 @@ test('resolveCoreBinary: a packaged Linux app without a bundled core runs /usr/b
   const win = { ...base, platform: 'win32' as const, resourcesPath: 'C:\\Users\\u\\AppData\\Local\\Programs\\AIpermiler\\resources', env: { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' } };
   assert.equal(resolveCoreBinary({ ...win, exists: () => false }), path.join('C:\\Users\\u\\AppData\\Local', 'Programs', 'aipermiler-core', 'aipermiler-core.exe'));
   assert.throws(() => resolveCoreBinary({ ...win, env: {}, exists: () => false }), CoreBinaryError);
-  // Elsewhere the bundled path stays, so a missing core is reported where it should be.
-  assert.equal(resolveCoreBinary({ ...base, platform: 'darwin', exists: () => false }), path.join('/opt/AIpermiler/resources', 'core', 'aipermiler-core'));
+  // macOS (#375): the installer's core component in /usr/local/bin, in every user's PATH.
+  assert.equal(resolveCoreBinary({ ...base, platform: 'darwin', exists: () => false }), '/usr/local/bin/aipermiler-core');
 });
 
 // The real runner, with Node itself as the "binary" (cross-platform, no shell).

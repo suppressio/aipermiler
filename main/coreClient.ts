@@ -115,6 +115,9 @@ export function coreBinaryName(platform: NodeJS.Platform): string {
 // The core package's binary (#373): the Linux .deb of the app ships no core of its own.
 export const LINUX_PACKAGED_CORE = '/usr/bin/aipermiler-core';
 
+// The macOS installer's core component (#375): /usr/local/bin is in every user's PATH.
+export const MAC_PACKAGED_CORE = '/usr/local/bin/aipermiler-core';
+
 export interface CoreBinaryLocation {
   env: NodeJS.ProcessEnv;
   isPackaged: boolean;
@@ -131,7 +134,8 @@ export interface CoreBinaryLocation {
  * AIPERMILER_CORE_BIN (absolute) wins, for development against a core built elsewhere;
  * otherwise the packaged copy, or core-bin/ of the repository in development. A packaged
  * Linux app without a bundled core (the .deb, which depends on the core package) runs
- * /usr/bin/aipermiler-core, a Windows one the installer's core component in
+ * /usr/bin/aipermiler-core, a macOS one /usr/local/bin/aipermiler-core (#375), a Windows
+ * one the installer's core component in
  * %LOCALAPPDATA%\Programs\aipermiler-core (#374): fixed paths, never a PATH lookup
  * (decision 6 on #152).
  */
@@ -147,6 +151,7 @@ export function resolveCoreBinary(location: CoreBinaryLocation): string {
   const exists = location.exists ?? fs.existsSync;
   if (exists(bundled)) return bundled;
   if (location.platform === 'linux') return LINUX_PACKAGED_CORE;
+  if (location.platform === 'darwin') return MAC_PACKAGED_CORE;
   if (location.platform === 'win32') {
     // The installer's core component (#374), outside the app's folder so the app can
     // be removed without it: a fixed folder under the user's local app data.
