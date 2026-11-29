@@ -159,6 +159,9 @@ function rebuildAsComplete({ appDeb, binary, version, arch, firstServiceVersion 
       .map((l) => (l.startsWith('Installed-Size:') ? `Installed-Size: ${String(size + added)}` : l))
       .join('\n')
       .replace(/^(Depends: .*)$/m, '$1\nProvides: aipermiler-core\nConflicts: aipermiler-core\nReplaces: aipermiler-core');
+    if (!/^Provides: aipermiler-core$/m.test(out) || !/^Replaces: aipermiler-core$/m.test(out)) {
+      throw new Error('build-core-package: the app .deb control has no single-line Depends to put Provides/Conflicts/Replaces after');
+    }
     fs.writeFileSync(path.join(debian, 'control'), out);
 
     const appPostinst = fs.readFileSync(path.join(debian, 'postinst'), 'utf8');

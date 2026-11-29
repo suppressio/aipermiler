@@ -138,7 +138,9 @@ export function pickDownloadAsset(
     }
     case 'linux': {
       if (isAppImage) return byExt('.appimage')[0] ?? null;
-      const debArch = arch === 'x64' ? 'amd64' : arch;
+      // As scripts/build-core-package.js debArch: the architectures the .debs are built for.
+      const debArch = ({ x64: 'amd64', arm64: 'arm64' } as Record<string, string | undefined>)[arch];
+      if (!debArch) return null;
       return byExt('.deb').find((a) => a.name.startsWith('aipermiler_') && a.name.endsWith(`_${debArch}.deb`)) ?? null;
     }
     default:
