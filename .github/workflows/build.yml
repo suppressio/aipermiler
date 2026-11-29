@@ -67,14 +67,25 @@ jobs:
         shell: bash
         run: |
           if [ "${{ github.ref_type }}" = "tag" ]; then
-            npm run build:core
-            npx electron-builder ${{ matrix.flag }} --publish=always
+            version="$(node -p "require('./package.json').version")"
+            publish=always
           else
             # A newer semver than the release it starts from (0.4.11-beta.dev.5 >
             # 0.4.11-beta) and older than the next one: no spurious update prompt.
             version="$(node -p "require('./package.json').version").dev.${{ github.run_number }}"
-            AIPERMILER_CORE_VERSION="$version" npm run build:core
-            npx electron-builder ${{ matrix.flag }} --publish=never -c.extraMetadata.version="$version"
+            publish=never
+          fi
+          AIPERMILER_CORE_VERSION="$version" npm run build:core
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            # AppImage (bundled core), the app's .deb (no core, depends on
+            # aipermiler-core) and the core's own .deb and tarball (#373).
+            node scripts/package-linux.js --publish "$publish" --version "$version"
+            if [ "$publish" = always ]; then
+              # electron-builder publishes only its own packages: the core's go next to them.
+              gh release upload "${{ github.ref_name }}" release/aipermiler-core_*.deb release/aipermiler-core-*.tar.gz --clobber
+            fi
+          else
+            npx electron-builder ${{ matrix.flag }} --publish="$publish" -c.extraMetadata.version="$version"
           fi
         env:
           # Prevents electron-builder from looking for a signing identity on macOS (no
@@ -94,5 +105,6 @@ jobs:
             release/*.exe
             release/*.AppImage
             release/*.deb
+            release/*.tar.gz
           if-no-files-found: error
           retention-days: 14

@@ -1,0 +1,12 @@
+[Unit]
+Description=AIpermiler core service
+Documentation=https://github.com/suppressio/aipermiler/blob/main/docs/CORE-CLI.md
+
+[Service]
+ExecStart="/usr/bin/aipermiler-core" serve
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=3
+
+[Install]
+WantedBy=default.target

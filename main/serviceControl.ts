@@ -1,4 +1,4 @@
-// main/serviceControl.ts — the core's per-user service commands (`aipermiler service
+// main/serviceControl.ts — the core's per-user service commands (`aipermiler-core service
 // status|install|start|stop|uninstall|autostart`, #371) as Settings → Service runs them
 // (#372). Always the bundled core binary (never a PATH lookup), with execFile like every
 // other core call. Electron never registers anything itself: the per-OS logic is the core's.

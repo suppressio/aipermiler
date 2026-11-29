@@ -55,7 +55,7 @@ test('banner: not running offers Install (or Start), no internal code, no termin
   setLocale('en');
   const notRunning = serviceBanner('not_running', ok({}));
   assert.equal(notRunning.action, 'install');
-  assert.doesNotMatch(notRunning.text, /not_running|aipermiler serve|`/);
+  assert.doesNotMatch(notRunning.text, /not_running|aipermiler-core serve|`/);
   assert.equal(serviceBanner('not_running', ok({ installed: true })).action, 'start');
   assert.equal(serviceBanner('unreachable', ok({}, false)).action, 'start');
   // A service that runs but cannot be used: starting it again would not help.

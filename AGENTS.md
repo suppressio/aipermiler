@@ -22,7 +22,7 @@ Instructions for every coding agent (Claude Code, Codex, pi, Copilot). Read it i
 | i18n | No library: typed flat dictionaries (`renderer/i18n/`, `main/i18n/`) + `Intl` |
 | Persistence | electron-store (with encryptionKey for secrets), normalized at startup (`store/normalize.ts`) |
 | Advice agent | `agents/advisor.ts` is a dormant stub, not wired. No Anthropic SDK: #29 will use plain HTTP calls through the accounts the user already connected |
-| Local insights (opt-in) | The Go core reads Claude Code's session JSONL directly (`aipermiler insights claude`, #298, decided on #297); Electron gets them through `main/coreClient.ts` (#299). The Agent SDK route (docs/RESEARCH.md §5) was dropped: it counted output tokens 2–2.5 times (#301) | 
+| Local insights (opt-in) | The Go core reads Claude Code's session JSONL directly (`aipermiler-core insights claude`, #298, decided on #297); Electron gets them through `main/coreClient.ts` (#299). The Agent SDK route (docs/RESEARCH.md §5) was dropped: it counted output tokens 2–2.5 times (#301) | 
 | Build | `tsc` (three configs: `tsconfig.json` main/preload/core/services/store/budget/agents/tests — CommonJS; `tsconfig.renderer.json` renderer — ES modules; `tsconfig.renderer.test.json` renderer tests only, adds Node types) + `scripts/copy-assets.js` |
 | Lint | ESLint 10 + typescript-eslint `strictTypeChecked` (`eslint.config.mjs`) |
 | Tests | `node:test` + `node:assert` (no external test library); coverage via Node's built-in `--experimental-test-coverage` |
@@ -68,6 +68,9 @@ aipermiler/
 │   ├── copy-assets.js           ← copies renderer html/css into dist/renderer/ + writes dist/renderer/package.json {type: module}
 │   ├── bundle-main.js           ← electron-builder beforePack hook: esbuild bundles of dist/main.js and preload.js, written in place (#36)
 │   ├── build-core.js            ← builds the Go core CLI into core-bin/ (gitignored; electron-builder extraResources → <resources>/core/), --target to cross-compile, --dev honours AIPERMILER_CORE_BIN
+│   ├── build-core-package.js    ← Linux core package (#373): aipermiler-core .deb (dpkg-deb, unit + build/linux/core-deb maintainer scripts) and tarball (+ tests/corePackage.test.ts)
+│   ├── package-linux.js         ← every Linux package: AppImage with the core, the app's .deb without it (Depends aipermiler-core), the core's .deb and tarball (#373)
+│   ├── package.js               ← `npm run package`: package-linux.js on Linux, electron-builder elsewhere
 │   ├── generate-icons.js        ← one-off "gauge" icon generator (build/icon.png, build/icons/*, renderer/assets/*.png)
 │   ├── test-build.js            ← `npm run package:test`: local lint + tests + dev-version packages in release/test/
 │   ├── measure-resources.js     ← measures the app's memory/CPU footprint (tray-only, #27)
@@ -88,7 +91,7 @@ aipermiler/
 │       ├── claude/              ← Claude adapter (#147): binary discovery (#219), PTY session to the /usage panel (#220), status line sink, mapping and transcript cleanup (#221), Windows ConPTY and job object (#223)
 │       ├── codex/               ← native binary discovery, one-shot app-server probe and quota mapping
 │       ├── copilot/             ← Copilot usage (port of services/copilot.ts), token set/delete, OAuth PKCE login, raw response
-│       ├── insights/            ← local insights from Claude Code's session JSONL (`aipermiler insights claude`, #298): one count per `requestId`, subagents included, drift detection
+│       ├── insights/            ← local insights from Claude Code's session JSONL (`aipermiler-core insights claude`, #298): one count per `requestId`, subagents included, drift detection
 │       ├── github/              ← allowed GitHub hosts (github.com, <tenant>.ghe.com) and JSON client with a 10 s timeout
 │       ├── store/               ← the core's state file `store.json`: settings, accounts, history, lastGood; one writer, crash-safe writes (#295)
 │       ├── service/             ← the always-on service (#31): single-instance lock, loopback API (health, shutdown, account documents, refresh, raw, settings, Copilot token and login, pacing snapshot, history: #247, #248, #286, #284, #285, #326, #339), api.json, `service stop`, the probe the `service` commands use
@@ -191,7 +194,7 @@ aipermiler/
 - Think through every path on Windows, macOS and Linux before writing it.
 
 ### Service interface
-Every provider is read by the Go core CLI since #179 (no TypeScript usage service left): `main/core.ts` runs `aipermiler usage <provider> --json`, or reads the same document from the core's always-on service when one runs (#182, `main/serviceClient.ts`, the CLI as fallback for that read), and gets `RawAccountUsage` (contract v1, docs/CORE-CLI.md; full types in `types/index.ts`, multi-window rationale in docs/ARCHITECTURE.md §0):
+Every provider is read by the Go core CLI since #179 (no TypeScript usage service left): `main/core.ts` runs `aipermiler-core usage <provider> --json`, or reads the same document from the core's always-on service when one runs (#182, `main/serviceClient.ts`, the CLI as fallback for that read), and gets `RawAccountUsage` (contract v1, docs/CORE-CLI.md; full types in `types/index.ts`, multi-window rationale in docs/ARCHITECTURE.md §0):
 
 ```ts
 // RawAccountUsage = { planTier, subscriptionRenewsAt, quotaWindows: QuotaWindow[] }
@@ -347,7 +350,7 @@ from the spec may fail on a known deviation (`PACING.md` §9): say so in the PR,
 - `package.json` `author` must carry an email (Debian "Maintainer"): the GitHub noreply address is used, never a real one.
 
 ### Integration tests
-None since #179: the provider reads moved to the Go core, whose adapters are tested against fakes. Real accounts are checked by hand with the core binary (`aipermiler usage <provider>`); **never provide credentials in chat**: the assisted environment does not need them.
+None since #179: the provider reads moved to the Go core, whose adapters are tested against fakes. Real accounts are checked by hand with the core binary (`aipermiler-core usage <provider>`); **never provide credentials in chat**: the assisted environment does not need them.
 
 ---
 

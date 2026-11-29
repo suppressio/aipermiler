@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/test-build.js — local TEST build, the same steps as the CI workflow
 // (.github/workflows/build.yml) without spending a pipeline run: lint, tests, then
-// packages for Linux (.deb) and Windows, versioned "<package.json version>.dev.<timestamp>"
+// packages for Linux (the app's and the core's .deb, the core tarball) and Windows, versioned "<package.json version>.dev.<timestamp>"
 // and never published (no release, no update notification). Output: release/test/.
 //
 // Windows: the NSIS installer (.exe) can be built from Linux/macOS only with Wine;
@@ -55,7 +55,8 @@ const buildCore = (target) => run(process.execPath, [path.join(__dirname, 'build
 
 if (wantLinux) {
   buildCore('linux-x64');
-  run(npx, ['electron-builder', '--linux', 'deb', ...common]);
+  // The app's .deb (no core) and the core's .deb and tarball (#373).
+  run(process.execPath, [path.join(__dirname, 'package-linux.js'), '--skip-appimage', '--version', version, '--out', outDir]);
 }
 if (wantWin) {
   // Without Wine (non-Windows host) neither NSIS nor the icon/version edit of the .exe
@@ -66,6 +67,6 @@ if (wantWin) {
   if (!native) console.log('\nNo Wine on this machine: Windows build as .zip (extract it and start "AIpermiler.exe"). Install Wine for the .exe installer.');
 }
 
-const files = fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((f) => /\.(deb|exe|zip)$/.test(f)) : [];
+const files = fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((f) => /\.(deb|exe|zip|tar\.gz)$/.test(f)) : [];
 console.log(`\nTest build ${version}:`);
 for (const f of files) console.log(`  ${path.join(outDir, f)}`);

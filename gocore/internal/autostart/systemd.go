@@ -176,6 +176,15 @@ func (s systemd) State(ctx context.Context) (State, error) {
 		}
 		return State{}, fmt.Errorf("systemctl is-enabled: unexpected answer %q", answer)
 	}
+	// is-active exits non-zero for every state but active; its output is the state.
+	activeOut, err := s.systemctl(ctx, "is-active", UnitName)
+	if err != nil && !errors.As(err, &exitErr) {
+		return State{}, err
+	}
+	switch strings.TrimSpace(activeOut) {
+	case "active", "activating", "reloading":
+		state.Active = true
+	}
 	return state, nil
 }
 

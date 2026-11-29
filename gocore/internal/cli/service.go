@@ -163,19 +163,20 @@ func runStartLike(env Env, action string, args []string, jsonMode bool) int {
 	return printStatus(env, jsonMode, "running", "The service is running", ExitOK)
 }
 
-// stopUnmanaged stops, before an install, a core that runs while nothing is
-// registered (a detached `service start`, a `serve` by hand): it holds the
-// lock, so the manager's own core would exit 3 and stay down (systemd does not
-// restart exit 3), and nothing would restart the unmanaged one. A core the
-// manager already runs is left alone.
+// stopUnmanaged stops, before an install, a core the manager does not run (a
+// detached `service start`, a `serve` by hand, the 0.6.x core still running when
+// the core package's postinst installs, #373): it holds the lock, so the
+// manager's own core would exit 3 and stay down (systemd does not restart exit
+// 3), and nothing would restart the other one. A core the manager runs is left
+// alone. On Windows nothing runs the core after login, so a running core is
+// stopped and started again.
 // It reports whether it stopped one, so a failed install can start it again.
-// A core started by hand next to an existing registration is not looked for.
 func (tools serviceTools) stopUnmanaged(env Env, jsonMode bool) (bool, int, bool) {
 	state, err := tools.manager.State(tools.ctx)
 	if err != nil {
 		return false, stopFailure(env, jsonMode, err), false
 	}
-	if state.Installed {
+	if state.Active {
 		return false, 0, true
 	}
 	result, err := service.Stop(tools.ctx, service.StopOptions{Dir: tools.dir})

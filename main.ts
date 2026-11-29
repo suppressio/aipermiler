@@ -73,7 +73,7 @@ import type { CopilotLoginInProgressErrorName } from './types/ipc';
 // the first usage refresh) and then every 24 hours.
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_FIRST_CHECK_DELAY_MS = 10 * 1000;
-// Local insights recomputation (the Go core, `aipermiler insights claude`): more expensive
+// Local insights recomputation (the Go core, `aipermiler-core insights claude`): more expensive
 // than a regular refresh (scanning files on disk, not a network poll), no need to do
 // it on every 30-minute refresh — cached with this minimum interval, same pattern as
 // advisorCache.

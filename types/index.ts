@@ -253,7 +253,7 @@ export interface ToolUsageShare {
  * are weighted by token volume (output_tokens), not by turn count — consistent with
  * the "% of your usage" of the VS Code panel that inspired it. Never computed from real
  * message content, only from structural fields (usage, tool names) — counted by the Go
- * core (`aipermiler insights claude`, gocore/internal/insights, #298).
+ * core (`aipermiler-core insights claude`, gocore/internal/insights, #298).
  */
 export interface ClaudeLocalInsights {
   computedAt: string;
@@ -379,7 +379,7 @@ export interface ClaudeAccountSettings extends AccountConfigBase {
   // cookies before #140; still cleared on disconnect/removal.
   partition: string;
   // Claude Code sessions of THIS machine attributed to this account (opt-in, at most
-  // one Claude account at a time) — counted by the Go core (`aipermiler insights claude`).
+  // one Claude account at a time) — counted by the Go core (`aipermiler-core insights claude`).
   localInsights: boolean;
   // Absolute path of the claude binary, or null to let the core find it (PATH,
   // ~/.local/bin, npm, VS Code extension; docs/CORE-CLI.md). Quotas are read by the core
@@ -394,7 +394,7 @@ export interface CopilotAccountSettings extends AccountConfigBase {
   // renderer/settings.ts (applyAccountDetailState) and main.ts (accounts:connectCopilot*).
   authMethod: 'pat' | 'oauth';
   // Personal plan or company (organization) seat: chooses which endpoints are read
-  // (`aipermiler usage copilot --scope`, gocore/internal/copilot).
+  // (`aipermiler-core usage copilot --scope`, gocore/internal/copilot).
   accountScope: AccountScope;
   // "github.com" or a GitHub Enterprise Cloud tenant with data residency
   // ("<tenant>.ghe.com"), where company seats live — see services/githubHost.ts.

@@ -21,7 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.renderer.test.json --noEmit",
     "parity:pacing": "node scripts/pacing-parity.js",
     "coverage": "npm run build && cd dist && node --test --experimental-test-coverage --test-coverage-exclude=\"**/*.test.js\" --test-coverage-exclude=\"tests/**\"",
-    "package": "npm run build && npm run build:core && electron-builder",
+    "package": "npm run build && npm run build:core && node scripts/package.js",
     "package:test": "node scripts/test-build.js"
   },
   "author": "Daniele 'suppressio' <82306300+suppressio@users.noreply.github.com>",
@@ -60,9 +60,9 @@
         "from": "core-bin",
         "to": "core",
         "filter": [
-          "aipermiler",
-          "aipermiler.exe",
-          "aipermiler-service.exe"
+          "aipermiler-core",
+          "aipermiler-core.exe",
+          "aipermiler-core-service.exe"
         ]
       }
     ],
