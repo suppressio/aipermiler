@@ -1,0 +1,12 @@
+{
+  "code": 200,
+  "msg": "Operation successful",
+  "success": true,
+  "data": {
+    "level": "lite",
+    "syntheticUnknown": "synthetic-value-never-in-shape",
+    "limits": [
+      {"type": "SYNTHETIC_LIMIT", "unit": 9, "number": 9, "currentValue": 12345, "nextResetTime": 1}
+    ]
+  }
+}

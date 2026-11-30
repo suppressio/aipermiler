@@ -1,0 +1,30 @@
+{
+  "code": 200,
+  "msg": "Operation successful",
+  "success": true,
+  "data": {
+    "level": "lite",
+    "limits": [
+      {
+        "type": "CREDIT_LIMIT",
+        "unit": 3,
+        "number": 5,
+        "usage": 2000,
+        "currentValue": 500,
+        "remaining": 1500,
+        "percentage": 25,
+        "nextResetTime": 1795989661525
+      },
+      {
+        "type": "CREDIT_LIMIT",
+        "unit": 6,
+        "number": 1,
+        "usage": 10000,
+        "currentValue": 2500,
+        "remaining": 7500,
+        "percentage": 25,
+        "nextResetTime": 1796519274984
+      }
+    ]
+  }
+}
