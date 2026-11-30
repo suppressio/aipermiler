@@ -5,6 +5,7 @@
 package glm
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -203,7 +204,10 @@ func (p *Provider) get(ctx context.Context, token string) ([]byte, int, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("read z.ai response: %w", err)
 	}
-	return data, response.StatusCode, nil
+	// z.ai has no reason to echo the key; should it ever, the raw document of
+	// the diagnostic report must not carry it. A key has no JSON escapes, so
+	// the document stays valid.
+	return bytes.ReplaceAll(data, []byte(token), []byte("[redacted]")), response.StatusCode, nil
 }
 
 // classify maps a transport failure to the contract; a key that a message

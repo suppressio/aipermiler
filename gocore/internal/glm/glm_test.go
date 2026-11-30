@@ -1,7 +1,9 @@
 package glm_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -58,10 +60,11 @@ func (f *fakeZAI) seen() []request {
 	return append([]request(nil), f.requests...)
 }
 
-func (f *fakeZAI) answer(status int, body string) {
+// answer changes the body of the next answers (the status stays).
+func (f *fakeZAI) answer(body string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.status, f.body = status, body
+	f.body = body
 }
 
 func provider(t *testing.T, base string, store secrets.Store) *glm.Provider {
@@ -288,14 +291,14 @@ func TestTokens(t *testing.T) {
 	if _, err := p.SetToken(context.Background(), "  ", true); err == nil || len(zai.seen()) != 0 {
 		t.Fatalf("an empty key was accepted (%v) or the network was called", err)
 	}
-	zai.answer(0, string(fixture(t, "error-401")))
+	zai.answer(string(fixture(t, "error-401")))
 	if _, err := p.SetToken(context.Background(), "wrong-key", true); asUsageError(t, err).Code != usage.CodeSignedOut {
 		t.Fatalf("rejected key: %v", err)
 	}
 	if _, err := store.Get(secrets.GLMKey("glm-1")); !errors.Is(err, secrets.ErrNotFound) {
 		t.Fatal("a rejected key was stored")
 	}
-	zai.answer(0, liteBody(t))
+	zai.answer(liteBody(t))
 	level, err := p.SetToken(context.Background(), token+"\n", true)
 	if err != nil || level != "lite" {
 		t.Fatalf("SetToken = %q, %v", level, err)
@@ -337,9 +340,36 @@ func TestRawResponse(t *testing.T) {
 	if err != nil || endpoint != glm.EndpointLabel || string(raw) != liteBody(t) {
 		t.Fatalf("RawResponse = %q, %s, %v", endpoint, raw, err)
 	}
-	zai.answer(0, string(fixture(t, "error-401")))
+	zai.answer(string(fixture(t, "error-401")))
 	if _, _, err := provider(t, zai.URL, connectedStore(t)).RawResponse(context.Background()); asUsageError(t, err).Code != usage.CodeSignedOut {
 		t.Fatalf("raw of a rejected key: %v", err)
+	}
+}
+
+// Whatever z.ai answers, the key never comes back: not in the raw document,
+// not in a message, not in a drift shape (review of #390).
+func TestTheKeyNeverComesBack(t *testing.T) {
+	t.Parallel()
+	marshaled, _ := json.Marshal(token)
+	escaped := string(marshaled)
+	echoing := `{"code":200,"msg":"` + token + `","success":true,"data":{"level":"` + token + `","limits":[{"type":"CREDIT_LIMIT","unit":3,"number":5,"usage":2000,"currentValue":1,"nextResetTime":1795989661525}],"synthetic\u003ckey\u003e":` + escaped + `}}`
+	zai := newFakeZAI(t, 0, echoing)
+	p := provider(t, zai.URL, connectedStore(t))
+	_, raw, err := p.RawResponse(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte(token)) || !json.Valid(raw) {
+		t.Errorf("the raw document carries the key or is no longer JSON: %s", raw)
+	}
+	got, err := p.Fetch(context.Background(), "")
+	if err != nil || got.PlanTier == nil || *got.PlanTier == token {
+		t.Errorf("Fetch = %+v, %v", got, err)
+	}
+	zai.answer(`{"code":200,"msg":"` + token + `","success":false}`)
+	_, err = p.Fetch(context.Background(), "")
+	if e := asUsageError(t, err); strings.Contains(e.Message, token) {
+		t.Errorf("a failure message carries the key: %s", e.Message)
 	}
 }
 
