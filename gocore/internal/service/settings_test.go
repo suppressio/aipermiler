@@ -145,6 +145,47 @@ func TestPutSettingsTellsTheLoopWhichAccountsChanged(t *testing.T) {
 	}
 }
 
+// A GLM account is a plain account (#390): no provider field of its own, read
+// by its id alone, and like any other it cannot change provider.
+func TestPutSettingsAcceptsAGlmAccount(t *testing.T) {
+	t.Parallel()
+	api := newSettingsAPI(t, store.Empty().Settings, copilotAccount("z1"))
+	schedule := `"schedule":{"enabled":false,"days":[1,1,1,1,1,1,1],"hoursPerDay":8}`
+	glmAccount := `{"id":"z2","provider":"glm","label":"Z.ai","enabled":false,"renewalDay":0,` + schedule + `}`
+	// z1 exists as a Copilot account: it cannot become a glm one.
+	rebound := `{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80},"accounts":[` +
+		`{"id":"z1","provider":"glm","label":"z1","enabled":true,"renewalDay":0,` + schedule + `}]}`
+	w := api.do(t, http.MethodPut, "/api/v1/settings", rebound)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"message":"accounts[0].provider: `) {
+		t.Fatalf("a Copilot account became a glm one: status %d body %s", w.Code, w.Body)
+	}
+	body := `{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80},"accounts":[` +
+		`{"id":"z1","provider":"copilot","label":"z1","enabled":true,"renewalDay":0,` + schedule + `,"host":"github.com"},` + glmAccount + `]}`
+	w = api.do(t, http.MethodPut, "/api/v1/settings", body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	account := api.st.Snapshot().Account("z2")
+	if account == nil || account.Provider != "glm" || account.Host != "" || account.Enabled || account.Scope != "" || account.Schedule.HoursPerDay != 8 {
+		t.Fatalf("z2 stored as %+v", account)
+	}
+	if got := accountOf(decode(t, w.Body.Bytes()), 1); got["provider"] != "glm" || got["host"] != nil {
+		t.Errorf("GET document: %s", w.Body)
+	}
+	if !reflect.DeepEqual(api.loop.changed, [][]string{{"z1", "z2"}}) {
+		t.Errorf("Changed = %v", api.loop.changed)
+	}
+}
+
+func decode(t *testing.T, body []byte) map[string]any {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("not a document: %s", body)
+	}
+	return doc
+}
+
 func jsonString(s string) string {
 	data, _ := json.Marshal(s)
 	return string(data)
@@ -231,6 +272,12 @@ func TestPutSettingsRejectsInvalidInput(t *testing.T) {
 		{name: "unknown auth method", change: func(d map[string]any) { accountOf(d, 0)["authMethod"] = "password" }, field: "accounts[0].authMethod"},
 		{name: "auth method on claude", change: func(d map[string]any) { accountOf(d, 1)["authMethod"] = "pat" }, field: "accounts[1].authMethod"},
 		{name: "binary on copilot", change: func(d map[string]any) { accountOf(d, 0)["binaryPath"] = filepath.Join(t.TempDir(), "x") }, field: "accounts[0].binaryPath"},
+		{name: "host on glm", change: func(d map[string]any) { accountOf(d, 0)["provider"] = "glm"; accountOf(d, 0)["host"] = "github.com" }, field: "accounts[0].host"},
+		{name: "auth method on glm", change: func(d map[string]any) { accountOf(d, 0)["provider"] = "glm"; accountOf(d, 0)["authMethod"] = "pat" }, field: "accounts[0].authMethod"},
+		{name: "binary on glm", change: func(d map[string]any) {
+			accountOf(d, 0)["provider"] = "glm"
+			accountOf(d, 0)["binaryPath"] = filepath.Join(t.TempDir(), "x")
+		}, field: "accounts[0].binaryPath"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

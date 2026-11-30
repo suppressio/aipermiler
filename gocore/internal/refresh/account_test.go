@@ -110,17 +110,37 @@ func TestAccountCommandsRejectABadDocument(t *testing.T) { //nolint:paralleltest
 	}
 }
 
-func TestAccountCommandsAreCopilotOnly(t *testing.T) {
-	t.Parallel()
+// Tokens: Copilot and GLM (both keep a key in the keyring); login: Copilot only.
+func TestAccountCommandsPerProvider(t *testing.T) { //nolint:paralleltest // fakeAccountCLI sets the environment
 	claude := store.Account{ID: "c", Provider: "claude"}
+	glm := store.Account{ID: "z", Provider: "glm", Host: "github.com", Scope: "organization"}
+	for _, account := range []store.Account{claude, glm} {
+		if _, _, err := accountFetcher().Login(context.Background(), account, refresh.LoginRequest{ClientID: "a", ClientSecret: "b"}, func([]byte) {}); err == nil {
+			t.Errorf("login on %s", account.Provider)
+		}
+	}
 	if _, _, err := accountFetcher().SetToken(context.Background(), claude, "x"); err == nil {
 		t.Error("token set on claude")
 	}
 	if _, _, err := accountFetcher().DeleteToken(context.Background(), claude); err == nil {
 		t.Error("token delete on claude")
 	}
-	if _, _, err := accountFetcher().Login(context.Background(), claude, refresh.LoginRequest{ClientID: "a", ClientSecret: "b"}, func([]byte) {}); err == nil {
-		t.Error("login on claude")
+	argsFile, stdinFile := fakeAccountCLI(t, "account", connectedLine)
+	if _, code, err := accountFetcher().SetToken(context.Background(), glm, "synthetic-zai-key"); err != nil || code != "" {
+		t.Fatalf("code %q, err %v", code, err)
+	}
+	if args := readFile(t, argsFile); args != "token\nset\nglm\n--json\n--timeout\n2s\n--account\nz" {
+		t.Errorf("args = %q; want the account only, no Copilot flag", args)
+	}
+	if got := readFile(t, stdinFile); got != "synthetic-zai-key" {
+		t.Errorf("stdin = %q", got)
+	}
+	argsFile, _ = fakeAccountCLI(t, "account", deletedLine)
+	if _, code, err := accountFetcher().DeleteToken(context.Background(), glm); err != nil || code != "" {
+		t.Fatalf("code %q, err %v", code, err)
+	}
+	if args := readFile(t, argsFile); args != "token\ndelete\nglm\n--json\n--timeout\n2s\n--account\nz" {
+		t.Errorf("args = %q", args)
 	}
 }
 

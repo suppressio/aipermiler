@@ -40,7 +40,7 @@ type settingsDocument struct {
 
 // accountSettings is the editable part of a store.Account. Host, Scope,
 // ManualQuota and AuthMethod are Copilot's, BinaryPath Claude's and Codex's,
-// LocalInsights Claude's.
+// LocalInsights Claude's; a GLM account has the common fields only (#390).
 type accountSettings struct {
 	ID          string           `json:"id"`
 	Provider    string           `json:"provider"`
@@ -87,7 +87,7 @@ func invalid(field, format string, args ...any) *invalidSettings {
 type settingsAPI struct {
 	store    *store.Store
 	loop     Loop
-	accounts AccountCommands // deletes a removed Copilot account's token (#285)
+	accounts AccountCommands // deletes the token of a removed Copilot or GLM account (#285, #390)
 	logger   *slog.Logger
 }
 
@@ -122,7 +122,7 @@ func (a settingsAPI) put(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		changed = changedAccounts(s.Accounts, accounts)
-		removed = removedCopilot(s.Accounts, accounts)
+		removed = removedTokenAccounts(s.Accounts, accounts)
 		s.Settings = *req.Settings
 		s.Accounts = accounts
 		return nil
@@ -143,12 +143,12 @@ func (a settingsAPI) put(w http.ResponseWriter, r *http.Request) {
 	writeSettings(w, a.store.Snapshot())
 }
 
-// removedCopilot are the Copilot accounts of before that after no longer has:
-// their token goes with them.
-func removedCopilot(before, after []store.Account) []store.Account {
+// removedTokenAccounts are the accounts with a keyring entry (Copilot, GLM) of
+// before that after no longer has: their token goes with them.
+func removedTokenAccounts(before, after []store.Account) []store.Account {
 	var removed []store.Account
 	for _, a := range before {
-		if a.Provider == "copilot" && !slices.ContainsFunc(after, func(b store.Account) bool { return b.ID == a.ID }) {
+		if (a.Provider == "copilot" || a.Provider == "glm") && !slices.ContainsFunc(after, func(b store.Account) bool { return b.ID == a.ID }) {
 			removed = append(removed, a)
 		}
 	}
@@ -230,9 +230,9 @@ func checkAccount(path string, a *accountSettings) error {
 	}
 	copilot := a.Provider == "copilot"
 	switch a.Provider {
-	case "claude", "codex", "copilot":
+	case "claude", "codex", "copilot", "glm":
 	default:
-		return invalid(field("provider"), "must be claude, codex or copilot")
+		return invalid(field("provider"), "must be claude, codex, copilot or glm")
 	}
 	if a.RenewalDay < 0 || a.RenewalDay > 31 {
 		return invalid(field("renewalDay"), "must be 0 (none) or 1-31")
@@ -270,7 +270,7 @@ func checkAccount(path string, a *accountSettings) error {
 	if a.BinaryPath != nil && *a.BinaryPath == "" {
 		a.BinaryPath = nil
 	}
-	if a.BinaryPath != nil && (copilot || !filepath.IsAbs(*a.BinaryPath)) {
+	if a.BinaryPath != nil && ((a.Provider != "claude" && a.Provider != "codex") || !filepath.IsAbs(*a.BinaryPath)) {
 		return invalid(field("binaryPath"), "must be an absolute path, on claude and codex accounts only")
 	}
 	return nil

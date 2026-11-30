@@ -82,7 +82,7 @@ func (a copilotAPI) copilotAccount(w http.ResponseWriter, r *http.Request, what 
 	switch {
 	case account == nil:
 		writeUsageError(w, http.StatusNotFound, "No account with id "+id)
-	case account.Provider != "copilot":
+	case !accountActions(account.Provider, what):
 		writeUsageError(w, http.StatusBadRequest, "Provider "+account.Provider+" does not support "+what)
 	case a.commands == nil:
 		writeUnavailable(w, "Account actions are not available")
@@ -90,6 +90,11 @@ func (a copilotAPI) copilotAccount(w http.ResponseWriter, r *http.Request, what 
 		return *account, true
 	}
 	return store.Account{}, false
+}
+
+// accountActions: the token actions are Copilot's and GLM's (#390), the login Copilot's.
+func accountActions(provider, what string) bool {
+	return provider == "copilot" || (provider == "glm" && what == "tokens")
 }
 
 func (a copilotAPI) setToken(w http.ResponseWriter, r *http.Request) {
@@ -370,8 +375,8 @@ func (a copilotAPI) cancelLogin(w http.ResponseWriter, r *http.Request) {
 	writeLoginStatus(w, l)
 }
 
-// deleteRemovedTokens deletes the token of every Copilot account a settings
-// write removed (#285). The removal is already committed, so a token that
+// deleteRemovedTokens deletes the token of every account with a keyring entry
+// (Copilot, GLM) that a settings write removed (#285, #390). The removal is already committed, so a token that
 // cannot be deleted is logged (no secret in it), not answered.
 func deleteRemovedTokens(ctx context.Context, commands AccountCommands, logger *slog.Logger, removed []store.Account) {
 	if commands == nil {

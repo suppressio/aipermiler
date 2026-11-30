@@ -243,6 +243,53 @@ func TestRemovingACopilotAccountDeletesItsToken(t *testing.T) {
 	}
 }
 
+// A GLM account has the token actions (its plan key, #390) and no login.
+func TestGlmTokenActions(t *testing.T) {
+	t.Parallel()
+	glmAccount := store.Account{ID: "z1", Provider: "glm", Label: "z1", Enabled: true}
+	api := newAccountAPI(t, glmAccount)
+	connected := `{"schemaVersion":1,"provider":"glm","username":"lite"}` + "\n"
+	api.commands.setDoc = []byte(connected)
+	w := api.call(t, http.MethodPut, "/api/v1/accounts/z1/token", `{"token":"synthetic-zai-key"}`)
+	if w.Code != http.StatusOK || w.Body.String() != connected {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	if !reflect.DeepEqual(api.commands.tokens, []string{"synthetic-zai-key"}) {
+		t.Errorf("tokens = %q", api.commands.tokens)
+	}
+	if got := api.changed(); !reflect.DeepEqual(got, [][]string{{"z1"}}) {
+		t.Errorf("Changed = %v", got)
+	}
+	w = api.call(t, http.MethodDelete, "/api/v1/accounts/z1/token", "")
+	if w.Code != http.StatusOK || !reflect.DeepEqual(api.commands.deleted, []string{"z1"}) {
+		t.Errorf("delete: status %d body %s, deleted %v", w.Code, w.Body, api.commands.deleted)
+	}
+	// The login is Copilot's: a glm account is refused before the body is read.
+	w = api.call(t, http.MethodPost, "/api/v1/accounts/z1/login", loginBody)
+	if code, _ := errorOf(t, w.Body.Bytes()); w.Code != http.StatusBadRequest || code != usage.CodeUsage {
+		t.Errorf("login on glm: status %d body %s", w.Code, w.Body)
+	}
+}
+
+// Removing a GLM account through the settings deletes its key.
+func TestRemovingAGlmAccountDeletesItsKey(t *testing.T) {
+	t.Parallel()
+	every := store.Schedule{Days: [7]float64{1, 1, 1, 1, 1, 1, 1}, HoursPerDay: 8}
+	z1, z2 := store.Account{ID: "z1", Provider: "glm", Schedule: every}, store.Account{ID: "z2", Provider: "glm", Schedule: every}
+	api := newAccountAPI(t, z1, z2)
+	if err := api.st.Update(func(s *store.State) error { s.Settings = store.Empty().Settings; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80},"accounts":[` +
+		`{"id":"z2","provider":"glm","label":"z2","enabled":true,"renewalDay":0,"schedule":{"enabled":false,"days":[1,1,1,1,1,1,1],"hoursPerDay":8}}]}`
+	if w := api.call(t, http.MethodPut, "/api/v1/settings", body); w.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	if !reflect.DeepEqual(api.commands.deleted, []string{"z1"}) {
+		t.Errorf("deleted = %v; want only the removed glm account", api.commands.deleted)
+	}
+}
+
 // A token that cannot be deleted does not undo the removal: it is logged.
 func TestRemovalLogsATokenItCannotDelete(t *testing.T) {
 	t.Parallel()
