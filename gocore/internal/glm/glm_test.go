@@ -371,6 +371,15 @@ func TestTheKeyNeverComesBack(t *testing.T) {
 	if e := asUsageError(t, err); strings.Contains(e.Message, token) {
 		t.Errorf("a failure message carries the key: %s", e.Message)
 	}
+	// An answer that echoes the key and has no window is a drift whose shape
+	// holds types only.
+	zai.answer(`{"code":200,"msg":"` + token + `","success":true,"data":{"level":"` + token + `","limits":[],"synthetic\u003ckey\u003e":` + escaped + `}}`)
+	_, err = p.Fetch(context.Background(), "")
+	e := asUsageError(t, err)
+	shape, _ := json.Marshal(e.Shape)
+	if e.Code != usage.CodeFormatDrift || bytes.Contains(shape, []byte(token)) || strings.Contains(e.Message, token) || strings.Contains(e.Endpoint, token) {
+		t.Errorf("the drift carries the key: %s %s %s %s", e.Code, e.Endpoint, e.Message, shape)
+	}
 }
 
 // The real endpoint and the keyring entry are the documented ones.
