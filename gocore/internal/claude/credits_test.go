@@ -45,7 +45,7 @@ func TestCredits(t *testing.T) {
 		{"day 0", block("$1.00/$10.00spent·resetsdec0(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
 		{"february 29 waits for a leap year", block("$1.00/$10.00spent·resetsfeb29(utc)"), nov, "", "", 1, 10, midnight(2028, time.February, 29)},
 		{"unknown month", block("$1.00/$10.00spent·resetsxyz1(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
-		// The panel gives the year once the reset is not in the current one (#394).
+		// Year seen with a reset in another year (#394); both forms are read.
 		{"reset in another year", block("$0.50/$10.00spent·resetsjan1,2027(europe/rome)"), dec1, "", "", 0.5, 10, midnight(2027, time.January, 1)},
 		{"year given, reset already passed", block("$1.00/$10.00spent·resetsdec1,2026(utc)"), dec2, "", "", 1, 10, midnight(2026, time.December, 1)},
 		{"february 29 of a leap year, year given", block("$1.00/$10.00spent·resetsfeb29,2028(utc)"), nov, "", "", 1, 10, midnight(2028, time.February, 29)},
