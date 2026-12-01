@@ -31,7 +31,7 @@ const (
 
 // settingsDocument is GET and PUT /api/v1/settings: the store's settings and
 // every account's settings, never its history, last read or any secret (the
-// Copilot token is in the keyring, #179).
+// Copilot token and the GLM plan key are in the keyring, #179, #390).
 type settingsDocument struct {
 	SchemaVersion int               `json:"schemaVersion"`
 	Settings      store.Settings    `json:"settings"`
