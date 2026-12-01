@@ -30,6 +30,9 @@ const (
 	// A plan billed through usage credits (#249, 2.1.319): no session or week windows,
 	// only the credits bar, whose "NN% used" is what tells the panel has opened.
 	screenCreditsPanel = "\x1b[2J\x1b[H Usage\r\n Usage\x1b[1Ccredits\r\n \x1b[38;5;2m█\x1b[0m 9%\x1b[1Cused\r\n $1.00 / $10.00 spent · Resets Dec 1 (UTC)\r\n"
+	// The same block once the reset falls in a year other than the current one (#394,
+	// 2.1.333): the panel then gives the year.
+	screenCreditsPanelYear = "\x1b[2J\x1b[H Usage\r\n Usage\x1b[1Ccredits\r\n \x1b[38;5;2m█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░\x1b[0m 5%\x1b[1Cused\r\n $0.50 / $10.00 spent · Resets Jan 1, 2027 (Europe/Rome)\r\n"
 )
 
 // fake is a scripted claude: react answers every key the probe types.

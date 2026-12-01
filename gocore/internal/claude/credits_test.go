@@ -14,6 +14,8 @@ func TestCredits(t *testing.T) {
 	t.Parallel()
 	nov := time.Date(2026, time.November, 9, 12, 0, 0, 0, time.Local)
 	dec := time.Date(2026, time.December, 15, 12, 0, 0, 0, time.Local)
+	dec1 := time.Date(2026, time.December, 1, 9, 27, 0, 0, time.Local)
+	dec2 := time.Date(2026, time.December, 2, 12, 0, 0, 0, time.Local)
 	midnight := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.Local).UTC() }
 	block := func(rest string) string {
 		return "sessiontotalcost:$0.0000usagecredits█████░░░░9%used" + rest + "esctocancel"
@@ -43,6 +45,12 @@ func TestCredits(t *testing.T) {
 		{"day 0", block("$1.00/$10.00spent·resetsdec0(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
 		{"february 29 waits for a leap year", block("$1.00/$10.00spent·resetsfeb29(utc)"), nov, "", "", 1, 10, midnight(2028, time.February, 29)},
 		{"unknown month", block("$1.00/$10.00spent·resetsxyz1(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
+		// The panel gives the year once the reset is not in the current one (#394).
+		{"reset in another year", block("$0.50/$10.00spent·resetsjan1,2027(europe/rome)"), dec1, "", "", 0.5, 10, midnight(2027, time.January, 1)},
+		{"year given, reset already passed", block("$1.00/$10.00spent·resetsdec1,2026(utc)"), dec2, "", "", 1, 10, midnight(2026, time.December, 1)},
+		{"february 29 of a leap year, year given", block("$1.00/$10.00spent·resetsfeb29,2028(utc)"), nov, "", "", 1, 10, midnight(2028, time.February, 29)},
+		{"february 29 of a common year, year given", block("$1.00/$10.00spent·resetsfeb29,2027(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
+		{"april 31, year given", block("$1.00/$10.00spent·resetsapr31,2027(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -92,6 +100,27 @@ func TestCreditsFromDrivenPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got.QuotaWindows) != 1 || got.QuotaWindows[0].Used != 1 || *got.QuotaWindows[0].Total != 10 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// The same driven panel once the reset carries its year (#394).
+func TestCreditsFromDrivenPanelWithYear(t *testing.T) {
+	t.Parallel()
+	f := newFake(screenPrompt, func(f *fake, key string) { showPanel(f, key, screenCreditsPanelYear) })
+	panel, err := claude.PanelForTest(context.Background(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := claude.CreditsForTest(panel, time.Date(2026, time.December, 1, 9, 27, 0, 0, time.Local))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.QuotaWindows) != 1 {
+		t.Fatalf("windows = %d", len(got.QuotaWindows))
+	}
+	w := got.QuotaWindows[0]
+	if w.Used != 0.5 || w.Total == nil || *w.Total != 10 || w.ResetsAt == nil || !w.ResetsAt.Equal(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.Local).UTC()) {
 		t.Fatalf("got %+v", got)
 	}
 }
