@@ -17,9 +17,11 @@ const markerCredits = "usagecredits"
 
 // creditsBlock matches the block on normalized panel text (no white space, lower
 // case), e.g. `usagecredits█████9%used$14.74/$150.00spent·resetsdec1(europe/rome)`
-// (Windows 11, 2.1.319, #249; values replaced in docs and tests). The symbol before
-// each amount is kept so a currency other than $ is told apart from a garbled block.
-var creditsBlock = regexp.MustCompile(`usagecredits[^%]*?\d+(?:\.\d+)?%used([^\d/]+)(\d[\d,]*(?:\.\d+)?)/([^\d/]+)(\d[\d,]*(?:\.\d+)?)spent[^a-z]*resets([a-z]{3})(\d{1,2})\(`)
+// (Windows 11, 2.1.319, #249; values replaced in docs and tests), or with the year once
+// the reset falls in a year other than the current one, `…░░░5%used$0.50/$10.00spent·resetsjan1,2027(europe/rome)`
+// (Windows 11, 2.1.333, 1 December 2026, #394). The symbol before each amount is kept so
+// a currency other than $ is told apart from a garbled block.
+var creditsBlock = regexp.MustCompile(`usagecredits[^%]*?\d+(?:\.\d+)?%used([^\d/]+)(\d[\d,]*(?:\.\d+)?)/([^\d/]+)(\d[\d,]*(?:\.\d+)?)spent[^a-z]*resets([a-z]{3})(\d{1,2})(?:,(\d{4}))?\(`)
 
 var months = map[string]time.Month{
 	"jan": time.January, "feb": time.February, "mar": time.March, "apr": time.April,
@@ -51,7 +53,13 @@ func mapCredits(panel string, now time.Time) (usage.Usage, error) {
 	if !okUsed || !okLimit || limit <= 0 || !okMonth || err != nil {
 		return usage.Usage{}, creditsDrift()
 	}
-	reset, ok := nextReset(month, day, now)
+	year := 0 // 0: the panel gave no year
+	if m[7] != "" {
+		if year, err = strconv.Atoi(m[7]); err != nil {
+			return usage.Usage{}, creditsDrift()
+		}
+	}
+	reset, ok := nextReset(year, month, day, now)
 	if !ok {
 		return usage.Usage{}, creditsDrift()
 	}
@@ -68,12 +76,22 @@ func amount(s string) (float64, bool) {
 	return v, err == nil && v >= 0
 }
 
-// nextReset is the next occurrence of month/day after now, at local midnight: the
-// panel gives no year or time, and the zone it shows is this machine's (inferred).
-// A date that exists in no year (apr 31) is false; feb 29 waits for a leap year.
-func nextReset(month time.Month, day int, now time.Time) (time.Time, bool) {
-	year := now.In(time.Local).Year()
-	for y := year; y <= year+8; y++ {
+// nextReset is the reset of month/day at local midnight: the panel gives no time, and
+// the zone it shows is this machine's (inferred). Without a year it is the next
+// occurrence after now; with one (given once the reset is not in the current year,
+// #394) the date as written, also when it already passed: a panel that could not
+// refresh shows the cycle that ended. A date that exists in no year (apr 31) is
+// false; feb 29 without a year waits for a leap year.
+func nextReset(year int, month time.Month, day int, now time.Time) (time.Time, bool) {
+	if year != 0 {
+		reset := time.Date(year, month, day, 0, 0, 0, 0, time.Local)
+		if reset.Year() == year && reset.Month() == month && reset.Day() == day {
+			return reset.UTC(), true
+		}
+		return time.Time{}, false
+	}
+	current := now.In(time.Local).Year()
+	for y := current; y <= current+8; y++ {
 		reset := time.Date(y, month, day, 0, 0, 0, 0, time.Local)
 		if reset.Month() == month && reset.Day() == day && reset.After(now) {
 			return reset.UTC(), true
