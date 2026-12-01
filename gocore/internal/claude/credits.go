@@ -17,10 +17,11 @@ const markerCredits = "usagecredits"
 
 // creditsBlock matches the block on normalized panel text (no white space, lower
 // case), e.g. `usagecredits█████9%used$14.74/$150.00spent·resetsdec1(europe/rome)`
-// (Windows 11, 2.1.319, #249; values replaced in docs and tests), or with the year once
-// the reset falls in a year other than the current one, `…░░░5%used$0.50/$10.00spent·resetsjan1,2027(europe/rome)`
-// (Windows 11, 2.1.333, 1 December 2026, #394). The symbol before each amount is kept so
-// a currency other than $ is told apart from a garbled block.
+// (Windows 11, 2.1.319, #249; values replaced in docs and tests), or with the year,
+// seen once the reset fell in a year other than the current one:
+// `…░░░5%used$0.50/$10.00spent·resetsjan1,2027(europe/rome)` (Windows 11, 2.1.333, 1 December 2026, #394).
+// The symbol before each amount is kept so a currency other than $ is told apart from
+// a garbled block.
 var creditsBlock = regexp.MustCompile(`usagecredits[^%]*?\d+(?:\.\d+)?%used([^\d/]+)(\d[\d,]*(?:\.\d+)?)/([^\d/]+)(\d[\d,]*(?:\.\d+)?)spent[^a-z]*resets([a-z]{3})(\d{1,2})(?:,(\d{4}))?\(`)
 
 var months = map[string]time.Month{
@@ -55,7 +56,8 @@ func mapCredits(panel string, now time.Time) (usage.Usage, error) {
 	}
 	year := 0 // 0: the panel gave no year
 	if m[7] != "" {
-		if year, err = strconv.Atoi(m[7]); err != nil {
+		// Four ASCII digits, so Atoi cannot fail; 0000 is no year.
+		if year, err = strconv.Atoi(m[7]); err != nil || year == 0 {
 			return usage.Usage{}, creditsDrift()
 		}
 	}
@@ -78,9 +80,9 @@ func amount(s string) (float64, bool) {
 
 // nextReset is the reset of month/day at local midnight: the panel gives no time, and
 // the zone it shows is this machine's (inferred). Without a year it is the next
-// occurrence after now; with one (given once the reset is not in the current year,
-// #394) the date as written, also when it already passed: a panel that could not
-// refresh shows the cycle that ended. A date that exists in no year (apr 31) is
+// occurrence after now; with one (seen once the reset fell in a year other than the
+// current one, #394) the date as written, also when it already passed: a panel that could
+// not refresh shows the cycle that ended. A date that exists in no year (apr 31) is
 // false; feb 29 without a year waits for a leap year.
 func nextReset(year int, month time.Month, day int, now time.Time) (time.Time, bool) {
 	if year != 0 {

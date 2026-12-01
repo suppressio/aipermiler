@@ -51,6 +51,9 @@ func TestCredits(t *testing.T) {
 		{"february 29 of a leap year, year given", block("$1.00/$10.00spent·resetsfeb29,2028(utc)"), nov, "", "", 1, 10, midnight(2028, time.February, 29)},
 		{"february 29 of a common year, year given", block("$1.00/$10.00spent·resetsfeb29,2027(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
 		{"april 31, year given", block("$1.00/$10.00spent·resetsapr31,2027(utc)"), nov, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
+		{"year 0000", block("$1.00/$10.00spent·resetsdec1,0000(utc)"), dec2, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
+		{"year without the comma", block("$1.00/$10.00spent·resetsjan12027(utc)"), dec1, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
+		{"five digits after the comma", block("$1.00/$10.00spent·resetsdec1,20270(utc)"), dec1, usage.CodeFormatDrift, "", 0, 0, time.Time{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
