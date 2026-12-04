@@ -21,7 +21,7 @@ import { DEFAULT_GITHUB_HOST, githubOAuthBase, normalizeGithubHost } from './ser
 import type { TrayHandle } from './main/tray';
 import { FormatDriftError, liveSignatures, shapeSignature } from './services/_shape';
 import { CoreBinaryError, CoreOutputError, CoreProviderError, CoreTimeoutError } from './main/coreClient';
-import { copilotService, core, serviceControl, settingsService, snapshotService } from './main/core';
+import { copilotService, core, glmService, serviceControl, settingsService, snapshotService } from './main/core';
 import { ServiceActionError, createQuitStopper } from './main/serviceControl';
 import { NOT_READ_YET, ServiceUnusableError } from './main/serviceClient';
 import { AuthorizeUrlRejectedError, loginThroughService } from './main/serviceCopilot';
@@ -246,6 +246,12 @@ function friendlyErrorMessage(err: unknown): string {
     if (err.code === 'signed_out') return t('error.copilotSignedOut');
     if (err.reason === 'keyring_unavailable') return t('error.keyringUnavailable', { detail: err.message });
   }
+  // GLM (#391): the plan's API key was refused, is missing, or the keyring is unreachable.
+  if (err instanceof CoreProviderError && err.provider === 'glm') {
+    if (err.reason === 'token_rejected') return t('error.glmKeyRejected');
+    if (err.code === 'signed_out') return t('error.glmSignedOut');
+    if (err.reason === 'keyring_unavailable') return t('error.keyringUnavailable', { detail: err.message });
+  }
   if (err instanceof ServiceActionError) {
     if (err.code === 'timeout') return t('error.serviceTimeout');
     if (err.code === 'not_installed') return t('error.serviceNotInstalled');
@@ -346,6 +352,9 @@ function reportConfig(cfg: AccountConfig): Record<string, unknown> {
         // Read only by the personal-scope fallback: on a company seat it is not used.
         ...(cfg.accountScope === 'personal' ? { manualQuota: cfg.manualQuota } : {}),
       };
+    // GLM: no field of its own beyond the common ones (the key is in the keyring).
+    case 'glm':
+      return { ...common };
   }
 }
 
@@ -670,7 +679,7 @@ function requireBoolean(value: unknown, what: string): boolean {
   return value;
 }
 
-const PROVIDER_IDS: readonly ProviderId[] = ['claude', 'copilot', 'codex'];
+const PROVIDER_IDS: readonly ProviderId[] = ['claude', 'copilot', 'codex', 'glm'];
 const WINDOW_STYLES: readonly WindowStyle[] = ['filled', 'filled-dark', 'transparent-digital'];
 
 function requireOneOf<T extends string>(value: unknown, allowed: readonly T[], what: string): T {
@@ -725,7 +734,7 @@ function preserveRealSecretsOnWrite(key: string, value: unknown): unknown {
 // Settings shows them read-only with a message (no CLI fallback, no start button).
 // Electron keeps its own copy of the accounts (mirrorAccounts) for the widget and its
 // timers until they read the service (#341), plus the fields only it knows (Copilot
-// OAuth clientId and username).
+// OAuth clientId and username, the GLM plan level).
 // ---------------------------------------------------------------------------
 
 // A service call of a Settings action: without a usable service, the reason in the user's language.
@@ -1036,8 +1045,8 @@ function registerIpcHandlers(): void {
     // keeps it in the OS keyring (#179). The token travels only in the request body,
     // never in a log or the store. The service reads the account with the host of its
     // own store (the same once Settings go through the service, #337).
-    const username = await copilotAction(() => copilotService.setToken(id, token));
-    await dropTokenIfAccountRemoved(id);
+    const username = await accountAction(() => copilotService.setToken(id, token));
+    await dropTokenIfAccountRemoved(id, () => copilotService.deleteToken(id));
     updateAccount(id, (a) => (a.provider === 'copilot'
       ? { ...a, enabled: true, authMethod: 'pat', host, credentials: { token: null, username } }
       : a));
@@ -1067,7 +1076,7 @@ function registerIpcHandlers(): void {
     // client secret travels only in the request body. One login at a time: another one
     // running is `login_in_progress`; Settings can cancel (accounts:cancelCopilotOAuth).
     const authorizePrefix = `${githubOAuthBase(payload.host)}/authorize?`;
-    const username = await copilotAction(() => loginThroughService(copilotService, id, {
+    const username = await accountAction(() => loginThroughService(copilotService, id, {
       clientId: payload.clientId,
       clientSecret: payload.clientSecret,
       locale: getLocale(),
@@ -1084,7 +1093,7 @@ function registerIpcHandlers(): void {
       if (err instanceof CoreProviderError && err.code === 'timeout') throw new Error(t('error.copilotLoginTimeout'), { cause: err });
       throw err;
     }));
-    await dropTokenIfAccountRemoved(id);
+    await dropTokenIfAccountRemoved(id, () => copilotService.deleteToken(id));
     updateAccount(id, (a) => (a.provider === 'copilot'
       ? { ...a, enabled: true, authMethod: 'oauth', host: payload.host, credentials: { token: null, username }, oauthApp: { clientId: payload.clientId } }
       : a));
@@ -1098,7 +1107,25 @@ function registerIpcHandlers(): void {
   // accounts:connectCopilotOAuth then ends with `login_cancelled`.
   handle('accounts:cancelCopilotOAuth', async (_event, rawId: unknown) => {
     const id = requireString(rawId, 'Account');
-    await copilotAction(() => copilotService.cancelLogin(id));
+    await accountAction(() => copilotService.cancelLogin(id));
+  });
+
+  // GLM (#391): the Personal Coding Plan API key typed in Settings goes to the core's
+  // service in the request body; its CLI child checks it with one quota read and keeps it
+  // in the OS keyring (#390). The plan level z.ai answered marks a connected account.
+  handle('accounts:connectGlm', async (_event, rawId: unknown, rawKey: unknown) => {
+    const id = requireString(rawId, 'Account');
+    const key = requireString(rawKey, 'API key').trim();
+    const cfg = findAccount(id);
+    if (!cfg || cfg.provider !== 'glm') throw new Error(`GLM account not found: ${id}`);
+    await requireService();
+    const username = await accountAction(() => glmService.setToken(id, key));
+    await dropTokenIfAccountRemoved(id, () => glmService.deleteToken(id));
+    updateAccount(id, (a) => (a.provider === 'glm' ? { ...a, enabled: true, planLevel: username } : a));
+    await saveConnectionToService(id);
+    broadcastSettings();
+    runDetached('refresh usage', refreshAndBroadcast('forced'));
+    return { username };
   });
 
   // Whether the core's service runs: Settings disables the Copilot account actions
@@ -1272,30 +1299,30 @@ async function purgeStoredCodexSessions(): Promise<void> {
 }
 
 // The account can be removed while its sign-in is still open in the browser (or a token
-// check is running): the core has just stored a token nobody could delete any more.
-// Remove it and fail the connection.
-async function dropTokenIfAccountRemoved(id: AccountId): Promise<void> {
-  if (findAccount(id)?.provider === 'copilot') return;
-  await copilotAction(() => copilotService.deleteToken(id));
+// or key check is running): the core has just stored a secret nobody could delete any
+// more. Remove it and fail the connection; `remove` is the service call that deletes it.
+async function dropTokenIfAccountRemoved(id: AccountId, remove: () => Promise<void>): Promise<void> {
+  if (findAccount(id)) return;
+  await accountAction(remove);
   throw new Error(t('error.accountRemovedDuringSignIn'));
 }
 
-// Copilot's disconnect is a service action: its errors are shown like the others.
+// Copilot's and GLM's disconnect is a service action: its errors are shown like the others.
 function disconnectAccount(cfg: AccountConfig): Promise<AccountConfig> {
-  return cfg.provider === 'copilot' ? copilotAction(() => providers.disconnect(cfg)) : providers.disconnect(cfg);
+  return cfg.provider === 'copilot' || cfg.provider === 'glm' ? accountAction(() => providers.disconnect(cfg)) : providers.disconnect(cfg);
 }
 
 const LOGIN_IN_PROGRESS_ERROR_NAME: CopilotLoginInProgressErrorName = 'CopilotLoginInProgressError';
 
-// A Copilot account action through the service (#338): its error reaches Settings in
-// the user's language (service not running, login in progress, cancelled, rejected
-// token…). The original error is logged without any secret: the action's request body
-// is never part of an error (main/serviceCopilot.ts).
-async function copilotAction<T>(action: () => Promise<T>): Promise<T> {
+// A Copilot or GLM account action through the service (#338, #391): its error reaches
+// Settings in the user's language (service not running, login in progress, cancelled,
+// rejected token…). The original error is logged without any secret: the action's request
+// body is never part of an error (main/serviceCopilot.ts).
+async function accountAction<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action();
   } catch (err) {
-    console.error('[main] Copilot account action failed:', err instanceof Error ? err.message : String(err));
+    console.error('[main] account action through the service failed:', err instanceof Error ? err.message : String(err));
     const friendly = new Error(friendlyErrorMessage(err), { cause: err });
     // Settings finds it by name and offers to cancel that sign-in (renderer/copilotLogin.ts).
     if (err instanceof CoreProviderError && err.reason === 'login_in_progress') friendly.name = LOGIN_IN_PROGRESS_ERROR_NAME;

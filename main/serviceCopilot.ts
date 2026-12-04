@@ -1,18 +1,21 @@
 // main/serviceCopilot.ts — Copilot account actions through the core's always-on service
-// (#338, docs/CORE-CLI.md "Copilot account actions", #285): token set and delete, and the
-// OAuth login (start, status polling, cancel). Electron no longer runs these CLI commands
-// itself: with no usable service the action fails with a ServiceUnusableError, and the
-// Settings window disables it with a message (owner decision D1 on #181: no CLI fallback,
-// no start button).
+// (#338, docs/CORE-CLI.md "Account actions", #285): token set and delete, and the OAuth
+// login (start, status polling, cancel). GLM shares the token actions (#391, #390): the
+// plan's API key instead of a PAT, the plan level instead of a user name, no login.
+// Electron no longer runs these CLI commands itself: with no usable service the action
+// fails with a ServiceUnusableError, and the Settings window disables it with a message
+// (owner decision D1 on #181: no CLI fallback, no start button).
 //
-// Secrets (the token, the OAuth client secret) travel only in the request body, never in
-// the route, a header, an error message or a log line. An answer that carries the secret
-// (the service withholds those itself) is refused here too, without quoting it.
+// Secrets (the token, the API key, the OAuth client secret) travel only in the request
+// body, never in the route, a header, an error message or a log line. An answer that
+// carries the secret (the service withholds those itself) is refused here too, without
+// quoting it.
 
 import { CORE_LOGIN_TIMEOUT_SECONDS, CoreOutputError, CoreProviderError, CoreTimeoutError, providerError } from './coreClient';
 import { ServiceUnusableError, connectService, serviceRequest, type FetchLike } from './serviceClient';
 
-const PROVIDER = 'copilot';
+/** The providers whose token the core keeps: Copilot's, the GLM plan key (#390). */
+export type TokenProvider = 'copilot' | 'glm';
 
 export interface CopilotServiceTimeouts {
   healthMs: number;
@@ -49,6 +52,14 @@ export interface CopilotServiceActions {
   cancelLogin(accountId: string): Promise<void>;
 }
 
+/** GLM's account actions (#391): the token ones only, there is no login. */
+export interface GlmServiceActions {
+  available(): Promise<boolean>;
+  /** Stores the plan's API key in the core's keyring after one quota read; the plan level ("lite"). */
+  setToken(accountId: string, apiKey: string): Promise<string>;
+  deleteToken(accountId: string): Promise<void>;
+}
+
 export interface CopilotServiceOptions {
   // Resolved on every call: a service started or stopped later is found then.
   configDir: () => string;
@@ -76,9 +87,10 @@ interface Answer {
  * for an unknown account (404) is a ServiceUnusableError (the service does not serve the
  * account), any other `usage` error a CoreOutputError (a request this client built
  * wrong), any other code the provider's error (CoreProviderError with its reason, e.g.
- * `login_in_progress`; the service's own errors carry no provider and count as Copilot's).
+ * `login_in_progress`; the service's own errors carry no provider and count as the
+ * account's).
  */
-export function parseActionAnswer(status: number, body: string, secret: string | null): Answer {
+export function parseActionAnswer(status: number, body: string, secret: string | null, provider: TokenProvider = 'copilot'): Answer {
   if (carriesSecret(body, secret)) throw new CoreOutputError('Service answer withheld: it carried the secret');
   if (status === 401) throw new ServiceUnusableError('unauthorized', 'Service refused the token');
   let doc: unknown;
@@ -88,7 +100,7 @@ export function parseActionAnswer(status: number, body: string, secret: string |
     doc = undefined;
   }
   if (!isRecord(doc) || doc.schemaVersion !== 1) throw new ServiceUnusableError('malformed', `Service answered ${String(status)} without a v1 document`);
-  if (doc.provider !== undefined && doc.provider !== PROVIDER) throw new ServiceUnusableError('malformed', 'Service document is for another provider');
+  if (doc.provider !== undefined && doc.provider !== provider) throw new ServiceUnusableError('malformed', 'Service document is for another provider');
   const error = doc.error;
   if (isRecord(error)) {
     if (error.code === 'usage') {
@@ -96,7 +108,7 @@ export function parseActionAnswer(status: number, body: string, secret: string |
       const message = typeof error.message === 'string' ? `: ${error.message}` : '';
       throw new CoreOutputError(`Service rejected the request${message}`);
     }
-    throw providerError(doc, PROVIDER);
+    throw providerError(doc, provider);
   }
   return { status, doc };
 }
@@ -114,6 +126,15 @@ function authorizeUrlOf(answer: Answer): string | null {
 }
 
 export function createCopilotServiceActions(options: CopilotServiceOptions): CopilotServiceActions {
+  return createActions(options, 'copilot');
+}
+
+/** GLM's token actions (#391): the same service endpoints, documents of provider `glm`. */
+export function createGlmServiceActions(options: CopilotServiceOptions): GlmServiceActions {
+  return createActions(options, 'glm');
+}
+
+function createActions(options: CopilotServiceOptions, provider: TokenProvider): CopilotServiceActions {
   const fetchImpl: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
   const timeouts = options.timeouts ?? DEFAULT_TIMEOUTS;
   const route = (accountId: string, what: 'token' | 'login'): string => `/api/v1/accounts/${encodeURIComponent(accountId)}/${what}`;
@@ -121,7 +142,7 @@ export function createCopilotServiceActions(options: CopilotServiceOptions): Cop
   async function call(method: string, path: string, timeoutMs: number, body?: unknown, secret: string | null = null): Promise<Answer> {
     const endpoint = await connectService(fetchImpl, options.configDir, timeouts.healthMs);
     const answer = await serviceRequest(fetchImpl, endpoint, method, path, timeoutMs, body);
-    return parseActionAnswer(answer.status, answer.body, secret);
+    return parseActionAnswer(answer.status, answer.body, secret, provider);
   }
 
   return {

@@ -2,7 +2,7 @@
 // config (pure: no Electron, tested in coreRequests.test.ts). Account parameters only:
 // secrets never go in argv (docs/CORE-CLI.md).
 
-import type { AccountConfig, ClaudeAccountSettings, CodexAccountSettings, CopilotAccountSettings } from '../types/index';
+import type { AccountConfig, ClaudeAccountSettings, CodexAccountSettings, CopilotAccountSettings, GlmAccountSettings } from '../types/index';
 
 export interface CoreProviderRequest {
   provider: string;
@@ -34,6 +34,16 @@ export function codexUsageRequest(cfg: CodexAccountSettings): CoreProviderReques
   return { provider: 'codex', flags: cfg.binaryPath ? ['--codex-bin', cfg.binaryPath] : [] };
 }
 
+/** The account flag of every GLM command: the keyring entry. No host: the key goes to api.z.ai only (#390). */
+export function glmAccountFlags(cfg: Pick<GlmAccountSettings, 'id'>): string[] {
+  return ['--account', cfg.id];
+}
+
+/** `usage glm`: the account only, the key comes from the keyring. */
+export function glmUsageRequest(cfg: GlmAccountSettings): CoreProviderRequest {
+  return { provider: 'glm', flags: glmAccountFlags(cfg) };
+}
+
 /**
  * Whether an account kept across a settings save changed its Claude Code or Codex binary
  * path (#242): its last result, often a "not found" error, no longer applies, so the
@@ -41,6 +51,6 @@ export function codexUsageRequest(cfg: CodexAccountSettings): CoreProviderReques
  */
 export function binaryPathChanged(before: readonly AccountConfig[], after: readonly AccountConfig[]): boolean {
   const previous = new Map<string, string | null>();
-  for (const a of before) if (a.provider !== 'copilot') previous.set(a.id, a.binaryPath);
-  return after.some((a) => a.provider !== 'copilot' && previous.has(a.id) && previous.get(a.id) !== a.binaryPath);
+  for (const a of before) if (a.provider === 'claude' || a.provider === 'codex') previous.set(a.id, a.binaryPath);
+  return after.some((a) => (a.provider === 'claude' || a.provider === 'codex') && previous.has(a.id) && previous.get(a.id) !== a.binaryPath);
 }

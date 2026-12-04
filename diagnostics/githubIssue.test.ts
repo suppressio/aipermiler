@@ -20,6 +20,8 @@ test('buildFormatDriftIssueUrl includes a title with the readable service name',
   const titleCopilot = new URL(urlCopilot).searchParams.get('title') || '';
   assert.match(titleClaude, /Claude/);
   assert.match(titleCopilot, /Copilot/);
+  const urlGlm = buildFormatDriftIssueUrl({ provider: 'glm', endpointLabel: 'GET api.z.ai/api/monitor/usage/quota/limit', shape: {} });
+  assert.match(new URL(urlGlm).searchParams.get('title') || '', /GLM/);
 });
 
 test('buildFormatDriftIssueUrl sets the expected labels', () => {
