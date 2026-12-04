@@ -16,7 +16,8 @@ export interface CreateTrayDeps {
   getMainWindow: () => BrowserWindow | null;
   openSettings: () => void;
   refreshNow: () => void;
-  store: Store<AppSettings>;
+  /** Only what the tray uses, so tests can pass a plain object instead of a store instance. */
+  store: Pick<Store<AppSettings>, 'get' | 'set'>;
   getViewState: () => TrayViewState;
   selectView: (choice: TrayBadgeChoice) => void;
 }
