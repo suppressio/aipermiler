@@ -134,6 +134,8 @@ export const en = {
   'windows.codexReview': 'Code review: {limit}',
   'windows.codexAdditional': 'Additional #{i}',
   'windows.codexNamed': '{name}: {limit}',
+  'windows.glm-5h': '5-hour credits',
+  'windows.glm-7d': 'Weekly credits',
   'windows.copilotSnapshot': 'Copilot — {name}',
 
   // --- Units -----------------------------------------------------------------
@@ -209,6 +211,8 @@ export const en = {
   'settings.accounts.removed': '{name} removed',
   'settings.accounts.pasteToken': 'Paste a token before saving',
   'settings.accounts.checkingToken': 'Checking token…',
+  'settings.accounts.pasteKey': 'Paste the API key before saving',
+  'settings.accounts.checkingKey': 'Checking the API key…',
   'settings.accounts.oauthMissing': 'Enter Client ID and Client Secret before connecting',
   'settings.accounts.oauthAuthorize': 'Open the browser and authorize access…',
 
@@ -232,6 +236,14 @@ export const en = {
   'settings.codex.binaryPath': 'Codex binary (optional)',
   'settings.codex.binaryPathHint': 'Leave empty: the app finds Codex by itself (CLI on the PATH, npm global install, VS Code extension). Fill it only if Codex is installed somewhere else: the full path of the codex program.',
   'settings.codex.binaryPathPlaceholder': 'Found automatically',
+  // GLM (#391): the GLM Coding Plan of z.ai, read with its Personal Coding Plan API key.
+  'settings.glm.keyHint': 'Usage is read from z.ai with the API key of your GLM Coding Plan: create it in the z.ai console under API Keys → Personal Coding Plan. The key is kept in the system keyring by the AIpermiler core, never in this app\'s settings.',
+  'settings.glm.apiKey': 'API key',
+  'settings.glm.keyHelpAria': 'How to get the API key',
+  'settings.glm.keyHelp': 'In the z.ai console open API Keys and create a key of type Personal Coding Plan: a Standard key does not read the plan quota. Paste it here: the core checks it with one read and keeps it in the system keyring.',
+  'settings.glm.apiKeyPlaceholder': 'Personal Coding Plan key',
+  'settings.glm.saveKey': 'Save API key',
+  'settings.glm.serviceRequired': 'The AIpermiler service is not running: connecting and disconnecting GLM accounts goes through it. Start it in the Service section.',
   'settings.copilot.orgWarning': 'Company seat: usage is read from the unofficial endpoint VS Code uses, and it may change without notice. If your company has its own GitHub domain (<name>.ghe.com), set it below and connect with an account of that domain: a github.com account linked to an enterprise has no usage data.',
   'settings.copilot.host': 'GitHub domain',
   'settings.copilot.hostHint': 'github.com, or your company domain (e.g. acme.ghe.com) if you sign in to GitHub on a different address.',

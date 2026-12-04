@@ -50,6 +50,7 @@
           <option value="claude">Claude</option>
           <option value="codex">Codex (ChatGPT)</option>
           <option value="copilot">GitHub Copilot</option>
+          <option value="glm">GLM (z.ai)</option>
         </select>
         <button type="button" class="btn-secondary" id="btn-add-account" data-i18n="settings.accounts.add" disabled>Add account</button>
       </div>
@@ -200,6 +201,35 @@
             <button type="button" class="btn-secondary" data-action="connect-copilot-oauth" data-i18n="settings.copilot.oauthConnect">Connect with GitHub (OAuth)</button>
             <button type="button" class="btn-secondary" data-action="cancel-copilot-oauth" data-i18n="settings.copilot.oauthCancel" hidden>Cancel sign-in</button>
           </div>
+        </div>
+        <div data-role="schedule-slot"></div>
+        <p class="hint" data-role="detail-status"></p>
+      </div>
+    </template>
+
+    <!-- GLM Coding Plan of z.ai (#391): the Personal Coding Plan API key, saved through
+         the core's service and kept in the OS keyring (#390), never in the store. -->
+    <template id="tpl-detail-glm">
+      <div class="account-detail">
+        <div class="field-row">
+          <label><span data-i18n="settings.account.name">Account name</span>
+            <input type="text" data-account-field="label" />
+          </label>
+        </div>
+        <p class="hint" data-i18n="settings.glm.keyHint">Usage is read from z.ai with the API key of your GLM Coding Plan: create it in the z.ai console under API Keys → Personal Coding Plan. The key is kept in the system keyring by the AIpermiler core, never in this app's settings.</p>
+        <p class="warning" data-role="service-notice" data-i18n="settings.glm.serviceRequired" hidden></p>
+        <label>
+          <span class="label-row">
+            <span data-i18n="settings.glm.apiKey">API key</span>
+            <button type="button" class="info-icon" aria-label="How to get the API key" data-i18n-aria-label="settings.glm.keyHelpAria">
+              ⓘ
+              <span class="tooltip" role="tooltip"><span data-i18n="settings.glm.keyHelp">In the z.ai console open API Keys and create a key of type Personal Coding Plan: a Standard key does not read the plan quota. Paste it here: the core checks it with one read and keeps it in the system keyring.</span></span>
+            </button>
+          </span>
+          <input type="password" data-role="api-key-input" placeholder="Personal Coding Plan key" data-i18n-placeholder="settings.glm.apiKeyPlaceholder" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="field-row connect-row">
+          <button type="button" class="btn-secondary" data-action="connect-glm" data-i18n="settings.glm.saveKey">Save API key</button>
         </div>
         <div data-role="schedule-slot"></div>
         <p class="hint" data-role="detail-status"></p>

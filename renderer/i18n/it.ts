@@ -125,6 +125,8 @@ export const it: Record<MessageKey, string> = {
   'windows.codexReview': 'Revisione codice: {limit}',
   'windows.codexAdditional': 'Aggiuntivo #{i}',
   'windows.codexNamed': '{name}: {limit}',
+  'windows.glm-5h': 'Crediti 5 ore',
+  'windows.glm-7d': 'Crediti settimanali',
   'windows.copilotSnapshot': 'Copilot — {name}',
 
   'unit.days': '{n} gg',
@@ -197,6 +199,8 @@ export const it: Record<MessageKey, string> = {
   'settings.accounts.removed': '{name} rimosso',
   'settings.accounts.pasteToken': 'Incolla un token prima di salvare',
   'settings.accounts.checkingToken': 'Verifica token…',
+  'settings.accounts.pasteKey': 'Incolla la chiave API prima di salvare',
+  'settings.accounts.checkingKey': 'Verifica chiave API…',
   'settings.accounts.oauthMissing': 'Inserisci Client ID e Client Secret prima di connetterti',
   'settings.accounts.oauthAuthorize': "Apri il browser e autorizza l'accesso…",
 
@@ -217,6 +221,14 @@ export const it: Record<MessageKey, string> = {
   'settings.codex.binaryPath': 'Programma Codex (facoltativo)',
   'settings.codex.binaryPathHint': 'Lascia vuoto: l’app trova Codex da sola (CLI nel PATH, installazione npm globale, estensione di VS Code). Compilalo solo se Codex è installato altrove: il percorso completo del programma codex.',
   'settings.codex.binaryPathPlaceholder': 'Trovato automaticamente',
+  // GLM (#391): il GLM Coding Plan di z.ai, letto con la sua chiave API Personal Coding Plan.
+  'settings.glm.keyHint': 'L’utilizzo viene letto da z.ai con la chiave API del tuo GLM Coding Plan: creala nella console di z.ai sotto API Keys → Personal Coding Plan. La chiave viene tenuta nel portachiavi di sistema dal core di AIpermiler, mai nelle impostazioni di questa app.',
+  'settings.glm.apiKey': 'Chiave API',
+  'settings.glm.keyHelpAria': 'Come ottenere la chiave API',
+  'settings.glm.keyHelp': 'Nella console di z.ai apri API Keys e crea una chiave di tipo Personal Coding Plan: una chiave Standard non legge la quota del piano. Incollala qui: il core la verifica con una lettura e la tiene nel portachiavi di sistema.',
+  'settings.glm.apiKeyPlaceholder': 'Chiave Personal Coding Plan',
+  'settings.glm.saveKey': 'Salva chiave API',
+  'settings.glm.serviceRequired': 'Il servizio di AIpermiler non è avviato: il collegamento e lo scollegamento degli account GLM passano dal servizio. Avvialo nella sezione Servizio.',
   'settings.copilot.orgWarning': "Seat aziendale: il consumo è letto dall'endpoint non ufficiale usato da VS Code, che può cambiare senza preavviso. Se la tua azienda ha un proprio dominio GitHub (<nome>.ghe.com), impostalo qui sotto e collegati con un account di quel dominio: un account github.com collegato a un'enterprise non ha dati di consumo.",
   'settings.copilot.host': 'Dominio GitHub',
   'settings.copilot.hostHint': "github.com, oppure il dominio aziendale (es. acme.ghe.com) se accedi a GitHub da un indirizzo diverso.",

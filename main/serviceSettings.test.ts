@@ -333,3 +333,20 @@ test('a save copies the core globals into Electron only when the old file is no 
   assert.equal(mayCopyCoreGlobals({ dismissed: false, local: [{ id: 'a' }], service }), true, 'migration done');
   assert.equal(mayCopyCoreGlobals({ dismissed: false, local: [], service: [] }), true, 'fresh install');
 });
+
+test('GLM (#391): the common fields only, back and forth; the plan level is Electron\'s own', () => {
+  const body = '{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80},"accounts":['
+    + '{"id":"glm-1","provider":"glm","label":"GLM (z.ai)","enabled":true,"renewalDay":0,"schedule":{"enabled":false,"days":[1,1,1,1,1,1,1],"hoursPerDay":8}}]}';
+  const doc = parseSettingsDocument(body);
+  const [account] = accountsFromService(doc, []);
+  assert.ok(account?.provider === 'glm');
+  assert.deepEqual(account, { ...defaultAccountFor('glm', 'glm-1', 'GLM (z.ai)'), enabled: true, subscription: { renewalRule: { type: 'dayOfMonth' } },
+    workSchedule: { enabled: false, days: { sun: 'full', mon: 'full', tue: 'full', wed: 'full', thu: 'full', fri: 'full', sat: 'full' }, hoursPerDay: 8 } });
+  const local = { ...defaultAccountFor('glm', 'glm-1'), planLevel: 'lite' };
+  const withLocal = accountsFromService(doc, [local])[0];
+  assert.equal(withLocal?.provider === 'glm' ? withLocal.planLevel : null, 'lite');
+  assert.ok(withLocal);
+  const back = toServiceDocument({ accounts: [withLocal], refreshIntervalMinutes: 30, notificationThresholdPercent: 80, retentionDays: 90 });
+  assert.deepEqual(back, JSON.parse(body));
+  assert.deepEqual(withConnectionFields(at(doc.accounts, 0), { ...local, enabled: false }), { ...at(doc.accounts, 0), enabled: false });
+});

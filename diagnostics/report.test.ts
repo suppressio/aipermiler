@@ -18,6 +18,9 @@ test('neutralize: labels and ids in free text become neutral names, in a single 
   );
   // Generic tokens are left alone: "claude" is a provider name, not a secret.
   assert.equal(neutralize('Claude: missing sessionKey', ACCOUNTS), 'Claude: missing sessionKey');
+  // GLM (#391): the provider name and its default label are generic too.
+  const glm = [{ name: 'GLM (z.ai) #1', label: 'GLM (z.ai)', id: 'glm' }];
+  assert.equal(neutralize('GLM (z.ai): z.ai rejected the API key (account glm)', glm), 'GLM (z.ai): z.ai rejected the API key (account glm)');
 });
 
 test('buildDiagnosticReport: values kept, ids/strings redacted, errors shortened and neutralized', () => {

@@ -9,7 +9,7 @@
 // the two-slot schema, a generated id for those added later) — no longer the provider
 // name: with N accounts (issue #4) two Claude accounts have different ids.
 export type AccountId = string;
-export type ProviderId = 'claude' | 'copilot' | 'codex';
+export type ProviderId = 'claude' | 'copilot' | 'codex' | 'glm';
 export type AccountScope = 'personal' | 'organization';
 export type DayStatus = 'full' | 'half' | 'off';
 export type WindowStyle = 'filled' | 'filled-dark' | 'transparent-digital';
@@ -421,7 +421,17 @@ export interface CodexAccountSettings extends AccountConfigBase {
   binaryPath: string | null;
 }
 
-export type AccountConfig = ClaudeAccountSettings | CopilotAccountSettings | CodexAccountSettings;
+export type AccountConfig = ClaudeAccountSettings | CopilotAccountSettings | CodexAccountSettings | GlmAccountSettings;
+
+export interface GlmAccountSettings extends AccountConfigBase {
+  provider: 'glm';
+  // The plan z.ai answered when the key was checked ("lite"), set at connect and the
+  // mark of a connected account (#391): null until connected, an empty string when z.ai
+  // named no plan (connected all the same: the key is stored). The API key itself lives
+  // in the core's OS keyring (entry glm/<id>, #390), never in the store: it goes to the
+  // core's service in the request body of `accounts:connectGlm` and is not read back.
+  planLevel: string | null;
+}
 
 export interface UsageView {
   accountId: AccountId;

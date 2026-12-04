@@ -117,6 +117,9 @@ export interface IpcInvokeChannels {
   'accounts:connectCopilotOAuth': { args: [id: AccountId, payload: CopilotOAuthPayload]; result: { username: string } };
   // Cancels the account's running OAuth sign-in in the core's service (#338).
   'accounts:cancelCopilotOAuth': { args: [id: AccountId]; result: NoResult };
+  // GLM (#391): the Personal Coding Plan API key goes to the core's service in the
+  // request body; `username` is the plan z.ai answered ("lite"), the mark of a connection.
+  'accounts:connectGlm': { args: [id: AccountId, apiKey: string]; result: { username: string } };
   'accounts:disconnect': { args: [id: AccountId]; result: NoResult };
   // After a confirmation, saves the report file in Downloads and opens a GitHub issue
   // draft; `created` false when the user cancelled.
@@ -179,6 +182,7 @@ export interface AipermilerBridge {
   connectCopilot(id: AccountId, token: string, host: string): Promise<{ username: string }>;
   connectCopilotOAuth(id: AccountId, clientId: string, clientSecret: string, host: string): Promise<{ username: string }>;
   cancelCopilotOAuth(id: AccountId): Promise<void>;
+  connectGlm(id: AccountId, apiKey: string): Promise<{ username: string }>;
   disconnectAccount(id: AccountId): Promise<void>;
   createDiagnosticReport(): Promise<{ created: boolean; fileName: string | null }>;
   getAppVersion(): Promise<string>;

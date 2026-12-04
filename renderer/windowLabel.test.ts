@@ -32,3 +32,11 @@ for (const locale of ['en', 'it'] as const) {
     assert.equal(windowLabel(win('claude-7d', 'rolling-days', 7), 'claude'), locale === 'en' ? 'Weekly limit' : 'Limite settimanale');
   });
 }
+
+for (const locale of ['en', 'it'] as const) {
+  test(`GLM windows have their own labels in ${locale} (#391)`, () => {
+    setLocale(locale);
+    assert.equal(windowLabel(win('glm-5h'), 'glm'), locale === 'en' ? '5-hour credits' : 'Crediti 5 ore');
+    assert.equal(windowLabel(win('glm-7d', 'rolling-days', 7), 'glm'), locale === 'en' ? 'Weekly credits' : 'Crediti settimanali');
+  });
+}

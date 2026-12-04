@@ -7,6 +7,10 @@ test('accountNoticeKey: signed out is a notice for every provider', () => {
   assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'codex')), 'error.codexSignedOut');
   assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'copilot', 'token_rejected')), 'error.copilotSignedOut');
   assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'claude')), 'error.claudeSignedOut');
+  // GLM (#391): a missing or rejected plan key.
+  assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'glm', 'not_connected')), 'error.glmSignedOut');
+  assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'glm', 'token_rejected')), 'error.glmSignedOut');
+  assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'glm', 'keyring_unavailable')), null);
 });
 
 test('accountNoticeKey: Claude states with what to do (#180)', () => {

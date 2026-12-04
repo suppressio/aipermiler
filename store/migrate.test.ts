@@ -9,12 +9,15 @@ import {
   defaultClaudeAccount,
   defaultCopilotAccount,
   defaultCodexAccount,
+  defaultAccountFor,
+  defaultGlmAccount,
   enforceSingleSignInAccounts,
   enforceSingleLocalInsights,
   migrateAccounts,
   migrateTrayBadge,
   nextAccountLabel,
   normalizeAccounts,
+  PROVIDER_DISPLAY_NAMES,
   purgeClaudeSessions,
 } from './migrate';
 import { at } from '../tests/support/at';
@@ -232,4 +235,27 @@ test('normalizeAccounts: two migrated Codex accounts → only the first stays en
     { id: 'y', provider: 'codex', enabled: true, session: { capturedAt: '2026-10-19T10:00:00Z' } },
   ]);
   assert.deepEqual(result.map((x) => [x.id, x.enabled]), [['x', true], ['y', false]]);
+});
+
+test('GLM (#391): defaults, display name, and a connected account keeps its plan level', () => {
+  assert.equal(PROVIDER_DISPLAY_NAMES.glm, 'GLM (z.ai)');
+  const fresh = defaultGlmAccount('glm-1');
+  assert.equal(fresh.enabled, false);
+  assert.equal(fresh.planLevel, null);
+  assert.equal(fresh.label, 'GLM (z.ai)');
+  assert.deepEqual(defaultAccountFor('glm', 'glm-1'), defaultGlmAccount('glm-1', 'GLM (z.ai)'));
+  const [connected, unnamed, cleared, dropped] = normalizeAccounts([
+    { id: 'glm-1', provider: 'glm', planLevel: 'lite' },
+    { id: 'glm-2', provider: 'glm', planLevel: '' },
+    { id: 'glm-3', provider: 'glm', planLevel: 42 },
+    { id: 'x', provider: 'nope' },
+  ]);
+  assert.deepEqual(connected, { ...defaultGlmAccount('glm-1'), planLevel: 'lite' });
+  // Connected without a plan name (z.ai named none): kept as "", not read as never connected.
+  assert.deepEqual(unnamed, { ...defaultGlmAccount('glm-2'), planLevel: '' });
+  assert.deepEqual(cleared, defaultGlmAccount('glm-3'));
+  assert.equal(dropped, undefined);
+  // Never a sign-in provider: several GLM accounts stay enabled, one keyring entry each.
+  const accounts = [defaultGlmAccount('glm-1'), defaultGlmAccount('glm-2')].map((a) => ({ ...a, enabled: true }));
+  assert.deepEqual(enforceSingleSignInAccounts(accounts), accounts);
 });
