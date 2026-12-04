@@ -12,7 +12,8 @@
 |---|---|---|
 | **Claude** | **Yes**, with both a personal plan and a Team/Enterprise company seat | Internal endpoint `claude.ai/api/organizations/{orgId}/usage` with their own session cookie, or local reading when using Claude Code |
 | **GitHub Copilot** | **Yes with a personal plan** · **Only with an unofficial workaround if the seat is assigned by the company** | Personal plan: official `premium_request/usage` endpoint. Company seat: no public self-service endpoint; the only real source is the undocumented internal endpoint `copilot_internal/user` (the same used by the VS Code quota indicator) |
-| **OpenAI / Codex** | **Yes**, for the ChatGPT account (Plus verified) | Internal endpoint `chatgpt.com/backend-api/wham/usage` with the access token of the user's own chatgpt.com web session (embedded login, Google included). No Codex CLI needed |
+| **OpenAI / Codex** | **Yes**, for the ChatGPT account (Plus verified) | Internal endpoint `chatgpt.com/backend-api/wham/usage` with the access token of the user's own chatgpt.com web session (embedded login, Google included). No Codex CLI needed. *Since #178: through the user's own Codex sign-in, `codex app-server` ([CODEX-USAGE-SOURCE](CODEX-USAGE-SOURCE.md))* |
+| **z.ai GLM Coding Plan** | **Yes**, with the plan's own API key (Lite verified) | `GET api.z.ai/api/monitor/usage/quota/limit`, the console's own usage API, with a *Personal Coding Plan* key (§7, #389). No session, no CLI needed |
 
 Details and sources below.
 
@@ -218,6 +219,42 @@ Free, Pro, Team/Enterprise (workspace selection, `ChatGPT-Account-Id`), company 
 ### 6.5 Risks
 Undocumented internal endpoint, like Claude's: it can change without notice → `FormatDriftError` and the drift report, as for the other providers. Reading one's own usage with one's own session is the same pattern as Claude; no automation of the chat itself.
 
+## 7. z.ai GLM Coding Plan — plan quota with the plan's API key (Addendum 2026-12-01, #389)
+
+**Verdict: GO.** The quota of a GLM Coding Plan is a plain JSON endpoint read with the plan's own API key: no console session, no PTY, no local reconstruction. Verified on 2026-11-29 with a real Lite account and its plan key, never printed (research #389; core adapter #390; app #391). Terms read before the first call, as #140 taught.
+
+### 7.1 Where the data comes from
+`GET https://api.z.ai/api/monitor/usage/quota/limit` with the key in `Authorization` (raw or `Bearer`), `Accept-Language: en-US,en`. It is the console's own usage API, the one z.ai's own plugin reads ([zai-org/zai-coding-plugins](https://github.com/zai-org/zai-coding-plugins), `plugins/glm-plan-usage/skills/usage-query-skill/scripts/query-usage.mjs`, Apache-2.0, listed in the official docs as the usage query plugin for Claude Code); it is in neither the API Reference nor `openapi.json`. Answer of 2026-11-29 (Lite plan):
+
+```json
+{ "code": 200, "msg": "Operation successful", "success": true,
+  "data": { "level": "lite",
+    "limits": [
+      { "type": "CREDIT_LIMIT", "unit": 3, "number": 5, "usage": 2000,  "currentValue": 271, "remaining": 1728, "percentage": 13, "nextResetTime": 1795989661525 },
+      { "type": "CREDIT_LIMIT", "unit": 6, "number": 1, "usage": 10000, "currentValue": 965, "remaining": 9034, "percentage": 9,  "nextResetTime": 1796519274984 } ] } }
+```
+
+- `level`: the plan (`lite`; `pro`/`max` inferred from the plan names).
+- One `limits[]` entry per window, recognized by `(type, unit, number)`, never by position: `CREDIT_LIMIT (3, 5)` is the 5-hour credits window (it reset 4.5 h after the run, i.e. 5 h after the first consumption in the window), `CREDIT_LIMIT (6, 1)` the weekly one (6.3 days after the run, on the 7-day cadence from the order). `usage` is the window's total, `currentValue` the used amount (an integer: the exact value is rounded, so `remaining` is not always `usage − currentValue`, and the percentage is computed as `currentValue / usage`, never read from the integer `percentage`), `nextResetTime` the reset in epoch milliseconds.
+- Errors come as **HTTP 200 with a body**: no header → `{"code":1001,"msg":"Authentication parameter not received in Header, unable to authenticate","success":false}`; wrong key → `{"code":401,"msg":"token expired or incorrect","success":false}`. `success` and `code` are read before the status line.
+- Two sibling endpoints exist, not needed for the quota: `GET /api/monitor/usage/model-usage?startTime=…&endTime=…` (hourly tokens per model) and `…/tool-usage` (hourly MCP tool calls); times as local `yyyy-MM-dd HH:mm:ss`.
+
+### 7.2 Plans and windows (official docs)
+[Overview §Usage](https://docs.z.ai/devpack/overview#usage-instruction): "Each plan is subject to both a 5-hour usage limit and a weekly usage limit" — Lite 2,000 / 10,000 credits, Pro 12,000 / 60,000, Max 28,000 / 140,000; "5-hour credits: dynamically refreshed; credit quota resets 5 hours after consumption"; "weekly credits: activated upon subscription; resets every 7 days". The real run matches (2,000 and 10,000). MCP tools (Web Search, Web Reader, Zread, Vision) are "calculated and deducted in credits" like the models ([FAQ §MCP Call](https://docs.z.ai/devpack/faq#mcp-call)): since the credits revision of 2026-07-30 ([announcement](https://docs.z.ai/devpack/notice/usage-revision)) there is **no monthly window** on the current individual plans. The `TIME_LIMIT` "MCP usage (1 month)" entry that older tools read belongs to the legacy plans (pre-credits), where MCP had a monthly call count.
+
+### 7.3 The key
+[API Key Management Guide](https://docs.z.ai/devpack/notice/api-key-management): since 2026-10-16 the Coding Plan key is a distinct type, created under *API Keys → Personal Coding Plan*; a Standard key does not touch the plan. The quota endpoint answered with the plan key. Reading the key out of another tool's configuration (`~/.claude/settings.json`, `~/.pi/agent/auth.json`) was rejected: the same rule as for Codex (#178), never read another tool's credential files. The key is typed in Settings and kept in the OS keyring by the core (`glm/<account id>`), never in the app's files.
+
+### 7.4 Terms
+[Subscriptions, Fees, and Payment §4](https://docs.z.ai/legal-agreement/subscription-terms#4-usage-rules): the restrictions are on *consuming* the plan quota — "only used within officially supported tools", not "for general-purpose API access", personal use only, no account sharing. Reading the usage monitor consumes no quota and is what the official plugin does: **inferred** allowed. [Terms of Use §II](https://docs.z.ai/legal-agreement/terms-of-use#ii-registration-and-security): "do not expose your key(s) in browser or other client-side code" → the key stays in the OS keyring through the core, never in the renderer or the store (#289, option 1). Nothing found that forbids a desktop app reading the monitor endpoint with the user's own key; **unverified** that z.ai would state it explicitly.
+
+### 7.5 Not verified, and risks
+- A Standard (non-plan) key against the endpoint: what it answers is unknown (the core maps an unknown failure code to `unavailable`, an answer without windows to `format_drift`).
+- Team Plan keys: a different key type with seat rules; the plugin supports personal plans only.
+- `pro` and `max` levels and their totals: read from the docs, not from a real answer.
+- The endpoint changed once without notice (July 2026, tokens → credits): a format change is the real risk, covered by `format_drift` and the drift draft as for every provider.
+- bigmodel.cn (Zhipu's platform in China): the same paths on `open.bigmodel.cn` per the plugin, a different host and accounts, out of scope (#393).
+
 ## Sources
 
 **Claude / Anthropic**
@@ -246,6 +283,15 @@ Undocumented internal endpoint, like Claude's: it can change without notice → 
 - [navikt/copilot issue #111](https://github.com/navikt/copilot/issues/111)
 - [GitHub Community Discussion #178117 — copilot_internal/user](https://github.com/orgs/community/discussions/178117)
 - [Fail-Safe/CopilotPremiumUsageMonitor](https://github.com/Fail-Safe/CopilotPremiumUsageMonitor)
+
+**z.ai GLM Coding Plan (Addendum 2026-12-01, §7)**
+- [GLM Coding Plan — Overview, §Usage](https://docs.z.ai/devpack/overview#usage-instruction)
+- [GLM Coding Plan — FAQ, §MCP Call](https://docs.z.ai/devpack/faq#mcp-call)
+- [GLM Coding Plan — Plan update announcement (credits revision, 2026-07-30)](https://docs.z.ai/devpack/notice/usage-revision)
+- [GLM Coding Plan — API Key Management Guide](https://docs.z.ai/devpack/notice/api-key-management)
+- [z.ai — Subscriptions, Fees, and Payment, §4 Usage rules](https://docs.z.ai/legal-agreement/subscription-terms#4-usage-rules)
+- [z.ai — Terms of Use, §II Registration and Security](https://docs.z.ai/legal-agreement/terms-of-use#ii-registration-and-security)
+- [zai-org/zai-coding-plugins — glm-plan-usage plugin](https://github.com/zai-org/zai-coding-plugins)
 
 **OpenAI / Codex (Addendum 2026-10-18, §6)**
 - [openai/codex#54219 — token sharing cannot read plan usage](https://github.com/openai/codex/issues/54219)

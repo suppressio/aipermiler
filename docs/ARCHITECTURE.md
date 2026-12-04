@@ -14,8 +14,9 @@ The original concept in `CLAUDE.md` (`{ used, total, resetDate }`) assumes **a s
 - **Claude**: 2-3 concurrent, independent quota windows — `five_hour` (rolling 5h), `seven_day` (rolling 7 days, all models), `seven_day_opus` (rolling 7 days, Opus only). Each has its own `utilization` (%) and its own `resets_at`. There is no "monthly token total" to read from the account: the monthly renewal exists only as the **subscription billing date**, unrelated to the usage windows.
 - **Codex (ChatGPT)**: percentages over rolling 5-hour and 7-day windows, read by the Go core from `codex app-server` (#148) and identified by `windowDurationMins`, never by primary/secondary position.
 - **Copilot**: a discrete counter (`premium_requests` + `ai_credit`) tied to the monthly billing cycle — here the original "used/total/resetDate" model works as is.
+- **GLM (z.ai GLM Coding Plan)**: credits over a 5-hour window (it resets 5 hours after the first use) and a weekly one (every 7 days from the subscription), read by the Go core from z.ai's usage endpoint with the plan's API key (#390, approach and sources on #389). Each entry gives used, total and reset: two `count` windows of a fixed length, both with a total, no billing-cycle window (the plan renews by subscription date, which the endpoint does not return).
 
-**Proposal (adopted):** generalize the service interface from a single counter to a **list of "quota windows"** (`quotaWindows`) per account, each with its own period type (`rolling-hours`, `rolling-days`, `billing-cycle`) and unit (`percentage` for Claude and Codex, `count` for Copilot). The requested "tokens/day" indicator is therefore redefined as **"% of quota used per working day"** for Claude, and "premium requests used per working day" for Copilot — still normalizing everything to a percentage for visual comparison in the widget when a single aggregated number must be shown.
+**Proposal (adopted):** generalize the service interface from a single counter to a **list of "quota windows"** (`quotaWindows`) per account, each with its own period type (`rolling-hours`, `rolling-days`, `billing-cycle`) and unit (`percentage` for Claude and Codex, `count` for Copilot and GLM). The requested "tokens/day" indicator is therefore redefined as **"% of quota used per working day"** for Claude, "premium requests used per working day" for Copilot and "credits used per working day" for GLM — still normalizing everything to a percentage for visual comparison in the widget when a single aggregated number must be shown.
 
 This had to be confirmed explicitly because it changes the `fetchUsage()` interface written in `CLAUDE.md`:
 
@@ -44,7 +45,7 @@ A reduced scope (only the most relevant window per service, e.g. only `seven_day
 
 ## 1. Settings — data schema
 
-Extends `store/index.ts` (defaults in `store/defaults.ts`, normalization of the file on disk in `store/normalize.ts`). The encrypted store (`electron-store`'s `encryptionKey`) holds no provider secret any more: the Copilot token is in the OS keyring, owned by the Go core (#179), and Codex stores nothing secret (#178). Secrets never reach the renderer.
+Extends `store/index.ts` (defaults in `store/defaults.ts`, normalization of the file on disk in `store/normalize.ts`). The encrypted store (`electron-store`'s `encryptionKey`) holds no provider secret any more: the Copilot token and the GLM plan key are in the OS keyring, owned by the Go core (#179, #390), and Codex stores nothing secret (#178). Secrets never reach the renderer.
 
 **Where settings live (#337):** accounts, the refresh interval, the alert threshold and the history retention belong to the core's service, the only writer of its `store.json`; the Settings window reads and saves them through it (docs/CORE-CLI.md, "Settings through the service") and shows them read-only when no service runs. Its Service section (#372) installs, starts, stops and uninstalls the core's per-user service and turns its start at login on or off, through the bundled core's `service` commands (`main/serviceControl.ts`; per-OS logic in the core, #371); after a start the accounts become editable without reopening Settings. A core started from the AppImage runs from its temporary mount, so the app stops it before quitting (`createQuitStopper`): otherwise it crashes (SIGBUS) once the mount is gone. Electron's store keeps only what is its own: `ui` (display, window, tray badge), `updates`, `diagnostics`, the Copilot OAuth App `clientId` and connected username, plus a copy of the accounts and of those settings for the widget and its timers until they read the service (#341).
 
@@ -53,6 +54,7 @@ Extends `store/index.ts` (defaults in `store/defaults.ts`, normalization of the 
 **Copilot:** read through the Go core CLI since #179 (`aipermiler-core usage copilot --account <id> --host … --scope …`). Connecting goes through the core's always-on service since #338 (`main/serviceCopilot.ts`, docs/CORE-CLI.md "Copilot account actions"): a PAT goes to `PUT /api/v1/accounts/{id}/token` (the service hands it to `token set` on stdin), the OAuth App sign-in is `POST /api/v1/accounts/{id}/login` (PKCE loopback in the core; the app only opens the authorization URL the service announces, checked against the account's host, then polls `GET …/login` until the user name or an error; Settings can cancel it, `DELETE …/login`). The core keeps the token in the OS keyring; disconnect and removal call `DELETE …/token`. Without a running service these actions are disabled in Settings with a message (owner decision D1 on #181: no CLI fallback). `main.ts moveCopilotTokensToKeyring` hands over a token stored by an earlier version once, then clears it from the store.
 
 **Codex:** read through the Go core CLI since #178: `main/providers.ts` asks `main/core.ts` (`aipermiler-core usage codex [--codex-bin <path>]`, contract in [CORE-CLI](CORE-CLI.md)), and the core runs `codex app-server` with the user's own Codex sign-in. No login window, partition cookies or token in the app. Signed out is the `signed_out` code, shown as a sign-in hint (`error.codexSignedOut`). The account `partition` only remains so the chatgpt.com cookies of the old login route (#82) are cleared once at startup.
+**GLM:** read through the Go core CLI since #390 (`aipermiler-core usage glm --account <id>`, contract in [CORE-CLI](CORE-CLI.md)): one `GET api.z.ai/api/monitor/usage/quota/limit` with the plan's API key from the OS keyring (`glm/<id>`), windows recognized by `(type, unit, number)` — `CREDIT_LIMIT (3, 5)` → `glm-5h`, `(6, 1)` → `glm-7d` — and z.ai's errors read from the body (it answers HTTP 200 with `success`/`code`): 401 → `signed_out` / `token_rejected`, 1001 → `signed_out` / `not_connected`, a keyring that cannot be reached → `unavailable` / `keyring_unavailable`. Connecting goes through the core's always-on service since #391 (`accounts:connectGlm` → `PUT /api/v1/accounts/{id}/token`, the key in the request body, `token set` on stdin after a first quota read; the same token actions as Copilot's in `main/serviceCopilot.ts`, no login, no host: the key goes to `api.z.ai` only): the plan level z.ai answered comes back as `username` and Electron keeps it as `planLevel`, the mark of a connected account, the only field of the account Electron keeps for itself. Disconnect and removal call `DELETE …/token`. There is no renewal day to enter: every window reports its reset.
 
 ```js
 {
@@ -64,7 +66,7 @@ Extends `store/index.ts` (defaults in `store/defaults.ts`, normalization of the 
   accounts: Array<{
     // --- common ---
     id: string,                // 'claude'/'copilot' if migrated, otherwise '<provider>-<uuid8>'
-    provider: 'claude' | 'copilot' | 'codex',
+    provider: 'claude' | 'copilot' | 'codex' | 'glm',
     label: string,             // name shown in the table and the widget tabs ("Claude", "Claude 2"…)
     enabled: boolean,
     subscription: {
@@ -110,6 +112,9 @@ Extends `store/index.ts` (defaults in `store/defaults.ts`, normalization of the 
       oauthApp: { clientId: string | null },  // not a secret; the client secret is never persisted
       manualQuota: number, // the billing API does not expose the plan total: value entered by the user
       experimentalWarningAcknowledged: boolean,
+    } | { // --- provider: 'glm' ---
+      planLevel: string | null,  // the plan z.ai named at the key check ("lite"), the mark of a connected
+                                 // account (#391); the API key is in the core's OS keyring (glm/<id>, #390)
     }
   )>,
 
