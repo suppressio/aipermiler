@@ -4,7 +4,7 @@
 
 **Vai più lontano con meno token.** L'hypermiling, per la tua quota AI.
 
-Un piccolo widget sempre in primo piano, per Windows, macOS e Linux, che ti dice a che ritmo stai usando le quote di **Claude**, **GitHub Copilot** e **Codex** (abbonamento ChatGPT) e quanto puoi ancora usare oggi perché la quota arrivi al rinnovo.
+Un piccolo widget sempre in primo piano, per Windows, macOS e Linux, che ti dice a che ritmo stai usando le quote di **Claude**, **GitHub Copilot**, **Codex** (abbonamento ChatGPT) e **GLM** (GLM Coding Plan di z.ai) e quanto puoi ancora usare oggi perché la quota arrivi al rinnovo.
 
 > **Le quote di Claude richiedono Claude Code.** Anthropic non consente alle app di terzi di accedere a claude.ai né di salvarne la sessione ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Dalla v0.6.0 l'app legge le quote di Claude tramite [Claude Code](https://code.claude.com/docs/en/setup) installato e con accesso su questo computer, con il tuo accesso.
 
@@ -12,7 +12,7 @@ Un piccolo widget sempre in primo piano, per Windows, macOS e Linux, che ti dice
 
 <sub>Dati di esempio, non un account reale.</sub>
 
-- **Più account**, Copilot e Codex in qualsiasi combinazione (per esempio un account Codex personale e una licenza Copilot aziendale); un account Claude porta gli insight locali.
+- **Più account**, Copilot, Codex e GLM in qualsiasi combinazione (per esempio un account Codex personale e una licenza Copilot aziendale); un account Claude porta gli insight locali.
 - **I tuoi giorni lavorativi**: ogni account può seguire un suo orario (giornata intera, mezza o libera per ogni giorno della settimana), così i weekend non contano come tempo in cui avresti potuto usare la quota.
 - **Un budget per oggi**, ricalcolato ogni mattina da quanto resta.
 - **Notifiche** quando una quota supera la tua soglia di allarme, o quando il consumo di oggi va molto oltre il budget di oggi.
@@ -63,6 +63,7 @@ I pacchetti non sono firmati: Windows SmartScreen e macOS Gatekeeper mostrano un
 2. **Claude**: serve [Claude Code](https://code.claude.com/docs/en/setup) installato e con accesso su questo computer con il tuo abbonamento Claude (esegui `claude` una volta e accedi). Aggiungi un account con questo provider: legge i limiti di 5 ore e 7 giorni tramite il tuo accesso a Claude Code, senza finestre di login e senza sessioni claude.ai salvate dall'app. Ogni lettura apre una breve sessione di Claude Code che chiede solo `/usage` (nessuna richiesta al modello, quindi non consuma la tua quota), a ogni aggiornamento (ogni 30 minuti come impostazione predefinita). Se Claude Code è installato in un posto insolito, indica il percorso nell'account (*Programma Claude Code*). Senza accesso, senza Claude Code installato, con un accesso tramite API key, o quando Claude Code aspetta una risposta sua (primo avvio, una API key nell'ambiente), l'account lo dice e indica cosa fare. Un solo account Claude può essere attivo, perché c'è un solo accesso a Claude Code per computer.
    **Codex (ChatGPT)**: serve Codex con accesso su questo computer, la [Codex CLI](https://developers.openai.com/codex/cli) (`codex login`) o l'estensione Codex di VS Code. Aggiungi un account con questo provider: legge subito l'utilizzo, tramite il tuo accesso a Codex, senza finestre di login e senza sessioni ChatGPT salvate dall'app. Se Codex è installato in un posto insolito, indica il percorso nell'account (*Programma Codex*). Senza accesso, l'account lo dice e ti indica dove accedere. Un solo account Codex può essere attivo, perché c'è un solo accesso a Codex per computer (#188 segue un accesso per account).
    **GitHub Copilot**: incolla un Personal Access Token (fine-grained con *Plan* in sola lettura, o classic senza scope), oppure accedi con una GitHub OAuth App. Per una licenza aziendale su un tenant `<nome>.ghe.com`, imposta prima il dominio GitHub. Il token si conserva nel portachiavi di sistema (Gestione credenziali di Windows, Portachiavi di macOS, GNOME Keyring o KWallet su Linux), non nei file dell'app; un token salvato da una versione precedente viene spostato lì al primo avvio. Il collegamento e lo scollegamento di un account Copilot passano dal servizio di AIpermiler: finché non è avviato quei pulsanti sono disattivati e le Impostazioni lo dicono.
+   **GLM (z.ai)**: crea una chiave API di tipo *Personal Coding Plan* nella console di z.ai (API Keys → Personal Coding Plan; una chiave Standard non legge il piano) e incollala nell'account. La chiave si conserva nel portachiavi di sistema, come il token di Copilot, mai nei file dell'app; l'app legge con quella i crediti di 5 ore e settimanali del piano. Il collegamento e lo scollegamento passano dal servizio di AIpermiler, come per Copilot.
 3. Facoltativo, per ogni account: il **calendario di lavoro** (ultima sezione dell'account) e, solo se il provider non lo comunica, il **giorno di rinnovo**.
 
 Il badge nel tray mostra un account e una finestra di limite come numero colorato (verde, arancione, rosso come nel widget, grigio se non aggiornato; su macOS, testo accanto all'icona). Scegli **Disattivato**, **Auto** o un **account · finestra** dal menu del tray o da Impostazioni → Aspetto. Auto segue la finestra critica dell'ultimo account il cui utilizzo è aumentato, resta fermo durante l'inattività e parte dall'utilizzo più alto. Il pannello resta sulla vista che stai leggendo. Un clic su un account o una finestra del pannello cambia solo il pannello, in ogni modalità; in Manuale, scegliere una vista dal tray o dalle Impostazioni porta il pannello su quella vista. Se l'account manuale è disabilitato o la finestra scompare, la voce selezionata è disabilitata e compare temporaneamente il valore Auto; la preferenza ritorna quando disponibile. Con **Avvisi critici** attivo (predefinito), ogni altra vista alla soglia di notifica o sopra compare a turno, dalla più alta, tra un badge normale e l'altro ogni 2 secondi in rosso (`!95`, oppure `100`; macOS `!95%`), indipendentemente dalle animazioni della finestra. Disattivare il badge disattiva anche gli avvisi. Il tooltip elenca tutti gli account. Chiudendo il widget l'app resta nel tray; *Esci* è nel suo menu.
@@ -74,6 +75,8 @@ Il badge nel tray mostra un account e una finestra di limite come numero colorat
 Tutti i valori qui sotto riguardano la finestra di quota mostrata, di solito quella che richiede più attenzione. Con più account c'è una scheda per account; con più finestre di quota (per esempio il limite di 5 ore e quello settimanale di Claude) una lista sopra il valore principale le mostra tutte con un breve verdetto. Clicca una riga per vedere quella finestra.
 
 Codex mostra il **Limite 5 ore** e il **Limite settimanale**, entrambi rolling. Come per le altre finestre rolling, il limite di 5 ore si legge in ore: tempo al reset, previsionale al reset e autonomia al ritmo attuale, con gli indicatori giornalieri nascosti. Il limite settimanale si legge per giorno lavorativo.
+
+GLM (z.ai) mostra i **Crediti 5 ore** e i **Crediti settimanali** del Coding Plan, due finestre di durata fissa (nessun mese di calendario), lette come quelle di Codex: la finestra di 5 ore in ore, la settimanale per giorno lavorativo, con i crediti usati sul totale del piano sotto la percentuale. I crediti di 5 ore si azzerano 5 ore dopo il primo uso nella finestra; quelli settimanali ogni 7 giorni dall'abbonamento, qualunque sia l'uso.
 
 ### Vista compatta
 
@@ -92,7 +95,7 @@ Si basa sulla quota che resta **adesso**, ripartita sui giorni lavorativi fino a
 
 ### Valore principale
 
-La percentuale di quota usata e, sotto, il valore assoluto quando il provider lo fornisce (per esempio i crediti AI di Copilot, il credito extra di Claude in USD) e la data di rinnovo.
+La percentuale di quota usata e, sotto, il valore assoluto quando il provider lo fornisce (per esempio i crediti AI di Copilot, i crediti GLM, il credito extra di Claude in USD) e la data di rinnovo.
 
 Quando l'ultima lettura di un account non è riuscita, il suo valore è in grigio, la sua tab mostra ⚠ e la riga sotto dice "dato non aggiornato", con l'ora dell'ultimo aggiornamento riuscito e il motivo. L'app tiene gli ultimi valori e riprova al prossimo aggiornamento. Subito dopo un riavvio del servizio di AIpermiler la riga dice invece "aggiornamento in corso": nulla è andato storto, il servizio non ha ancora riletto l'account. Quando il servizio di AIpermiler non è attivo, il widget mostra solo i valori delle quote, letti direttamente, e la riga dice che il servizio non è attivo: ritmo, budget, grafico e consigli vengono dal servizio.
 
@@ -187,10 +190,10 @@ Le animazioni della finestra fanno risplendere e lampeggiare ogni 10 secondi i v
 
 ## Privacy e sicurezza
 
-- Il token di Copilot è salvato solo sul tuo computer, nel portachiavi di sistema, e non viene mai mostrato all'interfaccia né scritto nei log. Le sessioni di claude.ai salvate dalle versioni precedenti vengono cancellate al primo avvio, e così i cookie chatgpt.com del vecchio login Codex: Codex ora si legge tramite il tuo accesso a Codex, di cui l'app non salva nulla.
-- L'app parla solo con l'API GitHub del tuo dominio, con Codex su questo computer (che parla da sé con ChatGPT) e con GitHub Releases per il controllo aggiornamenti. Nient'altro viene inviato altrove.
+- Il token di Copilot e la chiave API di GLM sono salvati solo sul tuo computer, nel portachiavi di sistema, e non vengono mai mostrati all'interfaccia né scritti nei log. Le sessioni di claude.ai salvate dalle versioni precedenti vengono cancellate al primo avvio, e così i cookie chatgpt.com del vecchio login Codex: Codex ora si legge tramite il tuo accesso a Codex, di cui l'app non salva nulla.
+- L'app parla solo con l'API GitHub del tuo dominio, con Codex su questo computer (che parla da sé con ChatGPT), con l'API di utilizzo di z.ai per GLM e con GitHub Releases per il controllo aggiornamenti. Nient'altro viene inviato altrove.
 - **Segnalare un problema**: Impostazioni → Diagnostica → *Crea report di diagnosi* salva un file di testo in Download e apre una bozza di issue su GitHub. Il file **contiene** i tuoi valori di consumo (percentuali, importi, date di reset) ma nessun nome, id o credenziale. Le issue di questo repository sono **pubbliche**: leggi il file prima di allegarlo, oppure descrivi il problema senza.
-- Codex si legge tramite `codex app-server`, un comando che Codex segna come sperimentale, quindi può cambiare. Se un provider cambia il formato delle risposte, si apre una bozza di issue precompilata con la sola struttura (nomi e tipi dei campi, mai i valori). Puoi disattivarla nelle Impostazioni.
+- Codex si legge tramite `codex app-server`, un comando che Codex segna come sperimentale, quindi può cambiare. GLM si legge tramite l'endpoint di utilizzo di z.ai, quello che legge il plugin ufficiale di z.ai, che non è nella sua reference delle API: può cambiare anche lui. Se un provider cambia il formato delle risposte, si apre una bozza di issue precompilata con la sola struttura (nomi e tipi dei campi, mai i valori). Puoi disattivarla nelle Impostazioni.
 
 ---
 

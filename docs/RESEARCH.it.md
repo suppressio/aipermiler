@@ -12,7 +12,8 @@
 |---|---|---|
 | **Claude** | **Sì**, sia con piano personale sia con seat aziendale Team/Enterprise | Endpoint interno `claude.ai/api/organizations/{orgId}/usage` con il proprio cookie di sessione, oppure lettura locale se usa Claude Code |
 | **GitHub Copilot** | **Sì con piano personale** · **Solo con workaround non ufficiale se il seat è assegnato dall'azienda** | Piano personale: endpoint ufficiale `premium_request/usage`. Seat aziendale: nessun endpoint pubblico self-service; unica fonte reale è l'endpoint interno non documentato `copilot_internal/user` (stesso usato dall'indicatore quota in VS Code) |
-| **OpenAI / Codex** | **Sì**, per l'account ChatGPT (verificato con Plus) | Endpoint interno `chatgpt.com/backend-api/wham/usage` con l'access token della propria sessione web chatgpt.com (login integrato, Google compreso). Codex CLI non necessaria |
+| **OpenAI / Codex** | **Sì**, per l'account ChatGPT (verificato con Plus) | Endpoint interno `chatgpt.com/backend-api/wham/usage` con l'access token della propria sessione web chatgpt.com (login integrato, Google compreso). Codex CLI non necessaria. *Da #178: tramite il proprio accesso a Codex, `codex app-server` ([CODEX-USAGE-SOURCE](CODEX-USAGE-SOURCE.it.md))* |
+| **GLM Coding Plan di z.ai** | **Sì**, con la chiave API del piano (verificato con Lite) | `GET api.z.ai/api/monitor/usage/quota/limit`, l'API di utilizzo della console, con una chiave *Personal Coding Plan* (§7, #389). Nessuna sessione, nessuna CLI |
 
 Dettagli e fonti sotto.
 
@@ -218,6 +219,42 @@ Free, Pro, Team/Enterprise (scelta del workspace, `ChatGPT-Account-Id`), SSO azi
 ### 6.5 Rischi
 Endpoint interno non documentato, come quello di Claude: può cambiare senza preavviso → `FormatDriftError` e report di drift, come per gli altri provider. Leggere il proprio uso con la propria sessione è lo stesso schema di Claude; nessuna automazione della chat.
 
+## 7. GLM Coding Plan di z.ai — quota del piano con la chiave API del piano (Addendo 2026-12-01, #389)
+
+**Verdetto: VIA.** La quota di un GLM Coding Plan è un normale endpoint JSON letto con la chiave API del piano: nessuna sessione della console, nessuna PTY, nessuna ricostruzione locale. Verificato il 2026-11-29 con un account Lite reale e la sua chiave del piano, mai stampata (ricerca #389; adapter del core #390; app #391). Condizioni lette prima della prima chiamata, come ha insegnato #140.
+
+### 7.1 Da dove arrivano i dati
+`GET https://api.z.ai/api/monitor/usage/quota/limit` con la chiave in `Authorization` (nuda o `Bearer`), `Accept-Language: en-US,en`. È l'API di utilizzo della console, quella che legge il plugin ufficiale di z.ai ([zai-org/zai-coding-plugins](https://github.com/zai-org/zai-coding-plugins), `plugins/glm-plan-usage/skills/usage-query-skill/scripts/query-usage.mjs`, Apache-2.0, citato nella documentazione ufficiale come plugin di query dell'utilizzo per Claude Code); non è né nella reference delle API né in `openapi.json`. Risposta del 2026-11-29 (piano Lite):
+
+```json
+{ "code": 200, "msg": "Operation successful", "success": true,
+  "data": { "level": "lite",
+    "limits": [
+      { "type": "CREDIT_LIMIT", "unit": 3, "number": 5, "usage": 2000,  "currentValue": 271, "remaining": 1728, "percentage": 13, "nextResetTime": 1795989661525 },
+      { "type": "CREDIT_LIMIT", "unit": 6, "number": 1, "usage": 10000, "currentValue": 965, "remaining": 9034, "percentage": 9,  "nextResetTime": 1796519274984 } ] } }
+```
+
+- `level`: il piano (`lite`; `pro`/`max` dedotti dai nomi dei piani).
+- Una voce `limits[]` per finestra, riconosciuta per `(type, unit, number)`, mai per posizione: `CREDIT_LIMIT (3, 5)` è la finestra dei crediti di 5 ore (si è azzerata 4,5 h dopo la lettura, cioè 5 h dopo il primo consumo nella finestra), `CREDIT_LIMIT (6, 1)` quella settimanale (6,3 giorni dopo la lettura, sulla cadenza di 7 giorni dall'ordine). `usage` è il totale della finestra, `currentValue` il valore usato (un intero: il valore esatto è arrotondato, quindi `remaining` non è sempre `usage − currentValue`, e la percentuale si calcola come `currentValue / usage`, mai leggendola dall'intero `percentage`), `nextResetTime` il reset in millisecondi epoch.
+- Gli errori arrivano come **HTTP 200 con un corpo**: senza header → `{"code":1001,"msg":"Authentication parameter not received in Header, unable to authenticate","success":false}`; chiave sbagliata → `{"code":401,"msg":"token expired or incorrect","success":false}`. `success` e `code` si leggono prima della riga di stato.
+- Esistono due endpoint fratelli, non necessari per la quota: `GET /api/monitor/usage/model-usage?startTime=…&endTime=…` (token orari per modello) e `…/tool-usage` (chiamate MCP orarie); tempi come `yyyy-MM-dd HH:mm:ss` locali.
+
+### 7.2 Piani e finestre (documentazione ufficiale)
+[Overview §Usage](https://docs.z.ai/devpack/overview#usage-instruction): "Each plan is subject to both a 5-hour usage limit and a weekly usage limit" — Lite 2.000 / 10.000 crediti, Pro 12.000 / 60.000, Max 28.000 / 140.000; "5-hour credits: dynamically refreshed; credit quota resets 5 hours after consumption"; "weekly credits: activated upon subscription; resets every 7 days". La lettura reale corrisponde (2.000 e 10.000). Gli strumenti MCP (Web Search, Web Reader, Zread, Vision) sono "calculated and deducted in credits" come i modelli ([FAQ §MCP Call](https://docs.z.ai/devpack/faq#mcp-call)): dalla revisione dei crediti del 2026-07-30 ([annuncio](https://docs.z.ai/devpack/notice/usage-revision)) **non c'è finestra mensile** sugli attuali piani individuali. La voce `TIME_LIMIT` "MCP usage (1 month)" che leggono gli strumenti più vecchi appartiene ai piani legacy (prima dei crediti), dove MCP aveva un conteggio mensile di chiamate.
+
+### 7.3 La chiave
+[API Key Management Guide](https://docs.z.ai/devpack/notice/api-key-management): dal 2026-10-16 la chiave del Coding Plan è un tipo distinto, creato sotto *API Keys → Personal Coding Plan*; una chiave Standard non tocca il piano. L'endpoint della quota ha risposto con la chiave del piano. Leggere la chiave dalla configurazione di un altro strumento (`~/.claude/settings.json`, `~/.pi/agent/auth.json`) è stato scartato: la stessa regola di Codex (#178), mai leggere i file di credenziali di un altro strumento. La chiave si digita nelle Impostazioni e il core la tiene nel keyring dell'OS (`glm/<id account>`), mai nei file dell'app.
+
+### 7.4 Condizioni d'uso
+[Subscriptions, Fees, and Payment §4](https://docs.z.ai/legal-agreement/subscription-terms#4-usage-rules): le restrizioni riguardano il *consumo* della quota del piano — "only used within officially supported tools", non "for general-purpose API access", solo uso personale, nessuna condivisione dell'account. Leggere il monitor di utilizzo non consuma quota ed è ciò che fa il plugin ufficiale: **dedotto** permesso. [Terms of Use §II](https://docs.z.ai/legal-agreement/terms-of-use#ii-registration-and-security): "do not expose your key(s) in browser or other client-side code" → la chiave resta nel keyring dell'OS tramite il core, mai nel renderer né nello store (#289, opzione 1). Nulla trovato che vieti a un'app desktop di leggere l'endpoint di monitoraggio con la chiave dell'utente; **non verificato** che z.ai lo dichiari esplicitamente.
+
+### 7.5 Non verificato, e rischi
+- Una chiave Standard (non del piano) contro l'endpoint: cosa risponda è ignoto (il core mappa un codice di fallimento sconosciuto su `unavailable`, una risposta senza finestre su `format_drift`).
+- Chiavi dei Team Plan: un tipo di chiave diverso con regole per i posti; il plugin supporta solo i piani individuali.
+- Livelli `pro` e `max` e i loro totali: letti dalla documentazione, non da una risposta reale.
+- L'endpoint è cambiato una volta senza preavviso (luglio 2026, da token a crediti): un cambio di formato è il rischio reale, coperto da `format_drift` e dalla bozza di drift come per ogni provider.
+- bigmodel.cn (la piattaforma di Zhipu in Cina): gli stessi percorsi su `open.bigmodel.cn` secondo il plugin, host e account diversi, fuori ambito (#393).
+
 ## Fonti
 
 **Claude / Anthropic**
@@ -246,6 +283,15 @@ Endpoint interno non documentato, come quello di Claude: può cambiare senza pre
 - [navikt/copilot issue #111](https://github.com/navikt/copilot/issues/111)
 - [GitHub Community Discussion #178117 — copilot_internal/user](https://github.com/orgs/community/discussions/178117)
 - [Fail-Safe/CopilotPremiumUsageMonitor](https://github.com/Fail-Safe/CopilotPremiumUsageMonitor)
+
+**GLM Coding Plan di z.ai (Addendo 2026-12-01, §7)**
+- [GLM Coding Plan — Overview, §Usage](https://docs.z.ai/devpack/overview#usage-instruction)
+- [GLM Coding Plan — FAQ, §MCP Call](https://docs.z.ai/devpack/faq#mcp-call)
+- [GLM Coding Plan — Annuncio dell'aggiornamento dei piani (revisione dei crediti, 2026-07-30)](https://docs.z.ai/devpack/notice/usage-revision)
+- [GLM Coding Plan — API Key Management Guide](https://docs.z.ai/devpack/notice/api-key-management)
+- [z.ai — Subscriptions, Fees, and Payment, §4 Usage rules](https://docs.z.ai/legal-agreement/subscription-terms#4-usage-rules)
+- [z.ai — Terms of Use, §II Registration and Security](https://docs.z.ai/legal-agreement/terms-of-use#ii-registration-and-security)
+- [zai-org/zai-coding-plugins — plugin glm-plan-usage](https://github.com/zai-org/zai-coding-plugins)
 
 **OpenAI / Codex (Addendum 2026-10-18, §6)**
 - [openai/codex#54219 — token sharing cannot read plan usage](https://github.com/openai/codex/issues/54219)
