@@ -50,10 +50,12 @@ export const en = {
   'widget.chart.today': 'Today',
 
   // --- Widget: metrics -------------------------------------------------------
-  'widget.metric.efficiency': 'Efficiency index',
-  'widget.metric.efficiencyBelow': 'below the ideal pace',
-  'widget.metric.efficiencyAbove': 'above the ideal pace',
-  'widget.metric.efficiencyNegligible': 'usage negligible so far',
+  'widget.metric.pace': 'Pace',
+  'widget.metric.paceHint': 'of the ideal pace',
+  'widget.metric.paceNegligible': 'usage negligible so far',
+  'widget.metric.paceHelp': 'Your average pace since the period started, as a share of the even pace that uses the whole quota by the reset: 100% is on pace, more is faster, less is slower.',
+  'widget.metric.consistency': 'Consistency',
+  'widget.metric.consistencyHelp': 'How close each recent working day stayed to its share of the quota: five stars near it every day, fewer both when over and when under.',
   'widget.metric.today': 'Today: used / budget',
   'widget.metric.todayHelp': "Today's consumption against today's budget: what was left this morning spread over the working days until renewal. Below: what is left now per working day, next to the even share of the period.",
   'widget.metric.todayLeft': '{value} left today',
@@ -69,11 +71,11 @@ export const en = {
   'widget.metric.autonomy': 'Estimated autonomy',
   'widget.metric.peakAvg': 'Daily peak / average',
   'widget.metric.streak': 'Streak under budget',
-  'widget.rating.aria': 'Efficiency rating',
-  'widget.rating.label': 'Rating ({days}d)',
+  'widget.rating.aria': 'Consistency rating',
+  'widget.rating.label': 'last {days}d',
   'widget.rating.notApplicable': 'not applicable to such short windows',
   'widget.rating.insufficient': 'not enough data',
-  'widget.rating.avgRatio': 'Average ideal/actual ratio: {ratio}',
+  'widget.rating.deviation': 'Average distance from the daily share: {percent}',
 
   // --- Widget: tip of the day + local insights -------------------------------
   'widget.tips.title': 'Tip of the day',
@@ -92,7 +94,7 @@ export const en = {
 
   // --- Tips (budget.generateDailyTip keys) -----------------------------------
   'tips.autonomy': 'At the current pace {window} would last about {autonomyDays} working days, but {daysToReset} are left until renewal: you need a pace about {reductionPercent}% lower to make it.',
-  'tips.rating': 'Rating {stars}/5 on {window} over the last days (average ideal/actual ratio {avgRatio}): there is room for a longer session today.',
+  'tips.unused': 'At this pace about {unusedPercent}% of {window} will go unused by the reset: there is room for longer sessions.',
   'tips.nearReset': '{days} days left until {window} renews and you are already at {utilization}%: consider consolidating the remaining requests before the reset.',
   'tips.nearResetToday': 'Less than a day until {window} renews and you are already at {utilization}%: consider consolidating the remaining requests before the reset.',
   'tips.cause': 'On days when you use more {window} quota, {highPercent}% of tokens are produced with context over 150k (vs {lowPercent}% on other days, over {days} days): reducing context (/clear between tasks, /compact) lowers the cost of each turn.',

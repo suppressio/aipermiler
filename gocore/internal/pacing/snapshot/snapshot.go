@@ -116,6 +116,9 @@ type WindowSnapshot struct {
 	HasUnitsToReset bool
 	Efficiency      float64
 	HasEfficiency   bool
+	// PacePercent is π (D-3.30), shown in place of the efficiency since HYP#67.
+	PacePercent    float64
+	HasPacePercent bool
 	// Baseline is today's x0 (§7).
 	Baseline    float64
 	HasBaseline bool
@@ -242,6 +245,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	if hasUnits {
 		snap.Units, totalUnits = &units, units.Total
 		snap.Efficiency, snap.HasEfficiency = pace.Efficiency(x, units.Total, units.Elapsed)
+		snap.PacePercent, snap.HasPacePercent = pace.PercentOfIdeal(x, units.Total, units.Elapsed)
 	}
 	if resetAhead {
 		snap.UnitsToReset, snap.HasUnitsToReset = unitsToReset(period, units, hasUnits, now, loc, set.Schedule, worked)
@@ -407,9 +411,10 @@ func gauge(snap *WindowSnapshot, ideal float64, hasIdeal bool) {
 }
 
 func tip(snap WindowSnapshot, draw float64) *advice.Tip {
-	in := advice.TipInput{Used: snap.Used, Rating: snap.Rating, DaysToReset: snap.DaysToReset, HasDaysToReset: snap.HasDaysToReset}
+	in := advice.TipInput{Used: snap.Used, DaysToReset: snap.DaysToReset, HasDaysToReset: snap.HasDaysToReset}
 	if s := snap.Summary; s != nil {
 		in.Preliminary, in.Autonomy, in.HasAutonomy, in.WorkingUnitsToReset = s.Preliminary, s.Autonomy, s.HasAutonomy, s.WorkingUnitsToReset
+		in.Projection, in.HasProjection = s.Projection, s.HasPace
 	}
 	if c := snap.Cause; c != nil {
 		in.Cause = &advice.Cause{HighPercent: float64(c.HighDaysHighContextPercent), LowPercent: float64(c.LowDaysHighContextPercent), Days: c.DaysCompared}

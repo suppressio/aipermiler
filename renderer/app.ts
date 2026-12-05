@@ -211,18 +211,6 @@ function formatPercent(value: number | null | undefined): string {
 // Same as budget.NEGLIGIBLE_UTILIZATION (the renderer tsconfig is isolated).
 const NEGLIGIBLE_UTILIZATION = 0.1;
 
-function formatEfficiency(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '--';
-  return formatNumber(value, 2);
-}
-
-// The raw efficiencyIndex value (e.g. "1.75") is not self-explanatory (user
-// feedback). >= 1 = consuming less than the ideal pace (good), < 1 = more than
-// sustainable (risk) — see budget.efficiencyIndex.
-function formatEfficiencyHint(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '';
-  return value >= 1 ? t('widget.metric.efficiencyBelow') : t('widget.metric.efficiencyAbove');
-}
 
 // Hours and minutes ("1 h 36 min"), for windows of a few hours (budget.hourlyOutlook).
 function formatHours(hours: number): string {
@@ -260,7 +248,7 @@ function formatTip(tip: DailyTip, win: QuotaWindow, provider: ProviderId): strin
   switch (tip.key) {
     case 'none': return '';
     case 'autonomy': return t('tips.autonomy', params);
-    case 'rating': return t('tips.rating', params);
+    case 'unused': return t('tips.unused', params);
     case 'nearReset': return t('tips.nearReset', params);
     case 'nearResetToday': return t('tips.nearResetToday', params);
     case 'cause': return t('tips.cause', params);
@@ -573,13 +561,13 @@ function starIcon(filled: boolean): SVGSVGElement {
   return svg;
 }
 
-// Star rating (winSnap.efficiencyRating): how consistently usage stayed close to
-// the ideal pace over `chartDays` (7 or 30, the same view as the chart — see
-// budget.efficiencyRating). Kept next to "Efficiency index" in index.html: same
-// concept on a different horizon (user feedback).
-function renderEfficiencyRating(winSnap: QuotaWindowSnapshot | undefined, chartDays: number): void {
-  const starsContainer = byId('efficiency-rating-stars', HTMLDivElement);
-  const labelEl = byId('efficiency-rating-label', HTMLSpanElement);
+// Consistency stars (winSnap.efficiencyRating, D-3.22, HYP#67): how close each working
+// day stayed to its share over `chartDays` (7 or 30, the same view as the chart),
+// symmetric: fewer stars both over and under. Next to the pace (index.html): the same
+// concept on a different horizon.
+function renderConsistency(winSnap: QuotaWindowSnapshot | undefined, chartDays: number): void {
+  const starsContainer = byId('consistency-stars', HTMLDivElement);
+  const labelEl = byId('consistency-label', HTMLSpanElement);
   starsContainer.innerHTML = '';
   starsContainer.removeAttribute('title');
 
@@ -596,7 +584,7 @@ function renderEfficiencyRating(winSnap: QuotaWindowSnapshot | undefined, chartD
   }
 
   labelEl.textContent = t('widget.rating.label', { days: chartDays });
-  starsContainer.title = t('widget.rating.avgRatio', { ratio: formatNumber(rating.avgRatio, 2) });
+  starsContainer.title = t('widget.rating.deviation', { percent: formatPercent(rating.avgRatio * 100) });
   for (let i = 1; i <= 5; i++) starsContainer.appendChild(starIcon(i <= rating.stars));
 }
 
@@ -845,7 +833,7 @@ function setMetricVisible(id: string, visible: boolean): void {
 
 function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
   const hourly = winSnap?.hourly ?? null;
-  for (const id of ['metric-today', 'metric-efficiency']) setMetricVisible(id, hourly === null);
+  for (const id of ['metric-today', 'metric-pace', 'consistency-stars']) setMetricVisible(id, hourly === null);
   // Peak/average and streak only once they say something (renderer/visibility.ts).
   const stats = winSnap?.deltaStats;
   const todayKey = localDateKey(new Date());
@@ -922,7 +910,7 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
     byId('current-label').textContent = t('widget.noAccount');
     delete byId('current-label').dataset.account;
     renderInstantGauge(undefined);
-    renderEfficiencyRating(undefined, chartDays);
+    renderConsistency(undefined, chartDays);
     renderLocalInsights(undefined);
     setTipsVisible(true);
     byId('tips-text').textContent = t('widget.tips.waiting');
@@ -964,16 +952,20 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
   byId('current-label').dataset.account = account.label;
 
   renderInstantGauge(winSnap);
-  renderEfficiencyRating(winSnap, chartDays);
+  renderConsistency(winSnap, chartDays);
   renderLocalInsights(account);
   renderTokenYield(winSnap);
 
-  byId('metric-efficiency').textContent = formatEfficiency(winSnap?.efficiencyIndex ?? null);
-  // budget.efficiencyIndex is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
+  // The pace percent (D-3.30, HYP#67): 100 on the ideal, on the pace scale around it.
+  const pacePercent = winSnap?.pacePercent ?? null;
+  const paceEl = byId('metric-pace');
+  paceEl.textContent = pacePercent === null ? '--' : `${formatNumber(pacePercent, 0)}%`;
+  applyPaceTone(paceEl, paceTone(pacePercent, 100));
+  // The pace is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
   const negligible = winSnap?.redistribution != null && utilization !== null && utilization < NEGLIGIBLE_UTILIZATION;
-  byId('metric-efficiency-hint').textContent = negligible
-    ? t('widget.metric.efficiencyNegligible')
-    : formatEfficiencyHint(winSnap?.efficiencyIndex ?? null);
+  byId('metric-pace-hint').textContent = negligible
+    ? t('widget.metric.paceNegligible')
+    : pacePercent === null ? '' : t('widget.metric.paceHint');
   renderTodayBudget(winSnap);
   renderPeriodMetrics(winSnap);
 

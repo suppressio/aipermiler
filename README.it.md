@@ -129,10 +129,10 @@ Quanto hai usato oggi rispetto al **budget di oggi**: quello che restava stamatt
 
 Sotto: la quota che resta per giorno lavorativo da ora in poi, accanto a quella ideale, e quanto ti resta oggi o di quanto sei oltre.
 
-### Indice di efficienza e rating
+### Ritmo e costanza
 
-- **Indice di efficienza**: il ritmo ideale diviso per il tuo ritmo reale dall'inizio del periodo, sui giorni lavorativi. Sopra 1 stai usando meno del ritmo ideale, sotto 1 di più.
-- **Stelle** (sull'intervallo del grafico): quanto ogni giorno è rimasto vicino alla sua quota ideale. 5 stelle: in media hai usato due terzi della quota o meno; 3 stelle: circa la quota; 1 stella: molto oltre.
+- **Ritmo**: il tuo ritmo medio dall'inizio del periodo, sui giorni lavorativi, rispetto al ritmo costante che usa tutta la quota entro il reset. 100% è in linea, 120% è il 20% più veloce, 80% più lento. Colorato come il valore principale, attorno al 100%.
+- **Costanza** (stelle, sull'intervallo del grafico): quanto ogni giorno lavorativo è rimasto vicino alla sua quota, nelle due direzioni. Per ogni giorno la distanza dalla quota conta fino al 100% (un giorno senza uso è lontano quanto un giorno al doppio della quota), poi la media: 5 stelle fino al 10%, 4 fino al 25%, 3 fino al 50%, 2 fino al 75%, 1 oltre. Passando il mouse sulle stelle leggi la distanza media.
 
 ### Previsionale
 
@@ -156,12 +156,12 @@ Giorni completi consecutivi, fino a ieri, rimasti entro il loro budget: gli stes
 
 ### Consigli
 
-Compaiono solo quando aggiungono qualcosa che i numeri sopra non dicono: finiresti prima del reset (e di quanto rallentare), un buon rating che lascia spazio a una sessione più lunga, una quota quasi esaurita vicino al reset, oppure (con gli insight locali) un legame tra i tuoi giorni più pesanti e i contesti molto lunghi.
+Compaiono solo quando aggiungono qualcosa che i numeri sopra non dicono: finiresti prima del reset (e di quanto rallentare), a questo ritmo parte della quota resterebbe inutilizzata (previsionale sotto il 95%), una quota quasi esaurita vicino al reset, oppure (con gli insight locali) un legame tra i tuoi giorni più pesanti e i contesti molto lunghi.
 
 ### Colori
 
 - **Valore principale e barre delle finestre** dicono se sei in linea con il ritmo, non quanto hai usato: restano neutri quando sei dove dovresti essere oggi, diventano **arancioni** e poi **rossi** quando sei avanti (stai usando la quota troppo in fretta), **blu** e poi **viola** quando sei indietro (parte della quota resterebbe inutilizzata). Il colore è pieno a 5 punti da dove dovresti essere. Una tacca sottile su ogni barra segna quel punto, e passando il mouse sulla barra o sul valore principale lo leggi ("Ideale oggi: 46%"): la parte del tempo di lavoro del periodo già trascorsa. Una finestra senza periodo noto (senza inizio o senza reset) non è colorata.
-- **Previsionale** segue la stessa scala attorno al 100%: neutro quando useresti esattamente tutta la quota entro il reset, rosso sopra, viola sotto. Nessun colore finché è una stima preliminare.
+- **Previsionale** e **Ritmo** seguono la stessa scala attorno al 100%: neutro quando useresti esattamente tutta la quota entro il reset, rosso sopra, viola sotto. Nessun colore finché è una stima preliminare.
 - La barra di una finestra a rischio o esaurita resta rossa qualunque sia il ritmo.
 - **Oggi: usato / budget** diventa **arancione** quando hai usato la soglia di allarme del budget di oggi (l'80% di default) e **rosso** solo quando lo superi.
 - **Le barre del grafico** sono rosse quando quel giorno ha superato il suo budget (la linea tratteggiata).

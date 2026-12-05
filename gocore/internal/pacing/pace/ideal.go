@@ -62,3 +62,14 @@ func RollingIdealUsed(hoursLeft float64, periodLengthHours int) (float64, bool) 
 	}
 	return min(100, max(0, 100*(1-hoursLeft/float64(periodLengthHours)))), true
 }
+
+// PercentOfIdeal returns π = 100 × (x / E) / s = 100 / idx (D-3.30): the actual
+// period-average pace as a share of the ideal one, 100 on it, over 100 faster.
+// It is false where the efficiency is (HYP#67).
+func PercentOfIdeal(used, totalUnits, elapsedUnits float64) (float64, bool) {
+	idx, ok := Efficiency(used, totalUnits, elapsedUnits)
+	if !ok || idx <= 0 {
+		return 0, false
+	}
+	return 100 / idx, true
+}

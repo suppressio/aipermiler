@@ -620,7 +620,7 @@ func TestRegressionCases(t *testing.T) {
 		today(t, &in, 57.04, time.Time{})
 		shown(t, "B-2 used today", build(t, in).UsedToday, true, 0.00, 2)
 	})
-	t.Run("#64 R-1 the rating tip states the rating's average", func(t *testing.T) {
+	t.Run("#67 R-1 TP-5 symmetric rating; the tip under the ideal states the projection", func(t *testing.T) {
 		t.Parallel()
 		loc := rome(t)
 		in := scenario(t, at(t, time.October, 20, 10, 0), 36)
@@ -634,16 +634,17 @@ func TestRegressionCases(t *testing.T) {
 		if w.Rating == nil {
 			t.Fatal("no rating")
 		}
-		if w.Rating.Stars != 4 {
-			t.Errorf("stars = %d, want 4", w.Rating.Stars)
+		if w.Rating.Stars != 2 {
+			t.Errorf("stars = %d, want 2 (four before #67)", w.Rating.Stars)
 		}
-		shown(t, "avg", w.Rating.Average, true, 1.26, 2)
-		if w.Tip == nil || w.Tip.Key != advice.TipRating {
-			t.Fatalf("tip = %+v, want rating", w.Tip)
+		shown(t, "avg", w.Rating.Average, true, 0.52, 2)
+		if w.Summary == nil || w.Summary.Projection >= 95 {
+			t.Fatalf("summary = %+v, want a projection under 95", w.Summary)
 		}
-		if w.Tip.Params["average"] != w.Rating.Average {
-			t.Errorf("tip avgRatio %v != rating avgRatio %v", w.Tip.Params["average"], w.Rating.Average)
+		if w.Tip == nil || w.Tip.Key != advice.TipUnused {
+			t.Fatalf("tip = %+v, want unused", w.Tip)
 		}
+		exact(t, "unused", w.Tip.Params["unused"], 100-w.Summary.Projection)
 	})
 	t.Run("#72 G-12 the target stays at the even share near the reset", func(t *testing.T) {
 		t.Parallel()

@@ -116,7 +116,9 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.3 Efficiency index
 
-**D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours.
+**D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours. Not shown since HYP#67, which replaced it with D-3.30 (the service still sends it, for older apps).
+
+**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. Coloured on the pace scale with ideal 100 (§3.18).
 
 ### 3.4 Recent pace and blended pace
 
@@ -254,18 +256,18 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 ### 3.11 Rating (consistency)
 
 **D-3.21 Daily delta** of a completed day: `x_end − x₀` of that day (pp), null when negative (reset in between, not attributable); the day's baseline when recorded, otherwise the previous day's last value. **Ideal share of the day** `s × u(day)`.
-**D-3.22 Rating**: over the last 7 or 30 completed days with an ideal share > 0 and a delta: per day `r = min(3, share / delta)` (3 when `delta = 0`), `avg = mean(r)`, stars `5` if `avg ≥ 1.5`, `4` if `≥ 1.1`, `3` if `≥ 0.9`, `2` if `≥ 0.6`, else `1`. Days off are excluded. **No rating** (null) when there is no usable day, **no consumption at all** on the rated days, or the window is rolling hours or without pacing. Today is never rated.
+**D-3.22 Rating (consistency)**: over the last 7 or 30 completed days with an ideal share > 0 and a delta: per day the deviation from the share `e = min(1, |delta − share| / share)` (so a day without use and a day at twice the share both give 1: the rating is **symmetric**, it no longer rewards saving, HYP#67), `avg = mean(e)`, stars `5` if `avg ≤ 0.10`, `4` if `≤ 0.25`, `3` if `≤ 0.50`, `2` if `≤ 0.75`, else `1`. Days off are excluded. **No rating** (null) when there is no usable day, **no consumption at all** on the rated days, or the window is rolling hours or without pacing. Today is never rated.
 
 | # | Input | Expected |
 |---|---|---|
-| R-1 | share 4.55; deltas 2.0, 4.55, 9.1 | ratios 2.275, 1, 0.5; avg 1.26 → **4 stars** |
+| R-1 | share 4.55; deltas 2.0, 4.55, 9.1 | deviations 0.56, 0, 1; avg 0.52 → **2 stars** (4 before HYP#67, which rewarded the saving) |
 | R-2 | deltas 0, 0 | no rating (nothing consumed) |
-| R-3 | deltas 0, 1.0 (share 4.55) | ratios 3, 3 (capped) → avg 3, 5 stars |
-| R-4 | a reset day (delta null) among two normal days | the reset day is ignored |
-| R-5 | avg 1.5 / 1.1 / 0.9 / 0.6 / 0.59 | 5 / 4 / 3 / 2 / 1 stars |
+| R-3 | deltas 0, 1.0 (share 4.55) | deviations 1, 0.78 → avg 0.89, 1 star |
+| R-4 | a reset day (delta null) among two days on the share | the reset day is ignored: avg 0, 5 stars |
+| R-5 | avg 0.10 / 0.25 / 0.50 / 0.75 / 0.76 | 5 / 4 / 3 / 2 / 1 stars |
 | R-6 | a Saturday with use 3.0 | excluded (share 0) |
-
-(#67 replaces the efficiency index and the stars with a new reading of consistency; this table describes what is shown today and is the place to put the new definition's cases.)
+| R-10 | share 10; deltas 9, 11, 10, 12, 8 | deviations 0.1, 0.1, 0, 0.2, 0.2; avg 0.12 → **4 stars** |
+| R-11 | share 4.55; deltas 0 and 13.65 (three times the share) | both deviations capped at 1: as far from the ideal under as over |
 
 ### 3.12 Chart, peak/average, streak
 
@@ -300,7 +302,7 @@ Projection and autonomy rest on `E` working units; below **2** they are flagged 
 | P-3 | S on 10-01 09:00, x = 0 | E = 0, p null, proj = 0, a = ∞ (hidden), preliminary |
 | P-4 | S, x = 100 | a = 0 |
 | P-5 | S, x = 0.05 | efficiency index null (< 0.1) |
-| P-6 | S, x = 60 | efficiency index = 4.545 / 4.486 = **1.01** |
+| P-6 | S, x = 60 | efficiency index = 4.545 / 4.486 = **1.01**; pace percent π = 100 × 60 / 60.80 = **98.7** |
 | P-7 | S, x = 103 | p = 7.70, proj = 169.4 (uncapped); verdict exhausted wins |
 
 ### 3.14 Tips
@@ -310,7 +312,7 @@ A tip is **data** (`{ key, params }`); the candidates are those whose condition 
 | Key | Condition | Params |
 |---|---|---|
 | `autonomy` | not preliminary, `x < 100`, `0 < a < R` (finite), and the displayed reduction is **between 1 % and 99 %** | `a`, `R`, `reduction = (1 − a / R) × 100` |
-| `rating` | stars ≥ 4 | stars, avg |
+| `unused` | not preliminary, `x < 100`, a projection (§3.5, not rolling hours) under **95** | `unused = 100 − proj` (HYP#67: replaces the `rating` tip, which praised saving next to a red projection) |
 | `nearReset` / `nearResetToday` | days to reset ≤ 2 (< 1 → *today*, matching the text "less than a day"; the TypeScript code uses calendar days = 0) and `x ≥ 70` | days, `x` |
 | `cause` | consumption cause is clear (§3.15) | percentages, days |
 
@@ -320,7 +322,10 @@ A tip is **data** (`{ key, params }`); the candidates are those whose condition 
 | TP-2 | a = 0 (x = 100) | no `autonomy` tip (§8, #73) |
 | TP-3 | a = 0.04, R = 8.6 (reduction 99.5 → 100) | no `autonomy` tip |
 | TP-4 | a = 8.58, R = 8.6 (reduction 0.23 → 0) | no `autonomy` tip |
-| TP-5 | stars 3 | no `rating` tip |
+| TP-5 | proj 94 | `unused`, 6 % |
+| TP-10 | proj 95 | no `unused` tip |
+| TP-11 | preliminary, proj 50 | no `unused` tip |
+| TP-12 | proj 109.8, 5 stars (the case of HYP#67) | no `unused` tip, no praise of the rating |
 | TP-6 | x = 72, 2 days / 0 days to reset | `nearReset` / `nearResetToday` |
 | TP-7 | x = 69, 1 day to reset | no tip |
 | TP-8 | preliminary | no `autonomy` tip |
@@ -448,7 +453,7 @@ Rules: a computation **reads** state and never writes it; the snapshot sent to t
 | #72 | the gauge target reached 331 %/h near the reset (remaining quota over a handful of working hours) | **G-12**, E2 | T = 0.57 (the even share), not 331; C = 331 is the ceiling only |
 | #73 | the advice asked for "a pace 100 % lower" on an exhausted quota | **TP-2**, TP-3, E3 | no tip |
 | HYP#78 | a rolling 7-day window was shifted to midnight: the first hour counted as a whole day and the last 23 hours were dropped | **T-15**: Wed 14/10 23:00 → Wed 21/10 23:00 local; now Sat 17/10 18:38, schedule disabled | elapsed **2.82** days, remaining **4.18**, replacing 3.78 / 3.22; full precision 4058/1440 and 6022/1440 |
-| #67 | efficiency index and stars replaced shortly after being introduced | R-1…R-6, P-6 | redefined by #67 against this table |
+| #67 | efficiency index read backwards, stars rewarding saving, a rating tip next to a red projection | R-1…R-11, P-6, TP-5, TP-12 | pace percent (D-3.30), symmetric consistency (D-3.22), `unused` tip |
 | #361 | after a 5-hour window reset the instant pace read 0 for about an hour while consumption went on (anchor before the reset, negative delta clamped to 0) | **G-5**, G-14…G-17 | the pace restarts from the first sample after the reset; null until it has a second sample 5 minutes away |
 
 ---
@@ -472,6 +477,7 @@ Found while writing the model; each becomes a failing case and an item of the re
 13. **Rating from rounded values**: `efficiencyRating` takes the daily deltas and shares rounded to 0.01 (`dailyDeltas`), then averages their ratios (I-4): `avgRatio` differs in the second decimal and a star can flip at an edge. Found by the parity comparison (#325). — fixed (#165): the Go `advice.Rate` works on exact values; The app shows the Go value since #341; `budget.ts` stays only for the parity script.
 14. **Recent pace over whole local days on rolling windows**: `recentPacePerUnit` gives the day a rolling window started a whole unit and also counts days before its start, so one hour of the first day with no use pulls the recent pace down (HYP#78: RP-1 gives 7 instead of 10.29, RP-2 4.67 instead of 8.64). Implemented in the Go `pace` package (D-3.7); The app shows the Go value since #341; `budget.ts` stays only for the parity script. The other side, intended: right after a rolling reset the previous window's days no longer damp the pace, so until two days inside the window are complete projection and autonomy rest on the period average alone (the verdict and tips are preliminary meanwhile, E < 2). — fixed (#78)
 15. **Instant pace after a reset**: `instantaneousRate` clamps the negative delta to 0, so the pace reads 0 for about an hour after every reset of a 5-hour window (G-5 gives 0 instead of 3). Implemented in the Go `pace` package (D-3.11); The app shows the Go value since #341; `budget.ts` stays only for the parity script. — fixed (#361)
+16. **Pace percent, consistency, `unused` tip** (HYP#67): `budget.ts` keeps the efficiency index, the old rating that rewarded saving and the `rating` tip; the parity scenarios list their rating difference. The app shows the Go values; `budget.ts` stays only for the parity script. — intended (#67)
 
 ---
 

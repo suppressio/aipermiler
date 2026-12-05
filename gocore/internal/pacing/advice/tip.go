@@ -8,7 +8,7 @@ type TipKey string
 // The tip keys, as the renderer's dictionary names them.
 const (
 	TipAutonomy       TipKey = "autonomy"
-	TipRating         TipKey = "rating"
+	TipUnused         TipKey = "unused"
 	TipNearReset      TipKey = "nearReset"
 	TipNearResetToday TipKey = "nearResetToday"
 	TipCause          TipKey = "cause"
@@ -35,7 +35,10 @@ type TipInput struct {
 	Autonomy            float64
 	HasAutonomy         bool
 	WorkingUnitsToReset float64
-	Rating              *Rating
+	// Projection is the projection at the reset (D-3.9) of a day-based window;
+	// HasProjection is false without one (rolling hours, no pace).
+	Projection    float64
+	HasProjection bool
 	// DaysToReset is the days to the reset; HasDaysToReset is false when the
 	// reset is unknown.
 	DaysToReset    float64
@@ -44,12 +47,14 @@ type TipInput struct {
 }
 
 const (
-	nearResetDays  = 2
-	nearResetUsed  = 70
-	ratingTipStars = 4
-	minReduction   = 1
-	maxReduction   = 99
-	exhaustedUsed  = 100
+	nearResetDays = 2
+	nearResetUsed = 70
+	// unusedBelow is the projection under which part of the quota would go unused
+	// clearly enough to say so (§3.14, HYP#67).
+	unusedBelow   = 95
+	minReduction  = 1
+	maxReduction  = 99
+	exhaustedUsed = 100
 )
 
 // TipCandidates returns the tips whose condition holds (§3.14). An exhausted
@@ -62,10 +67,10 @@ func TipCandidates(in TipInput) []Tip {
 	if tip, ok := autonomyTip(in); ok {
 		tips = append(tips, tip)
 	}
-	if in.Rating != nil && in.Rating.Stars >= ratingTipStars {
-		tips = append(tips, Tip{Key: TipRating, Params: map[string]float64{
-			"stars": float64(in.Rating.Stars), "average": in.Rating.Average,
-		}})
+	// The rating tip praised saving next to a red projection (HYP#67): the tip
+	// under the ideal now rests on the projection, as the colours do.
+	if !in.Preliminary && in.HasProjection && in.Projection < unusedBelow {
+		tips = append(tips, Tip{Key: TipUnused, Params: map[string]float64{"unused": exhaustedUsed - in.Projection}})
 	}
 	if in.HasDaysToReset && in.DaysToReset <= nearResetDays && in.Used >= nearResetUsed {
 		key := TipNearReset

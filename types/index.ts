@@ -108,7 +108,11 @@ export interface RecentUsageSample {
   used: number;
 }
 
-/** Star efficiency rating (see budget.efficiencyRating), over a moving window of days. */
+/**
+ * Star rating over a moving window of days. Since HYP#67 (D-3.22, the core's snapshot)
+ * it is the consistency: `avgRatio` carries the mean daily distance from the share
+ * (0 on the ideal every day, 1 at most), not budget.ts's ideal/actual ratio any more.
+ */
 export interface EfficiencyRating {
   stars: number;
   avgRatio: number;
@@ -181,7 +185,8 @@ export interface HourlyOutlook {
  * numbers it states; the renderer renders it in the active language.
  */
 export interface DailyTip {
-  key: 'none' | 'autonomy' | 'rating' | 'nearReset' | 'nearResetToday' | 'cause';
+  // 'unused' replaced 'rating' (HYP#67): the tip under the ideal rests on the projection.
+  key: 'none' | 'autonomy' | 'unused' | 'nearReset' | 'nearResetToday' | 'cause';
   params: Record<string, number>;
 }
 
@@ -199,6 +204,10 @@ export interface QuotaWindowSnapshot {
   deltaStats: DeltaStats;
   verdict: WindowVerdict;
   efficiencyIndex: number | null;
+  // The actual period-average pace as a share of the ideal (π, D-3.30, the core's
+  // snapshot): 100 on the ideal, over 100 faster. Shown in place of the efficiency
+  // index since HYP#67.
+  pacePercent: number | null;
   projectedUsage: number | null;
   daysUntilReset: number | null;
   workingDaysUntilReset: number | null;

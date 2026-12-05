@@ -48,6 +48,7 @@ export interface SnapshotWindow {
   daysToReset: number | null;
   workingUnitsToReset: number | null;
   efficiency: number | null;
+  pacePercent: number | null;
   usedToday: number | null;
   todayBudget: number | null;
   paceAlert: boolean;
@@ -127,7 +128,7 @@ function list(value: unknown, what: string): unknown[] {
 const VERDICTS: readonly SnapshotVerdict[] = ['exhausted', 'at-risk', 'behind', 'on-track', 'ahead', 'no-pacing'];
 const REASONS = ['hourly', 'pace', 'ratio', 'autonomy', 'projection'] as const;
 const TRENDS = ['accelerating', 'slowing-down', 'steady'] as const;
-const TIP_KEYS: readonly DailyTip['key'][] = ['none', 'autonomy', 'rating', 'nearReset', 'nearResetToday', 'cause'];
+const TIP_KEYS: readonly DailyTip['key'][] = ['none', 'autonomy', 'unused', 'nearReset', 'nearResetToday', 'cause'];
 
 function parseChartDay(value: unknown, at: string): ChartDay {
   const d = record(value, at);
@@ -164,6 +165,8 @@ function parseWindow(value: unknown, at: string): SnapshotWindow {
     daysToReset: numOrNull(w.daysToReset, `${at}.daysToReset`),
     workingUnitsToReset: numOrNull(w.workingUnitsToReset, `${at}.workingUnitsToReset`),
     efficiency: numOrNull(w.efficiency, `${at}.efficiency`),
+    // Added after v0.6.10 (#67): absent from an older service, read as unknown.
+    pacePercent: w.pacePercent === undefined ? null : numOrNull(w.pacePercent, `${at}.pacePercent`),
     usedToday: numOrNull(w.usedToday, `${at}.usedToday`),
     todayBudget: numOrNull(w.todayBudget, `${at}.todayBudget`),
     paceAlert: bool(w.paceAlert, `${at}.paceAlert`),
@@ -281,8 +284,8 @@ function tipOf(tip: DailyTip | null, wholeDays: number | null): DailyTip {
       return have('autonomy', 'workingUnitsToReset', 'reduction')
         ? { key: tip.key, params: { autonomyDays: round1(n('autonomy')), daysToReset: round1(n('workingUnitsToReset')), reductionPercent: Math.round(n('reduction')) } }
         : none;
-    case 'rating':
-      return have('stars', 'average') ? { key: tip.key, params: { stars: n('stars'), avgRatio: Math.round(n('average') * 100) / 100 } } : none;
+    case 'unused':
+      return have('unused') ? { key: tip.key, params: { unusedPercent: Math.round(n('unused')) } } : none;
     case 'nearReset':
     case 'nearResetToday':
       return have('days', 'used') && wholeDays !== null ? { key: tip.key, params: { days: wholeDays, utilization: round1(n('used')) } } : none;
@@ -314,6 +317,7 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
     deltaStats: { peak: w.stats.peak, avg: w.stats.average, streakUnderBudget: w.stats.streak },
     verdict: verdictOf(w),
     efficiencyIndex: w.efficiency,
+    pacePercent: w.pacePercent,
     projectedUsage: rollingHours ? w.hourly?.projectedAtReset ?? null : w.summary?.projection ?? null,
     // Rolling-hours windows are read in hours (`hourly`), not days.
     daysUntilReset: wholeDays,
@@ -399,6 +403,7 @@ export function accountWithoutPacing(identity: AccountIdentity, result: CoreUsag
     deltaStats: { peak: null, avg: null, streakUnderBudget: null },
     verdict: { kind: window.total !== null && window.used >= window.total ? 'exhausted' : 'no-pacing' },
     efficiencyIndex: null,
+    pacePercent: null,
     projectedUsage: null,
     daysUntilReset: null,
     workingDaysUntilReset: null,

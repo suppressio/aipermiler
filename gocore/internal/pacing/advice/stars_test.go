@@ -10,7 +10,7 @@ import (
 func TestStarsEdges(t *testing.T) {
 	t.Parallel()
 
-	for average, want := range map[float64]int{1.5: 5, 1.4999: 4, 1.1: 4, 1.0999: 3, 0.9: 3, 0.8999: 2, 0.6: 2, 0.59: 1, 0: 1, 3: 5} {
+	for average, want := range map[float64]int{0: 5, 0.1: 5, 0.1001: 4, 0.25: 4, 0.2501: 3, 0.5: 3, 0.5001: 2, 0.75: 2, 0.76: 1, 1: 1} {
 		if got := advice.Stars(average); got != want {
 			t.Errorf("average %v = %d stars, want %d", average, got, want)
 		}

@@ -384,20 +384,11 @@ body.style-transparent-digital .account-tabs button.active {
   opacity: 0.85;
 }
 
-/* Efficiency index + star rating kept together (same concept, two different time
-   windows — user feedback: "they should stay next to the efficiency index"), across
-   the full grid width to make room for the row of stars. */
-.metric-efficiency-block,
+/* Today's budget across the full grid width; pace and consistency side by side below
+   it (HYP#67: the same concept on two horizons, period and last days). */
 .metric-today { grid-column: 1 / -1; }
-.efficiency-rating {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-.efficiency-rating-stars { display: flex; gap: 2px; }
-.efficiency-rating-stars svg { width: 15px; height: 15px; }
-.efficiency-rating-label { font-size: 11px; opacity: 0.65; }
+.consistency-stars { display: flex; gap: 2px; margin: 2px 0 1px; }
+.consistency-stars svg { width: 15px; height: 15px; }
 
 /* Collapsible sections at the bottom: tip of the day (always present) and, as a
    section of its own (user feedback: each one collapsible on its own), local insights

@@ -157,5 +157,14 @@
         }
       ]
     }
-  }
+  },
+  "expectedDifferences": [
+    {
+      "paths": [
+        "windows[0].rating.stars",
+        "windows[0].rating.avgRatio"
+      ],
+      "ref": "§9.16"
+    }
+  ]
 }

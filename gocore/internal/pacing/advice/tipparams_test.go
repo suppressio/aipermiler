@@ -30,10 +30,10 @@ func TestTipParamsMatchContract(t *testing.T) {
 	want := doc.Tips
 
 	inputs := []advice.TipInput{
-		// autonomy, rating, nearReset, cause
+		// autonomy, unused, nearReset, cause
 		{
 			Used: 80, Autonomy: 1, HasAutonomy: true, WorkingUnitsToReset: 2,
-			Rating: &advice.Rating{Stars: 5, Average: 1.6}, DaysToReset: 1.5, HasDaysToReset: true,
+			Projection: 90, HasProjection: true, DaysToReset: 1.5, HasDaysToReset: true,
 			Cause: &advice.Cause{HighPercent: 70, LowPercent: 20, Days: 6},
 		},
 		// nearResetToday
