@@ -306,7 +306,9 @@ say "### asdf"
   asdf plugin add nodejs
   asdf install nodejs "latest:$NODE_MAJOR"
   version=$(asdf list nodejs | tr -d ' *' | tail -n 1)
-  ASDF_NODEJS_VERSION="$version" asdf exec npm install -g @openai/codex @anthropic-ai/claude-code
+  # asdf exec took the runner's own npm (packages outside asdf, seen on the first run):
+  # run the npm of the Node asdf installed, first on PATH so it finds its node.
+  PATH="$HOME/.asdf/installs/nodejs/$version/bin:$PATH" npm install -g @openai/codex @anthropic-ai/claude-code
 ) >"$WORK/asdf.log" 2>&1 || say "(asdf install failed: see asdf.log)"
 manager_checks asdf "$HOME/.asdf/installs/nodejs/[0-9]*"
 rm -rf "$HOME/.asdf"
