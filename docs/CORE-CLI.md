@@ -61,7 +61,7 @@ Discovery order (#219):
 1. Explicit `--claude-bin`: absolute and native, otherwise `unavailable`, without fallback.
 2. `claude` (`claude.exe` on Windows) in the PATH entries, in order. On Windows each entry is also looked into as an npm prefix: `<entry>\node_modules\@anthropic-ai\claude-code\bin\claude.exe`, the binary its `claude.cmd` shim runs (with Node from winget the prefix is Node's own folder, not `%APPDATA%\npm`; verified).
 3. `~/.local/bin/claude`.
-4. Fixed prefixes: on macOS `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, then the npm package under `/usr/local` and `/opt/homebrew`; on Linux the npm package under `/usr/local/lib` and `/usr/lib`; on Windows the npm package under `%APPDATA%\npm` and the winget package under `%LOCALAPPDATA%`.
+4. Fixed prefixes: on macOS `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, then the npm package under `/usr/local` and `/opt/homebrew`; on Linux the npm package under `/usr/local/lib` and `/usr/lib`; on Windows the npm package under `%APPDATA%\npm` and the winget package under `%LOCALAPPDATA%`. Then, on macOS and Linux, the npm package under a Node version manager (nvm, fnm, volta, asdf, mise; the same folders as for Codex, #411).
 5. The native binary of the Claude Code extension of VS Code, VS Code Insiders, Cursor, Windsurf and VS Code Server, newest version first.
 
 Only native binaries qualify: at least 1 MB, never `.js`/`.cjs` (Node is never run), `.exe` on Windows, executable elsewhere. Symlinks are resolved and duplicates skipped. npm 11 no longer runs install scripts by default: without `--allow-scripts=@anthropic-ai/claude-code` the package keeps its small stub instead of the native binary, and that install is skipped (verified on Windows with npm 11.19). On Windows 11 the four layouts were found side by side and each one read both windows: winget, npm, native installer, VS Code extension.
@@ -100,7 +100,9 @@ Discovery, in order:
 2. Native `codex` (`codex.exe` on Windows) in absolute PATH directories, in order; Windows `.cmd`, `.ps1` and extensionless shims are skipped.
 3. macOS fixed prefixes: `/opt/homebrew/bin/codex`, then `/usr/local/bin/codex`.
 4. npm global locations: `NPM_CONFIG_PREFIX`, then `npm_config_prefix` (`lib/node_modules` on Unix, `node_modules` on Windows); Windows `APPDATA/npm/node_modules`; Linux `/usr/lib/node_modules`, `/usr/local/lib/node_modules`, `~/.npm-global/lib/node_modules`; macOS `/usr/local/lib/node_modules`, `/opt/homebrew/lib/node_modules`.
+   Then, on macOS and Linux, npm under a Node version manager (#411), which the service's launchd or systemd `PATH` does not have: `$NVM_DIR` or `~/.nvm` (`versions/node/<v>`), `$FNM_DIR` or `~/.local/share/fnm` and on macOS `~/Library/Application Support/fnm` (`node-versions/<v>/installation`), `$VOLTA_HOME` or `~/.volta` (`tools/image/packages/@openai/codex`), `$ASDF_DATA_DIR` or `~/.asdf` (`installs/nodejs/<v>`), `$MISE_DATA_DIR` or `~/.local/share/mise` (`installs/node/<v>`), newest Node version first within each, `lib/node_modules` under each prefix (`internal/nodemanager`). Windows is left out: the service starts from the Run key with the user's own `PATH`.
 5. Newest numeric `openai.chatgpt-<version>[-<platform>]` extension with a current-OS binary across `~/.vscode`, `.vscode-server`, `.vscode-insiders`, `.cursor`, `.windsurf`, `.vscode-oss` (`extensions/` under each). Uses `bin/linux-<arch>`, `bin/windows-<arch>`, or macOS `bin/macos-<arch>` then `bin/darwin-<arch>`, with `x86_64`/`aarch64`.
+6. macOS: the Codex desktop app's own binary, `/Applications/Codex.app/Contents/Resources/codex`, then the same under `~/Applications` (seen on the Apple Silicon runner, #411).
 
 On Unix, a candidate resolving to `@openai/codex/bin/codex.js` is replaced with the native binary in that package's `node_modules/@openai/<native-package>/vendor/<triple>/bin/`; a missing native binary skips that candidate. Executable headers are checked (ELF, Mach-O or PE for the current OS); shell scripts and other shims are skipped. Neither `node` nor the JS shim is run. Homebrew and Apple Silicon discovery still need real-machine verification (#174).
 
@@ -108,7 +110,7 @@ The read-only handshake is `initialize` → `initialized` → `account/rateLimit
 
 | Condition | Code | Meaning/message |
 |---|---|---|
-| Binary not found | `unavailable` | `Codex CLI or VS Code extension not found; install it or set --codex-bin` |
+| Binary not found (also nothing native at `--codex-bin`) | `unavailable`, reason `not_installed` | `Codex CLI or VS Code extension not found; install it or set --codex-bin` |
 | Signed out (`-32600`, no API key) | `signed_out` | `Sign in with Codex (CLI or extension)` |
 | API-key login | `unavailable` | `Codex is signed in with an API key, which has no subscription quota` |
 | Offline/internal RPC error (`-32603`) | `unavailable` | `codex app-server: <rpc message>`; no fresh values, no partial result |
@@ -218,7 +220,7 @@ All dates are RFC 3339 UTC strings with `Z`, at second precision. All keys of `R
 | `stale` | boolean, success only | Provider returned last known values rather than fresh values. |
 | `staleReason` | `{code, message}`, only when stale | Reason for fallback, using provider error codes. No endpoint or shape here. |
 | `usage` | `RawAccountUsage`, success only | Provider data, without pacing or history. |
-| `error` | object, errors only | Stable `code` and readable `message`; format drift also has `endpoint` and `shape`. Optional `reason` (additive, #149): a known case inside the code, so a client can explain it in the user's language without parsing `message`. Known reasons: `not_connected`, `token_rejected` (with `signed_out`); `enterprise_managed_seat`, `keyring_unavailable`, and for Claude (#180) `not_installed`, `no_subscription`, `usage_credits`, `api_key_question` (with `unavailable`). A client ignores a reason it does not know. |
+| `error` | object, errors only | Stable `code` and readable `message`; format drift also has `endpoint` and `shape`. Optional `reason` (additive, #149): a known case inside the code, so a client can explain it in the user's language without parsing `message`. Known reasons: `not_connected`, `token_rejected` (with `signed_out`); `enterprise_managed_seat`, `keyring_unavailable`, and for Claude (#180) `not_installed`, `no_subscription`, `usage_credits`, `api_key_question` (with `unavailable`); for Codex `not_installed` (#411, with `unavailable`). A client ignores a reason it does not know. |
 | `name`, `version`, `os`, `arch` | strings, version document only | Binary identity, build-time version (default `dev`), Go OS and architecture. |
 
 ### Usage and quota fields

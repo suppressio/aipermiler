@@ -106,6 +106,7 @@ aipermiler/
 │       ├── pacingparity/        ← `cmd/pacingparity` logic (#325): the Go side of the parity comparison with budget.ts (scenario JSON in, normalized readings out)
 │       ├── pacingcheck/         ← `cmd/pacingcheck` logic (#276): every id of docs/PACING.md has a test or fixture in internal/pacing, §9 items fixed or intended; allowlist `gocore/pacing-allowlist.txt`
 │       ├── pathlist/            ← PATH splitting for a given OS (shared by the binary discoveries)
+│       ├── nodemanager/         ← npm global prefixes of the Node version managers (nvm, fnm, volta, asdf, mise) for the Codex and Claude discoveries: the service has launchd's/systemd's PATH (#411)
 │       ├── provider/            ← provider interface and per-run registry factories
 │       ├── refresh/             ← the service's refresh loop (#283): reads accounts through the CLI child, records history and lastGood; `policy/` = port of main/refreshPolicy.ts
 │       └── usage/               ← usage model, JSON contract (write and parse), errors and text rendering

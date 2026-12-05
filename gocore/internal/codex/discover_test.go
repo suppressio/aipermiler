@@ -237,6 +237,41 @@ func TestDiscoveryMacFixedPrefixes(t *testing.T) {
 	assertDiscover(t, tr, "", local)
 }
 
+// npm under a Node version manager and the Codex desktop app are found without the
+// user's shell PATH (#411): the service runs with launchd's or systemd's.
+func TestDiscoveryVersionManagersAndDesktopApp(t *testing.T) {
+	t.Parallel()
+	t.Run("nvm on macOS", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t, "darwin", "arm64")
+		modules := filepath.Join(tr.home, ".nvm", "versions", "node", "v22.12.0", "lib", "node_modules")
+		want := tr.file(t, nativeFile(modules, "codex-darwin-arm64", "aarch64-apple-darwin", "codex"))
+		assertDiscover(t, tr, "", want)
+	})
+	t.Run("fnm on Linux", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t, "linux", "amd64")
+		modules := filepath.Join(tr.home, ".local", "share", "fnm", "node-versions", "v22.0.0", "installation", "lib", "node_modules")
+		want := tr.file(t, nativeFile(modules, "codex-linux-x64", "x86_64-unknown-linux-musl", "codex"))
+		assertDiscover(t, tr, "", want)
+	})
+	t.Run("desktop app on macOS, after every other source", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t, "darwin", "arm64")
+		root := string(filepath.Separator)
+		system := tr.file(t, filepath.Join(root, "Applications", "Codex.app", "Contents", "Resources", "codex"))
+		user := tr.file(t, filepath.Join(tr.home, "Applications", "Codex.app", "Contents", "Resources", "codex"))
+		tr.d.EvalSymlinks = func(p string) (string, error) { return p, nil }
+		assertDiscover(t, tr, "", system)
+		if err := os.Remove(tr.local(system)); err != nil {
+			t.Fatal(err)
+		}
+		assertDiscover(t, tr, "", user)
+		extension := tr.file(t, filepath.Join(tr.home, ".vscode", "extensions", "openai.chatgpt-26.1.0-darwin-arm64", "bin", "macos-aarch64", "codex"))
+		assertDiscover(t, tr, "", extension)
+	})
+}
+
 func TestDiscoveryExtensions(t *testing.T) {
 	t.Parallel()
 	for _, goos := range []string{"linux", "windows", "darwin"} {
@@ -283,9 +318,17 @@ func TestDiscoveryFailure(t *testing.T) {
 	if err == nil || err.Error() != "Codex CLI or VS Code extension not found; install it or set --codex-bin" {
 		t.Fatalf("error = %v", err)
 	}
+	// The reason lets the app point to the account's binary field (#411).
+	var notFound *usage.Error
+	if !errors.As(err, &notFound) || notFound.Reason != "not_installed" {
+		t.Fatalf("error = %#v, want reason not_installed", err)
+	}
 	path := tr.file(t, filepath.Join(tr.root, "codex"))
 	tr.noExec[path] = true
 	assertDiscover(t, tr, path, "")
+	if _, err := codex.DiscoverForTest(tr.d, path); !errors.As(err, &notFound) || notFound.Reason != "not_installed" {
+		t.Fatalf("explicit error = %#v, want reason not_installed", err)
+	}
 }
 
 func TestDiscoverySkipsScripts(t *testing.T) {

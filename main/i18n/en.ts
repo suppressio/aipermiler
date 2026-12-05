@@ -52,6 +52,7 @@ export const en = {
 
   'error.sessionExpired': 'Session expired or invalid — reconnect the account from Settings. ({detail})',
   'error.invalidGithubHost': 'GitHub domain not supported: use github.com or your company domain <name>.ghe.com.',
+  'error.codexNotInstalled': 'Codex was not found on this computer: install it and sign in, or set its path in the account (Settings → Codex binary). In a terminal, `command -v codex` shows where it is.',
   'error.codexSignedOut': 'Sign in with Codex on this computer (CLI: `codex login`, or the Codex extension of VS Code): this app reads the usage through your Codex sign-in and stores no ChatGPT session.',
   'error.copilotSignedOut': 'Copilot account not connected, or GitHub no longer accepts its token: reconnect it from Settings.',
   'error.keyringUnavailable': 'The system keyring, where the Copilot token and the GLM API key are kept, cannot be reached (on Linux it needs GNOME Keyring or KWallet in the desktop session). ({detail})',

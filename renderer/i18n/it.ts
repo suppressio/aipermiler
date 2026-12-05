@@ -215,14 +215,14 @@ export const it: Record<MessageKey, string> = {
 
   'settings.claude.signInHint': 'L’utilizzo viene letto tramite Claude Code con accesso su questo computer (la CLI claude o l’estensione di VS Code): ogni lettura apre una breve sessione di Claude Code che chiede solo /usage, senza richieste al modello. Accedi lì con il tuo abbonamento Claude; l’app non salva sessioni di claude.ai. Un solo account Claude può essere attivo, perché c’è un solo accesso a Claude Code per computer.',
   'settings.claude.binaryPath': 'Programma Claude Code (facoltativo)',
-  'settings.claude.binaryPathHint': 'Lascia vuoto: l’app trova Claude Code da sola (nel PATH, ~/.local/bin, installazione npm globale, estensione di VS Code). Compilalo solo se Claude Code è installato altrove: il percorso completo del programma claude.',
+  'settings.claude.binaryPathHint': 'Lascia vuoto: l’app trova Claude Code da sola (nel PATH, ~/.local/bin, installazione npm globale, anche con nvm, fnm, volta, asdf o mise, estensione di VS Code). Compilalo solo se Claude Code è installato altrove: il percorso completo del programma claude.',
   'settings.claude.binaryPathPlaceholder': 'Trovato automaticamente',
   'settings.claude.localInsights': 'Attribuisci a questo account le sessioni Claude Code di questa macchina (insight locali, sperimentale)',
   'settings.claude.localInsightsHint': 'Legge le sessioni Claude Code locali (CLI ed estensione VS Code — stessa sorgente) per mostrare quanto del tuo utilizzo avviene a contesto molto ampio o in sessioni molto lunghe, quali tool/server MCP usi di più e quanti token produci per ogni punto di quota. Legge solo conteggi di token e nomi di tool — mai il contenuto dei messaggi. Le sessioni locali non dicono a quale account appartengono: attivalo su un solo account Claude, quello che usi con Claude Code. Le sessioni più vecchie di circa 30 giorni non sono più disponibili.',
 
   'settings.codex.signInHint': 'L’utilizzo viene letto tramite Codex con accesso su questo computer (Codex CLI o l’estensione di VS Code). Accedi lì; l’app non salva sessioni di ChatGPT. Un solo account Codex può essere attivo, perché c’è un solo accesso a Codex per computer.',
   'settings.codex.binaryPath': 'Programma Codex (facoltativo)',
-  'settings.codex.binaryPathHint': 'Lascia vuoto: l’app trova Codex da sola (CLI nel PATH, installazione npm globale, estensione di VS Code). Compilalo solo se Codex è installato altrove: il percorso completo del programma codex.',
+  'settings.codex.binaryPathHint': 'Lascia vuoto: l’app trova Codex da sola (CLI nel PATH, installazione npm globale, anche con nvm, fnm, volta, asdf o mise, estensione di VS Code, l’app Codex su macOS). Compilalo solo se Codex è installato altrove: il percorso completo del programma codex.',
   'settings.codex.binaryPathPlaceholder': 'Trovato automaticamente',
   // GLM (#391): il GLM Coding Plan di z.ai, letto con la sua chiave API Personal Coding Plan.
   'settings.glm.keyHint': 'L’utilizzo viene letto da z.ai con la chiave API del tuo GLM Coding Plan: creala nella console di z.ai sotto API Keys → Personal Coding Plan. La chiave viene tenuta nel portachiavi di sistema dal core di AIpermiler, mai nelle impostazioni di questa app.',
