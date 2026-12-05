@@ -43,7 +43,8 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
     icon = nativeImage.createFromPath(ICON_PATH);
     if (icon.isEmpty()) icon = nativeImage.createEmpty();
     else if (process.platform === 'darwin') {
-      // The same PNG with a scale factor: 18 pt, and Retina screens use its pixels at 2x.
+      // The same PNG declared at 64/18x: 18 pt in the menu bar, its 64 px scaled down by
+      // macOS (more than the 36 px a Retina screen needs). Seen on the runner's screenshot.
       icon = nativeImage.createFromBuffer(icon.toPNG(), { scaleFactor: icon.getSize().width / MAC_TRAY_POINTS });
     }
   } catch {
