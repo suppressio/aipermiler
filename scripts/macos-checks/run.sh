@@ -15,6 +15,8 @@
 #      signed-out answer, codex processes left behind (none expected).
 #   3. #193: Claude Code from the native installer, npm, Homebrew and the VS Code
 #      extension, one at a time, the same way, plus the cost of one read.
+#   4. #411: both CLIs installed with npm under nvm, fnm, volta, mise and asdf, one
+#      manager at a time, read the same way (launchd has none of them on its PATH).
 # Every result goes in the report; the script fails only when the package itself
 # does not install or its service does not run (the rest is read by hand: the
 # signed-out answers are what the issues ask to see, not a pass/fail).
@@ -232,6 +234,82 @@ say "### VS Code extension (anthropic.claude-code)"
 "$CODE" --install-extension anthropic.claude-code >>"$WORK/vscode.log" 2>&1 || say "(extension install failed)"
 block "extension binaries" sh -c "ls -d \"$HOME\"/.vscode/extensions/anthropic.claude-code-*; find \"$HOME\"/.vscode/extensions/anthropic.claude-code-* -name claude -type f -perm -u+x"
 usage_checks claude "claude from the VS Code extension"
+
+# --- 4. #411: npm under a Node version manager ---------------------------------------
+# The service has launchd's PATH: npm installs under a version manager are found only
+# through the manager folders of the discovery (internal/nodemanager). Each manager
+# installs Node and both CLIs, is read signed out (shell and launchd), then removed.
+say ""
+say "## #411: Codex and Claude Code installed with npm under a Node version manager"
+rm -rf "$HOME"/.vscode/extensions/anthropic.claude-code-*
+NODE_MAJOR=22
+
+# manager_checks <name> <prefix glob>: the binaries the manager's npm left, then the reads.
+manager_checks() {
+  local name=$1 glob=$2
+  block "$name: npm packages" sh -c "ls -d $glob/lib/node_modules/@openai/codex $glob/lib/node_modules/@anthropic-ai/claude-code 2>&1"
+  usage_checks codex "codex under $name"
+  usage_checks claude "claude under $name"
+}
+
+say ""
+say "### nvm"
+(
+  export NVM_DIR="$HOME/.nvm"
+  curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | PROFILE=/dev/null bash
+  . "$NVM_DIR/nvm.sh"
+  nvm install "$NODE_MAJOR"
+  npm install -g @openai/codex @anthropic-ai/claude-code
+) >"$WORK/nvm.log" 2>&1 || say "(nvm install failed: see nvm.log)"
+manager_checks nvm "$HOME/.nvm/versions/node/v*"
+rm -rf "$HOME/.nvm"
+
+say ""
+say "### fnm"
+(
+  brew install fnm
+  export FNM_DIR="$HOME/.local/share/fnm"
+  fnm install "$NODE_MAJOR"
+  fnm exec --using="$NODE_MAJOR" npm install -g @openai/codex @anthropic-ai/claude-code
+) >"$WORK/fnm.log" 2>&1 || say "(fnm install failed: see fnm.log)"
+block "fnm folders" sh -c "ls -d \"$HOME\"/.local/share/fnm/node-versions/* \"$HOME/Library/Application Support/fnm/node-versions\"/* 2>&1"
+manager_checks fnm "$HOME/.local/share/fnm/node-versions/v*/installation"
+rm -rf "$HOME/.local/share/fnm" "$HOME/Library/Application Support/fnm"
+
+say ""
+say "### volta"
+(
+  curl -fsSL https://get.volta.sh | bash -s -- --skip-setup
+  export VOLTA_HOME="$HOME/.volta" PATH="$HOME/.volta/bin:$PATH"
+  volta install "node@$NODE_MAJOR"
+  volta install @openai/codex @anthropic-ai/claude-code
+) >"$WORK/volta.log" 2>&1 || say "(volta install failed: see volta.log)"
+block "volta package folders" sh -c "find \"$HOME/.volta/tools/image/packages\" -maxdepth 4 -type d -name node_modules 2>&1 | head -20"
+usage_checks codex "codex under volta"
+usage_checks claude "claude under volta"
+rm -rf "$HOME/.volta"
+
+say ""
+say "### mise"
+(
+  brew install mise
+  mise install "node@$NODE_MAJOR"
+  mise exec "node@$NODE_MAJOR" -- npm install -g @openai/codex @anthropic-ai/claude-code
+) >"$WORK/mise.log" 2>&1 || say "(mise install failed: see mise.log)"
+manager_checks mise "$HOME/.local/share/mise/installs/node/[0-9]*"
+rm -rf "$HOME/.local/share/mise"
+
+say ""
+say "### asdf"
+(
+  brew install asdf
+  asdf plugin add nodejs
+  asdf install nodejs "latest:$NODE_MAJOR"
+  version=$(asdf list nodejs | tr -d ' *' | tail -n 1)
+  ASDF_NODEJS_VERSION="$version" asdf exec npm install -g @openai/codex @anthropic-ai/claude-code
+) >"$WORK/asdf.log" 2>&1 || say "(asdf install failed: see asdf.log)"
+manager_checks asdf "$HOME/.asdf/installs/nodejs/[0-9]*"
+rm -rf "$HOME/.asdf"
 
 say ""
 say "## end"
