@@ -6,7 +6,7 @@ import { normalizedUtilization } from '../budget';
 
 type BadgeAccount = Pick<AccountSnapshot, 'accountId' | 'quotaWindows' | 'criticalWindow' | 'stale'> & {
   lastUpdatedAt?: string;
-  windows: Pick<QuotaWindowSnapshot, 'window' | 'idealUsed'>[];
+  windows: Pick<QuotaWindowSnapshot, 'window' | 'idealUsed' | 'overuse'>[];
 };
 
 export interface Badge {
@@ -60,13 +60,18 @@ export function pickBadge(accounts: BadgeAccount[], choice: TrayBadgeSettings, a
   return autoBadge(accounts, autoAccountId);
 }
 
-/** Every window at or above the threshold except the shown one, highest first. */
-export function pickAlerts(accounts: BadgeAccount[], choice: TrayBadgeSettings, shown: Badge | null, threshold: number): Badge[] {
+/**
+ * Every window in over-use except the shown one, highest usage first: at the current
+ * pace it runs out before the reset (D-3.31, HYP#68), as the over-use notification says.
+ * The badge still shows its usage.
+ */
+export function pickAlerts(accounts: BadgeAccount[], choice: TrayBadgeSettings, shown: Badge | null): Badge[] {
   if (choice.view.mode === 'off' || !choice.critical) return [];
   return accounts.flatMap(account => account.quotaWindows.flatMap(win => {
     if (shown?.view.accountId === account.accountId && shown.view.windowId === win.id) return [];
+    if (!account.windows.some(w => w.window.id === win.id && w.overuse !== null)) return [];
     const percent = normalizedUtilization(win);
-    return percent !== null && percent >= threshold ? [badgeOf(account, win, percent)] : [];
+    return percent !== null ? [badgeOf(account, win, percent)] : [];
   })).sort((a, b) => b.percent - a.percent);
 }
 

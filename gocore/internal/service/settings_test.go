@@ -21,7 +21,7 @@ func strPtr(s string) *string { return &s }
 func fixtureState(t *testing.T) (store.Settings, []store.Account) {
 	t.Helper()
 	every := [7]float64{1, 1, 1, 1, 1, 1, 1}
-	return store.Settings{RefreshIntervalMinutes: 15, RetentionDays: 90, NotificationThresholdPercent: 80},
+	return store.Settings{RefreshIntervalMinutes: 15, RetentionDays: 90, NotificationThresholdPercent: 80, Notifications: store.NotificationsAll},
 		[]store.Account{
 			{
 				ID: "claude", Provider: "claude", Label: "Work", Enabled: true,
@@ -237,6 +237,7 @@ func TestPutSettingsRejectsInvalidInput(t *testing.T) {
 		{name: "interval not an integer", change: func(d map[string]any) { settingsOf(d)["refreshIntervalMinutes"] = 7.5 }, field: "settings.refreshIntervalMinutes"},
 		{name: "no retention", change: func(d map[string]any) { settingsOf(d)["retentionDays"] = 0 }, field: "settings.retentionDays"},
 		{name: "threshold 0", change: func(d map[string]any) { settingsOf(d)["notificationThresholdPercent"] = 0 }, field: "settings.notificationThresholdPercent"},
+		{name: "unknown notification level", change: func(d map[string]any) { settingsOf(d)["notifications"] = "some" }, field: "settings.notifications"},
 		{name: "threshold over 100", change: func(d map[string]any) { settingsOf(d)["notificationThresholdPercent"] = 101 }, field: "settings.notificationThresholdPercent"},
 		{name: "empty id", change: func(d map[string]any) { accountOf(d, 0)["id"] = "" }, field: "accounts[0].id"},
 		{name: "id with a slash", change: func(d map[string]any) { accountOf(d, 0)["id"] = "a/b" }, field: "accounts[0].id"},
@@ -384,5 +385,32 @@ func TestPutSettingsBodyLimit(t *testing.T) {
 	w := api.do(t, http.MethodPut, "/api/v1/settings", body)
 	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), `"reason":"invalid_settings"`) {
 		t.Errorf("status %d body %.200s; want 413 with an invalid_settings error", w.Code, w.Body)
+	}
+}
+
+// HYP#68: an app older than the notification level sends none; the stored
+// level stays.
+func TestPutSettingsWithoutLevelKeepsIt(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixture's binaryPath is a Unix absolute path")
+	}
+	before := store.Empty().Settings
+	before.Notifications = store.NotificationsOff
+	api := newSettingsAPI(t, before)
+	var doc map[string]any
+	if err := json.Unmarshal(fixture(t, "service/settings"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(settingsOf(doc), "notifications")
+	body, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := api.do(t, http.MethodPut, "/api/v1/settings", string(body)); w.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	if got := api.st.Snapshot().Settings.Notifications; got != store.NotificationsOff {
+		t.Errorf("notifications = %q, want off kept", got)
 	}
 }

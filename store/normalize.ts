@@ -17,7 +17,9 @@
 // - keys on disk missing from defaults (e.g. history.lastGood) → kept.
 // Accounts have a dedicated per-provider normalization (normalizeAccounts).
 
-import type { AppSettings } from '../types/index';
+import type { AppSettings, NotificationLevel } from '../types/index';
+
+const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ['off', 'excess', 'all'];
 import { mergeWithDefaults, isPlainRecord } from './merge';
 import { migrateAccounts, normalizeAccounts, migrateTrayBadge } from './migrate';
 
@@ -43,6 +45,9 @@ export function normalizeSettings(raw: unknown, defaults: AppSettings): AppSetti
   const result: AppSettings & { localInsights?: unknown; workSchedule?: unknown } = { ...merged, accounts };
   const rawUi = isPlainRecord(raw) && isPlainRecord(raw.ui) ? raw.ui : {};
   result.ui = { ...merged.ui, trayBadge: migrateTrayBadge(rawUi.trayBadge, isPlainRecord(raw) ? raw.history : undefined) };
+  // A level this version does not know, or the threshold an older one kept (HYP#68): All.
+  if (!NOTIFICATION_LEVELS.includes(result.ui.notifications)) result.ui.notifications = 'all';
+  delete (result.ui as Partial<Record<'notificationThresholdPercent', unknown>>).notificationThresholdPercent;
   delete result.localInsights;
   delete result.workSchedule;
   return result;

@@ -188,3 +188,37 @@ func TestRenewalFixtures(t *testing.T) {
 		})
 	}
 }
+
+type runOutCase struct {
+	ID, Description string
+	Kind            quotaperiod.Kind
+	Start, End, Now string
+	WorkedHours     *float64
+	Units           float64
+	OK              bool
+	Want            string
+}
+
+func TestRunOutDayFixtures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range fixtures[runOutCase](t, "testdata/runout.json") {
+		t.Run(tc.ID+" "+tc.Description, func(t *testing.T) {
+			t.Parallel()
+			loc := location(t)
+			if tc.Kind == "" {
+				tc.Kind = quotaperiod.BillingCycle
+			}
+			if tc.Start == "" {
+				tc.Start = "2026-10-01T00:00:00+02:00"
+			}
+			if tc.End == "" {
+				tc.End = "2026-11-01T00:00:00+01:00"
+			}
+			p := quotaperiod.Period{Kind: tc.Kind, Start: instant(t, tc.Start), End: instant(t, tc.End)}
+			got, ok := p.RunOutDay(instant(t, tc.Now), loc, schedule(""), tc.WorkedHours, tc.Units)
+			if ok != tc.OK || (ok && got.In(loc).Format(time.DateOnly) != tc.Want) {
+				t.Fatalf("RunOutDay = %v, %v; want %s, %v", got, ok, tc.Want, tc.OK)
+			}
+		})
+	}
+}

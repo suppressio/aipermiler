@@ -28,6 +28,6 @@ test('main: t() interpolates in the active locale', () => {
   setLocale('it');
   assert.equal(t('tray.updateAvailable', { version: '1.2.3' }), 'Aggiornamento disponibile (1.2.3)…');
   setLocale('en');
-  assert.equal(t('notify.threshold', { account: 'Work', threshold: 80 }), 'Work: you have passed 80% of the budget.');
+  assert.equal(t('notify.underuse', { account: 'Work', window: '7 days', left: 50, unused: 21 }), 'Work · 7 days: 50% still available; at this pace about 21% will go unused by the reset.');
   assert.equal(interpolate('{x}', {}), '{x}');
 });

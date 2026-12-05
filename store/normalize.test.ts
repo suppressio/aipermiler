@@ -52,7 +52,7 @@ test('normalizeSettings: fields added after the first release appear on an old s
   assert.deepEqual(result.history.recentSamples, []);
   assert.equal(result.history.dailyUsage.length, 1);
   assert.equal(result.ui.windowStyle, 'filled-dark');
-  assert.equal(result.ui.notificationThresholdPercent, 80);
+  assert.equal(result.ui.notifications, 'all');
   assert.deepEqual(result.updates, DEFAULTS.updates);
 });
 
@@ -213,4 +213,12 @@ test('normalizeSettings: invalid badge fields fall back safely, valid missing pr
   normalizeSettings({ ui: { trayBadge: 'off' } }, defaults);
   normalizeSettings({}, defaults);
   assert.deepEqual(defaults, DEFAULTS);
+});
+
+test('normalizeSettings: the old threshold is dropped, an unknown notification level reads All (HYP#68)', () => {
+  const result = normalizeSettings({ ui: { notificationThresholdPercent: 90, notifications: 'loud' } }, DEFAULTS);
+  assert.equal(result.ui.notifications, 'all');
+  assert.equal('notificationThresholdPercent' in result.ui, false);
+  assert.equal(normalizeSettings({ ui: { notifications: 'off' } }, DEFAULTS).ui.notifications, 'off');
+  assert.deepEqual(normalizeSettings({}, DEFAULTS).meta.paceNotices, {});
 });

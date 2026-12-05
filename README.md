@@ -15,7 +15,7 @@ A small always-on-top widget for Windows, macOS and Linux that tells you how fas
 - **Several accounts**, any mix of Copilot, Codex and GLM (e.g. a personal Codex account and a company Copilot seat); a Claude account carries the local insights.
 - **Your working days**: each account can follow its own schedule (full, half or day off per day of the week), so weekends do not count as time you could have spent the quota.
 - **A budget for today**, recomputed every morning from what is left.
-- **Notifications** when a quota passes your alert threshold, or when today's use goes well over today's budget.
+- **Notifications** when at the current pace a limit runs out before its reset, when today's use goes well over today's budget, and when a good part of a weekly or monthly limit would go unused.
 - English and Italian interface.
 
 > Personal project in active development (`v0.x-beta`). What is planned and in progress: [roadmap](https://github.com/users/suppressio/projects/5).
@@ -66,7 +66,7 @@ The packages are not signed: Windows SmartScreen and macOS Gatekeeper show a war
    **GLM (z.ai)**: create an API key of type *Personal Coding Plan* in the z.ai console (API Keys → Personal Coding Plan; a Standard key does not read the plan) and paste it in the account. The key is kept in your system keyring, like the Copilot token, never in the app's files; the app reads the 5-hour and weekly credits of the plan with it. Connecting and disconnecting go through the AIpermiler service, as for Copilot.
 3. Optional, per account: the **work schedule** (last section of the account) and, only when the provider does not report it, the **renewal day**.
 
-The tray badge shows one account and limit window as a coloured number (on the same pace scale as the widget: green when on pace or without a known period, orange then red when ahead, blue then violet when behind; grey when stale; on macOS, text beside the icon). Choose **Off**, **Auto**, or an **account · window** in the tray menu or Settings → Appearance. Auto follows the critical window of the last account whose usage increased, stays there while idle, and starts with the highest utilization. It leaves the panel on the view you are reading. Clicking a panel account tab or window only changes the panel, in every mode; in Manual, choosing a view from the tray or Settings brings the panel to it. If a Manual account is disabled or its window disappears, its checked entry is disabled and Auto is shown temporarily; the preference returns when available. With **Critical alerts** enabled (default), every other view at or above the notification threshold is shown in turn, highest first, between normal badges every 2 seconds in red (`!95`, or `100`; macOS `!95%`), independently of window animations. Off also disables alerts. The tooltip lists every account. Closing the widget leaves the app in the tray; *Quit* is in its menu.
+The tray badge shows one account and limit window as a coloured number (on the same pace scale as the widget: green when on pace or without a known period, orange then red when ahead, blue then violet when behind; grey when stale; on macOS, text beside the icon). Choose **Off**, **Auto**, or an **account · window** in the tray menu or Settings → Appearance. Auto follows the critical window of the last account whose usage increased, stays there while idle, and starts with the highest utilization. It leaves the panel on the view you are reading. Clicking a panel account tab or window only changes the panel, in every mode; in Manual, choosing a view from the tray or Settings brings the panel to it. If a Manual account is disabled or its window disappears, its checked entry is disabled and Auto is shown temporarily; the preference returns when available. With **Critical alerts** enabled (default), every other view that at the current pace runs out before its reset (the same as the over-use notification) is shown in turn with its usage, highest first, between normal badges every 2 seconds in red (`!95`, or `100`; macOS `!95%`), independently of window animations. Off also disables alerts. The tooltip lists every account. Closing the widget leaves the app in the tray; *Quit* is in its menu.
 
 ---
 
@@ -163,7 +163,7 @@ Shown only when it adds something the numbers above do not say: you would run ou
 - **Main value and window bars** show whether you are on pace, not how much you used: they stay neutral when you are where you should be today, turn **orange** and then **red** when you are ahead (using the quota too fast), **blue** and then **violet** when you are behind (part of the quota would go unused). The colour is full 5 points away from where you should be. A thin tick on each window bar marks that point, and hovering the bar or the main value shows it ("Ideal today: 46%"): the share of the working time of the period already gone. A window without a known period (no start or no reset) is not coloured.
 - **Projection** and **Pace** follow the same scale around 100%: neutral when you would use exactly the whole quota by the reset, red over it, violet under it. No colour while it is a preliminary estimate.
 - A bar of an at-risk or exhausted window stays red whatever the pace.
-- **Today: used / budget** turns **orange** once you have used the alert threshold of today's budget (80% of it by default) and **red** only when you go over it.
+- **Today: used / budget** turns **orange** once you have used 80% of today's budget and **red** only when you go over it.
 - **Chart bars** are red when that day went over its budget (the dashed line).
 
 ### Local insights (Claude Code, optional)
@@ -178,7 +178,7 @@ When enabled on one Claude account, the app reads the Claude Code sessions on th
 |---|---|
 | **Accounts** | add, connect, disconnect (deletes the saved session), enable/disable; per account: name, work schedule, renewal day when the provider does not report it, Claude local insights, Copilot domain and authentication |
 | **Appearance** | language, window style (light, dark, transparent), chart range (7 or 30 days), refresh interval, accent colour, window animations (on by default) |
-| **Notifications** | alert threshold (%), also used by the colour of today's used / budget and by the tray's critical alerts |
+| **Notifications** | pace notifications: **Off**, **Excess only** or **All** (default) |
 | **Service** | the AIpermiler service, which reads your accounts in the background: install it (it then starts when you log in, for your user only, no administrator rights), start, stop, uninstall, start at login on or off. While it is not running, a notice at the top offers Install or Start, and accounts become editable as soon as it runs. The AppImage cannot install it (it runs from a temporary folder): its Start runs the service only while the app is open; to have it at login install the `.deb` package or the core archive |
 | **Updates** | installed version, check now, automatic check; **User guide** opens this page |
 | **Diagnostics** | automatic report of a provider format change; diagnostic report file |
@@ -187,8 +187,11 @@ Window animations make the red values glow and blink every 10 seconds when the d
 
 ## Notifications
 
-- **Threshold**: when a quota passes your alert threshold, once a day per account.
-- **Pace**: when today's use goes over 1.5× today's budget, once a day per account. It warns you on the day things go wrong, while there is still time to adjust.
+They follow the pace, not a fixed percentage. Choose how many in Settings → Notifications: **Off**, **Excess only** (the first two below) or **All** (default).
+
+- **Runs out before the reset**: when the projection reaches 115%, "at the current pace Claude · 7 days runs out on Thu 6 Nov, before the reset on Sat 8 Nov"; on the 5-hour window with the time ("runs out at 12:40, before the reset at 14:00"). Again at 125%, 135%… on a weekly or monthly limit at most once a day, on the 5-hour window at every step; when the projection drops under 115% it starts over. Not while the projection is preliminary.
+- **Today's pace**: when today's use goes over 1.5× today's budget, once a day per account. It warns you on the day things go wrong, while there is still time to adjust.
+- **Going unused** (All only): once per period, when three quarters of a weekly or monthly limit's working days are gone and the projection is under 80%: "50% still available; at this pace about 21% will go unused by the reset". Never on the 5-hour window, which would warn every few hours, at night too.
 
 ## Privacy and security
 

@@ -761,3 +761,91 @@ func TestUnitsToResetWithoutUtilizationCountsHoursWorked(t *testing.T) {
 	// 9:00-14:00 is 5 h of an 8 h day: 3/8 of today left plus 7 working days.
 	exact(t, "R with 5 h worked today", worked.UnitsToReset, 7.375)
 }
+
+// HYP#68: the over-use and under-use the pace notifications read (§3.17).
+func TestPaceNotices(t *testing.T) {
+	t.Parallel()
+	t.Run("D-3.31 D-3.32 over-use of a day-based window with its run-out day", func(t *testing.T) {
+		t.Parallel()
+		loc := rome(t)
+		in := scenario(t, at(t, time.October, 20, 10, 0), 80)
+		today(t, &in, 78, at(t, time.October, 20, 7, 0))
+		w := build(t, in)
+		if w.Summary == nil || w.Summary.Preliminary || w.Summary.Projection < 115 {
+			t.Fatalf("summary = %+v, want a projection of at least 115", w.Summary)
+		}
+		if w.Overuse == nil {
+			t.Fatal("no over-use")
+		}
+		exact(t, "Π", w.Overuse.Projection, w.Summary.Projection)
+		if want := int((w.Summary.Projection - 115) / 10); w.Overuse.Step != want {
+			t.Errorf("step = %d, want %d", w.Overuse.Step, want)
+		}
+		day, ok := w.Period.RunOutDay(in.Now, loc, in.Settings.Schedule, ptr(3.0), w.Summary.Autonomy)
+		if !ok || !w.RunsOutAt.Equal(day) || !w.RunsOutAt.Before(w.Period.End) {
+			t.Errorf("runs out at %v, want %v before the reset %v", w.RunsOutAt, day, w.Period.End)
+		}
+		if w.Underuse != nil {
+			t.Errorf("under-use %+v next to an over-use", w.Underuse)
+		}
+	})
+	t.Run("OU-8 over-use of a rolling-hours window runs out at now + autonomy", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 60)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 60, ResetsAt: at(t, time.October, 20, 13, 0)}
+		in.History["five_hour"] = history.State{RecentSamples: []history.Reading{{At: at(t, time.October, 20, 9, 0), Used: 40}}}
+		w := build(t, in)
+		if w.Overuse == nil || w.Overuse.Step != 0 {
+			t.Fatalf("over-use = %+v, want step 0", w.Overuse)
+		}
+		exact(t, "Π", w.Overuse.Projection, 120)
+		if want := at(t, time.October, 20, 12, 0); !w.RunsOutAt.Equal(want) {
+			t.Errorf("runs out at %v, want %v", w.RunsOutAt, want)
+		}
+	})
+	t.Run("D-3.33 UU-2 under-use three quarters into the period", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 27, 10, 0), 40)
+		today(t, &in, 40, time.Time{})
+		w := build(t, in)
+		if w.Summary == nil || w.Units == nil || w.Units.Elapsed/w.Units.Total < 0.75 {
+			t.Fatalf("units = %+v, want three quarters gone", w.Units)
+		}
+		if w.Underuse == nil {
+			t.Fatalf("no under-use at projection %v", w.Summary.Projection)
+		}
+		exact(t, "unused", w.Underuse.Unused, 100-w.Summary.Projection)
+		exact(t, "left", w.Underuse.Left, 60)
+		if w.Overuse != nil {
+			t.Errorf("over-use %+v", w.Overuse)
+		}
+	})
+	t.Run("UU-4 no under-use while preliminary", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 10)
+		// Only Monday mornings: N = 2, E = 1.5 on Tuesday the 20th.
+		in.Settings.Schedule = quotaperiod.Schedule{Enabled: true, Days: [7]float64{0, 0.5, 0, 0, 0, 0, 0}, HoursPerDay: 4}
+		w := build(t, in)
+		if w.Summary == nil || !w.Summary.Preliminary || w.Units.Elapsed/w.Units.Total < 0.75 {
+			t.Fatalf("summary = %+v, units %+v; want preliminary three quarters in", w.Summary, w.Units)
+		}
+		if w.Underuse != nil {
+			t.Errorf("under-use %+v while preliminary", w.Underuse)
+		}
+	})
+	t.Run("UU-5 no under-use on a rolling-hours window", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 10)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 10, ResetsAt: at(t, time.October, 20, 11, 0)}
+		w := build(t, in)
+		if w.Underuse != nil || w.Overuse != nil {
+			t.Errorf("notices %+v %+v on an idle rolling-hours window", w.Underuse, w.Overuse)
+		}
+	})
+}
+
+func ptr(v float64) *float64 { return &v }

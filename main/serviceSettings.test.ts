@@ -53,6 +53,7 @@ test('the service fixture maps to app accounts and back to the same document', (
   const back = toServiceDocument({
     accounts,
     refreshIntervalMinutes: doc.settings.refreshIntervalMinutes,
+    notifications: doc.settings.notifications,
     notificationThresholdPercent: doc.settings.notificationThresholdPercent,
     retentionDays: doc.settings.retentionDays,
   });
@@ -146,7 +147,9 @@ test('invalid settings: the fixture names the field of the account sent at that 
 test('invalid settings: global fields, schedule fields, and paths with no input', () => {
   const sent = [{ id: 'a' }];
   assert.deepEqual(fieldOfInvalidSettings('settings.refreshIntervalMinutes', sent), { accountId: null, path: 'ui.refreshIntervalMinutes' });
-  assert.deepEqual(fieldOfInvalidSettings('settings.notificationThresholdPercent', sent), { accountId: null, path: 'ui.notificationThresholdPercent' });
+  assert.deepEqual(fieldOfInvalidSettings('settings.notifications', sent), { accountId: null, path: 'ui.notifications' });
+  // The threshold is no longer in the form (HYP#68).
+  assert.equal(fieldOfInvalidSettings('settings.notificationThresholdPercent', sent), null);
   assert.deepEqual(fieldOfInvalidSettings('accounts[0].schedule.hoursPerDay', sent), { accountId: 'a', path: 'workSchedule.hoursPerDay' });
   assert.deepEqual(fieldOfInvalidSettings('accounts[0].scope', sent), { accountId: 'a', path: 'accountScope' });
   // No such account sent, no input for the field, no index (Go 1.26 path of a wrong
@@ -335,7 +338,7 @@ test('a save copies the core globals into Electron only when the old file is no 
 });
 
 test('GLM (#391): the common fields only, back and forth; the plan level is Electron\'s own', () => {
-  const body = '{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80},"accounts":['
+  const body = '{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80,"notifications":"excess"},"accounts":['
     + '{"id":"glm-1","provider":"glm","label":"GLM (z.ai)","enabled":true,"renewalDay":0,"schedule":{"enabled":false,"days":[1,1,1,1,1,1,1],"hoursPerDay":8}}]}';
   const doc = parseSettingsDocument(body);
   const [account] = accountsFromService(doc, []);
@@ -346,7 +349,17 @@ test('GLM (#391): the common fields only, back and forth; the plan level is Elec
   const withLocal = accountsFromService(doc, [local])[0];
   assert.equal(withLocal?.provider === 'glm' ? withLocal.planLevel : null, 'lite');
   assert.ok(withLocal);
-  const back = toServiceDocument({ accounts: [withLocal], refreshIntervalMinutes: 30, notificationThresholdPercent: 80, retentionDays: 90 });
+  const back = toServiceDocument({ accounts: [withLocal], refreshIntervalMinutes: 30, notifications: 'excess', notificationThresholdPercent: 80, retentionDays: 90 });
   assert.deepEqual(back, JSON.parse(body));
   assert.deepEqual(withConnectionFields(at(doc.accounts, 0), { ...local, enabled: false }), { ...at(doc.accounts, 0), enabled: false });
+});
+
+test('HYP#68: a service older than the notification level sends none, read as All; the threshold goes back as read', () => {
+  const body = '{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":90},"accounts":[]}';
+  const doc = parseSettingsDocument(body);
+  assert.equal(doc.settings.notifications, 'all');
+  const back = toServiceDocument({ accounts: [], refreshIntervalMinutes: 30, notifications: 'off', notificationThresholdPercent: doc.settings.notificationThresholdPercent, retentionDays: 90 });
+  assert.deepEqual(back.settings, { refreshIntervalMinutes: 30, retentionDays: 90, notificationThresholdPercent: 90, notifications: 'off' });
+  // A level this app does not know (a newer service): All.
+  assert.equal(parseSettingsDocument(body.replace('"notificationThresholdPercent":90', '"notificationThresholdPercent":90,"notifications":"some"')).settings.notifications, 'all');
 });

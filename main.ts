@@ -35,7 +35,9 @@ import type { ReportAccount } from './diagnostics/report';
 import { LogBuffer, captureConsole } from './diagnostics/logBuffer';
 import os from 'os';
 import { writeFile } from 'fs/promises';
-import { formatNumber, getLocale, resolveLocale, setLocale, t } from './main/i18n/index';
+import { formatDay, formatNumber, formatTime, getLocale, resolveLocale, setLocale, t } from './main/i18n/index';
+import { paceNotices, type NoticeWindow, type PaceNotice } from './main/paceNotices';
+import { windowLabel } from './main/windowLabel';
 import { randomUUID } from 'crypto';
 import {
   ServiceSettingsInvalidError,
@@ -66,6 +68,7 @@ import type {
   UsageSnapshot,
   UsageSourceStatus,
   WindowStyle,
+  NotificationLevel,
 } from './types/index';
 import type { CopilotLoginInProgressErrorName } from './types/ipc';
 
@@ -449,42 +452,57 @@ function flagsOfToday(todayKey: string): Record<string, boolean> {
 }
 
 // ---------------------------------------------------------------------------
-// Threshold notifications (default 80%, configurable) — at most once a day
+// Pace notifications (docs/PACING.md §3.17, HYP#68): the core's snapshot says which
+// windows run out before the reset (over-use) or would leave a good part unused
+// (under-use); main/paceNotices.ts decides which become a notification now, with what
+// was already notified (meta.paceNotices). They replace the fixed 80% threshold.
 // ---------------------------------------------------------------------------
-function maybeNotifyThreshold(snapshot: UsageSnapshot): void {
-  const threshold = store.get('ui').notificationThresholdPercent;
-  const todayKey = budget.localDateKey(new Date());
-  const notifiedToday = flagsOfToday(todayKey);
-
-  for (const account of snapshot.accounts) {
-    // The most used window, not the one shown first (that one may be chosen for being
-    // at risk while another is past the threshold).
-    const mostUsed = budget.pickCriticalWindow(account.windows.map((w) => w.window));
-    if (!mostUsed) continue;
-    const utilization = budget.normalizedUtilization(mostUsed);
-    if (utilization === null || utilization < threshold) continue;
-
-    const flagKey = `${account.accountId}:${todayKey}`;
-    if (notifiedToday[flagKey]) continue;
-
-    if (Notification.isSupported()) {
-      new Notification({
-        title: 'AIpermiler',
-        body: t('notify.threshold', { account: account.label, threshold }),
-      }).show();
-    }
-    notifiedToday[flagKey] = true;
+function maybeNotifyPaceNotices(snapshot: UsageSnapshot): void {
+  const now = new Date();
+  const windows: NoticeWindow[] = snapshot.accounts.flatMap((account) => account.windows.map((w) => ({
+    accountId: account.accountId,
+    windowId: w.window.id,
+    rollingHours: w.window.periodType === 'rolling-hours',
+    resetsAt: isoOf(w.window.resetsAt),
+    overuse: w.overuse,
+    underuse: w.underuse,
+  })));
+  const { notices, state } = paceNotices(windows, store.get('meta').paceNotices, store.get('ui').notifications, budget.localDateKey(now), now);
+  for (const notice of notices) {
+    const account = snapshot.accounts.find((a) => a.accountId === notice.window.accountId);
+    const w = account?.windows.find((x) => x.window.id === notice.window.windowId);
+    if (!account || !w || !Notification.isSupported()) continue;
+    const names = { account: account.label, window: windowLabel(w.window, account.provider) };
+    new Notification({ title: 'AIpermiler', body: paceNoticeText(notice, names, w.window.resetsAt) }).show();
   }
-  store.set('meta.notifiedToday', notifiedToday);
+  if (JSON.stringify(state) !== JSON.stringify(store.get('meta').paceNotices)) store.set('meta.paceNotices', state);
+}
+
+function isoOf(at: string | Date | null): string {
+  if (at === null) return '';
+  return typeof at === 'string' ? at : at.toISOString();
+}
+
+function paceNoticeText(notice: PaceNotice, names: { account: string; window: string }, resetsAt: string | Date | null): string {
+  if (notice.kind === 'underuse') {
+    return t('notify.underuse', { ...names, left: formatNumber(notice.underuse.left, 0), unused: formatNumber(notice.underuse.unused, 0) });
+  }
+  const reset = resetsAt === null ? null : new Date(resetsAt);
+  const { runsOutAt, runsOutDay } = notice.overuse;
+  if (runsOutAt !== null) {
+    return t('notify.overuseHour', { ...names, runsOut: formatTime(new Date(runsOutAt)), reset: reset ? formatTime(reset) : '--' });
+  }
+  const day = runsOutDay === null ? null : budget.parseDateKey(runsOutDay);
+  return t('notify.overuseDay', { ...names, runsOut: day ? formatDay(day) : '--', reset: reset ? formatDay(reset) : '--' });
 }
 
 // ---------------------------------------------------------------------------
 // Pace notification — today's consumption well above today's budget (the
-// snapshot's paceAlert, PACE_ALERT_RATIO in the core), at most once a day per account. The absolute threshold
-// above fires only near the end of the quota; this one fires on the day the pace
-// goes wrong, while there is still time to adjust.
+// snapshot's paceAlert, PACE_ALERT_RATIO in the core), at most once a day per account,
+// at levels Excess only and All: it fires on the day the pace goes wrong.
 // ---------------------------------------------------------------------------
 function maybeNotifyPace(snapshot: UsageSnapshot): void {
+  if (store.get('ui').notifications === 'off') return;
   const todayKey = budget.localDateKey(new Date());
   const notifiedToday = flagsOfToday(todayKey);
 
@@ -589,7 +607,7 @@ async function refreshOnce(mode: ReadMode): Promise<void> {
   schedulePoll();
   if (visible) timings.lastRefresh = { at: new Date().toISOString(), ms: Date.now() - startedAt };
   updateTrayView(snapshot);
-  maybeNotifyThreshold(snapshot);
+  maybeNotifyPaceNotices(snapshot);
   maybeNotifyPace(snapshot);
   if (mainWindow && !mainWindow.isDestroyed()) {
     sendToRenderer(mainWindow, 'usage:update', snapshot);
@@ -681,6 +699,7 @@ function requireBoolean(value: unknown, what: string): boolean {
 
 const PROVIDER_IDS: readonly ProviderId[] = ['claude', 'copilot', 'codex', 'glm'];
 const WINDOW_STYLES: readonly WindowStyle[] = ['filled', 'filled-dark', 'transparent-digital'];
+const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ['off', 'excess', 'all'];
 
 function requireOneOf<T extends string>(value: unknown, allowed: readonly T[], what: string): T {
   const match = allowed.find((candidate) => candidate === value);
@@ -719,10 +738,10 @@ function preserveRealSecretsOnWrite(key: string, value: unknown): unknown {
   // the draft was opened with (compact flag lost, 260×132 then saved as the full size).
   if (key === 'ui') {
     const incoming = isPlainRecord(value) ? value : {};
-    // The refresh interval and the alert threshold are the core's settings: written
+    // The refresh interval and the notification level are the core's settings: written
     // through the service (settings:saveCore, #337), never from this section.
-    const { bounds, compact, refreshIntervalMinutes, notificationThresholdPercent } = store.get('ui');
-    return { ...incoming, bounds, compact, refreshIntervalMinutes, notificationThresholdPercent };
+    const { bounds, compact, refreshIntervalMinutes, notifications } = store.get('ui');
+    return { ...incoming, bounds, compact, refreshIntervalMinutes, notifications };
   }
   return value;
 }
@@ -763,7 +782,7 @@ function settingsView(doc: ServiceSettingsDocument, accounts: AccountConfig[]): 
   return redactSecretsForRenderer({
     ...current,
     accounts,
-    ui: { ...current.ui, refreshIntervalMinutes: doc.settings.refreshIntervalMinutes, notificationThresholdPercent: doc.settings.notificationThresholdPercent },
+    ui: { ...current.ui, refreshIntervalMinutes: doc.settings.refreshIntervalMinutes, notifications: doc.settings.notifications },
   });
 }
 
@@ -792,7 +811,7 @@ async function loadSettings(): Promise<SettingsLoad> {
 async function saveCoreSettings(rawPatch: unknown): Promise<CoreSettingsSaveResult> {
   if (!isPlainRecord(rawPatch) || !Array.isArray(rawPatch.accounts)) throw new Error('Settings: invalid patch');
   const refreshIntervalMinutes = requireNumber(rawPatch.refreshIntervalMinutes, 'Refresh interval');
-  const notificationThresholdPercent = requireNumber(rawPatch.notificationThresholdPercent, 'Alert threshold');
+  const notifications = requireOneOf(rawPatch.notifications, NOTIFICATION_LEVELS, 'Notifications');
   const before = await throughService(() => settingsService.get());
   // Only the accounts the service has now (this fresh GET) are sent: one the patch has
   // and the service lacks (removed by another client, or not migrated yet) is dropped.
@@ -805,7 +824,8 @@ async function saveCoreSettings(rawPatch: unknown): Promise<CoreSettingsSaveResu
   let saved: ServiceSettingsDocument;
   try {
     saved = await throughService(() => settingsService.put(toServiceDocument({
-      accounts, refreshIntervalMinutes, notificationThresholdPercent, retentionDays: before.settings.retentionDays,
+      accounts, refreshIntervalMinutes, notifications,
+      retentionDays: before.settings.retentionDays, notificationThresholdPercent: before.settings.notificationThresholdPercent,
     })));
   } catch (err) {
     // Nothing written: the form shows the message on the field it names.
@@ -819,7 +839,7 @@ async function saveCoreSettings(rawPatch: unknown): Promise<CoreSettingsSaveResu
   // dismissed the upgrade notice: then they are done with the old file.
   if (mayCopyCoreGlobals({ dismissed: store.get('meta').upgradeNoticeDismissed === true, local: getAccounts(), service: saved.accounts })) {
     store.set('ui.refreshIntervalMinutes', saved.settings.refreshIntervalMinutes);
-    store.set('ui.notificationThresholdPercent', saved.settings.notificationThresholdPercent);
+    store.set('ui.notifications', saved.settings.notifications);
     store.set('history.retentionDays', saved.settings.retentionDays);
   }
   broadcastView();
@@ -1245,7 +1265,7 @@ function registerIpcHandlers(): void {
         language: store.get('ui').language,
         locale: resolveLocale(store.get('ui').language, app.getLocale()),
         chartRange: store.get('ui').chartRange,
-        notificationThresholdPercent: store.get('ui').notificationThresholdPercent,
+        notifications: store.get('ui').notifications,
         windowStyle: store.get('ui').windowStyle,
       },
       system: reportSystem(now),

@@ -154,3 +154,41 @@ func rollingUnitsBetween(start, end time.Time, loc *time.Location, schedule Sche
 	}
 	return units
 }
+
+// RunOutDay returns the local day on which the working units from now,
+// counted day by day (what is left of today, then each day's unit), first
+// reach units: the run-out day of an over-use, units being its autonomy
+// (D-3.32). It is false for rolling hours, a missing or passed reset, or units
+// not reached before the reset.
+func (p Period) RunOutDay(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64, units float64) (time.Time, bool) {
+	if (p.Kind != BillingCycle && p.Kind != RollingDays) || p.End.IsZero() || !now.Before(p.End) {
+		return time.Time{}, false
+	}
+	end := p.End
+	if p.Kind == BillingCycle {
+		end = localDay(end, loc)
+	}
+	today := localDay(now, loc)
+	var sum float64
+	for day := today; day.Before(end); day = day.AddDate(0, 0, 1) {
+		switch {
+		case p.Kind == RollingDays:
+			from, to := day, day.AddDate(0, 0, 1)
+			if day.Equal(today) {
+				from = now
+			}
+			if end.Before(to) {
+				to = end
+			}
+			sum += rollingUnitsBetween(from, to, loc, schedule)
+		case day.Equal(today):
+			sum += schedule.DayUnit(day, loc) - todayElapsed(now, loc, schedule, workedHours)
+		default:
+			sum += schedule.DayUnit(day, loc)
+		}
+		if sum >= units {
+			return day, true
+		}
+	}
+	return time.Time{}, false
+}

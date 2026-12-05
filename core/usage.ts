@@ -256,6 +256,9 @@ export function computeWindowSnapshot(
     estimatedAutonomyWorkingDays,
     todayBudget,
     paceAlert: todayBudget !== null && todayBudget.budget > 0 && todayBudget.usedToday > todayBudget.budget * budget.PACE_ALERT_RATIO,
+    // The pace notifications are the core's only (HYP#68): not in the parity.
+    overuse: null,
+    underuse: null,
     redistribution,
     hourly,
     preliminary,

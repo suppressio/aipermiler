@@ -123,7 +123,12 @@ func (a settingsAPI) put(w http.ResponseWriter, r *http.Request) {
 		}
 		changed = changedAccounts(s.Accounts, accounts)
 		removed = removedTokenAccounts(s.Accounts, accounts)
-		s.Settings = *req.Settings
+		next := *req.Settings
+		if next.Notifications == "" {
+			// An app older than HYP#68 does not know the level: keep it.
+			next.Notifications = s.Settings.Notifications
+		}
+		s.Settings = next
 		s.Accounts = accounts
 		return nil
 	})
@@ -217,6 +222,9 @@ func checkSettings(s store.Settings) error {
 		return invalid("settings.retentionDays", "must be 1-%d", maxRetentionDays)
 	case s.NotificationThresholdPercent < 1 || s.NotificationThresholdPercent > 100:
 		return invalid("settings.notificationThresholdPercent", "must be 1-100")
+	case s.Notifications != "" && s.Notifications != store.NotificationsOff &&
+		s.Notifications != store.NotificationsExcess && s.Notifications != store.NotificationsAll:
+		return invalid("settings.notifications", "must be off, excess or all")
 	}
 	return nil
 }
@@ -330,6 +338,9 @@ func changedAccounts(before, after []store.Account) []string {
 
 func writeSettings(w http.ResponseWriter, s store.State) {
 	doc := settingsDocument{SchemaVersion: usage.SchemaVersion, Settings: s.Settings, Accounts: make([]accountSettings, 0, len(s.Accounts))}
+	if doc.Settings.Notifications == "" {
+		doc.Settings.Notifications = store.NotificationsAll // a state built without the level
+	}
 	for _, a := range s.Accounts {
 		binary := a.BinaryPath
 		if binary != nil && *binary == "" {

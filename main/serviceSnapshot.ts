@@ -26,6 +26,8 @@ import type {
   ChartDay,
   DailyTip,
   HistorySettings,
+  PaceOveruse,
+  PaceUnderuse,
   ProviderId,
   QuotaWindow,
   QuotaWindowSnapshot,
@@ -52,6 +54,8 @@ export interface SnapshotWindow {
   usedToday: number | null;
   todayBudget: number | null;
   paceAlert: boolean;
+  overuse: PaceOveruse | null;
+  underuse: PaceUnderuse | null;
   redistribution: { perUnit: number; evenShare: number; units: number } | null;
   summary: { pace: number | null; projection: number | null; autonomy: number | null; preliminary: boolean } | null;
   hourly: { hoursLeft: number; projectedAtReset: number; autonomyHours: number | null } | null;
@@ -170,6 +174,17 @@ function parseWindow(value: unknown, at: string): SnapshotWindow {
     usedToday: numOrNull(w.usedToday, `${at}.usedToday`),
     todayBudget: numOrNull(w.todayBudget, `${at}.todayBudget`),
     paceAlert: bool(w.paceAlert, `${at}.paceAlert`),
+    // Added after v0.6.10 (HYP#68): absent from an older service, read as none.
+    overuse: w.overuse === undefined ? null : nullable(w.overuse, (o) => ({
+      step: num(o.step, `${at}.overuse.step`),
+      projection: num(o.projection, `${at}.overuse.projection`),
+      runsOutDay: o.runsOutDay === null ? null : str(o.runsOutDay, `${at}.overuse.runsOutDay`),
+      runsOutAt: o.runsOutAt === null ? null : str(o.runsOutAt, `${at}.overuse.runsOutAt`),
+    }), `${at}.overuse`),
+    underuse: w.underuse === undefined ? null : nullable(w.underuse, (u) => ({
+      unused: num(u.unused, `${at}.underuse.unused`),
+      left: num(u.left, `${at}.underuse.left`),
+    }), `${at}.underuse`),
     redistribution: nullable(w.redistribution, (r) => ({
       perUnit: num(r.perUnit, `${at}.redistribution.perUnit`),
       evenShare: num(r.evenShare, `${at}.redistribution.evenShare`),
@@ -325,6 +340,8 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
     estimatedAutonomyWorkingDays: w.summary?.autonomy ?? null,
     todayBudget: w.todayBudget !== null && w.usedToday !== null ? { budget: w.todayBudget, usedToday: w.usedToday } : null,
     paceAlert: w.paceAlert,
+    overuse: w.overuse,
+    underuse: w.underuse,
     redistribution: w.redistribution ? { perUnit: w.redistribution.perUnit, idealPerUnit: w.redistribution.evenShare, unitsLeft: w.redistribution.units } : null,
     hourly: w.hourly ? { hoursLeft: w.hourly.hoursLeft, projectedAtReset: w.hourly.projectedAtReset, autonomyHours: w.hourly.autonomyHours } : null,
     preliminary: w.summary?.preliminary ?? false,
@@ -410,6 +427,8 @@ export function accountWithoutPacing(identity: AccountIdentity, result: CoreUsag
     estimatedAutonomyWorkingDays: null,
     todayBudget: null,
     paceAlert: false,
+    overuse: null,
+    underuse: null,
     redistribution: null,
     hourly: null,
     preliminary: false,
