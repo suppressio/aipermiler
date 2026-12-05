@@ -30,14 +30,15 @@ func TestPrefixesNewestFirstPerManager(t *testing.T) {
 	asdf := filepath.Join(home, ".asdf", "installs", "nodejs")
 	mise := filepath.Join(home, ".local", "share", "mise", "installs", "node")
 	mkdirs(t,
-		filepath.Join(nvm, "v9.11.2"), filepath.Join(nvm, "v22.12.0"), filepath.Join(nvm, "v20.18.1"),
+		filepath.Join(nvm, "v9.11.2"), filepath.Join(nvm, "v22.12.0"), filepath.Join(nvm, "v20.18.1"), filepath.Join(nvm, "v22.9.0"),
 		filepath.Join(fnm, "v22.11.0", "installation"),
 		filepath.Join(asdf, "20.10.0"),
 		filepath.Join(mise, "22.1.0"), filepath.Join(mise, "lts"),
 	)
 	got := nodemanager.Prefixes(home, "linux", env(nil), os.ReadDir, "@openai/codex")
 	want := []string{
-		filepath.Join(nvm, "v22.12.0"), filepath.Join(nvm, "v20.18.1"), filepath.Join(nvm, "v9.11.2"),
+		// Numeric, not lexical: 22.12 before 22.9, 20 before 9.
+		filepath.Join(nvm, "v22.12.0"), filepath.Join(nvm, "v22.9.0"), filepath.Join(nvm, "v20.18.1"), filepath.Join(nvm, "v9.11.2"),
 		filepath.Join(fnm, "v22.11.0", "installation"),
 		filepath.Join(asdf, "20.10.0"),
 		filepath.Join(mise, "22.1.0"),
