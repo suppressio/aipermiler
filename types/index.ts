@@ -227,6 +227,10 @@ export interface QuotaWindowSnapshot {
   // The ceiling C of D-3.12: the fastest pace that does not exhaust the quota before the
   // reset. A limit, not a target: the gauge label shows it apart when it is above T (#72).
   ceiling: number | null;
+  // Where the used quota would be now at the even share (x*, D-3.29, the core's
+  // snapshot): the ideal of the main value's colour and the marker on its bar (#65).
+  // null without a known period or with the reset passed.
+  idealUsed: number | null;
   // The instant trend (D-3.28, the core's snapshot): the gauge arrows (#304). null when
   // it cannot be measured, also while the last read failed.
   trend: 'accelerating' | 'slowing-down' | 'steady' | null;

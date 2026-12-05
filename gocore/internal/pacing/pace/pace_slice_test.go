@@ -18,11 +18,11 @@ func TestIdeal(t *testing.T) {
 	t.Parallel()
 
 	var cases []struct {
-		ID, Description, Kind     string
-		Total, Share, HoursPerDay float64
-		PeriodLength              int
-		Want                      float64
-		OK                        bool
+		ID, Description, Kind                         string
+		Total, Share, HoursPerDay, Elapsed, HoursLeft float64
+		PeriodLength                                  int
+		Want                                          float64
+		OK                                            bool
 	}
 	readFixture(t, "ideal.json", &cases)
 	for _, tc := range cases {
@@ -38,6 +38,10 @@ func TestIdeal(t *testing.T) {
 				got, ok = pace.IdealHourly(tc.Share, tc.HoursPerDay)
 			case "rolling":
 				got, ok = pace.RollingIdealHourly(tc.PeriodLength)
+			case "used":
+				got, ok = pace.IdealUsed(tc.Elapsed, tc.Total)
+			case "rollingUsed":
+				got, ok = pace.RollingIdealUsed(tc.HoursLeft, tc.PeriodLength)
 			default:
 				t.Fatalf("unknown kind %q", tc.Kind)
 			}

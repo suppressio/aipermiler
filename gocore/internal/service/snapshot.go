@@ -218,6 +218,7 @@ type windowDoc struct {
 	Ceiling             *float64           `json:"ceiling"`
 	Target              *float64           `json:"target"`
 	Gauge               *float64           `json:"gauge"`
+	IdealUsed           *float64           `json:"idealUsed"`
 	Judgement           judgementDoc       `json:"judgement"`
 	Chart               []slotDoc          `json:"chart"`
 	Stats               statsDoc           `json:"stats"`
@@ -339,6 +340,7 @@ func newWindowDoc(w snapshot.WindowSnapshot, loc *time.Location) windowDoc {
 		Ceiling:             opt(w.Ceiling, w.HasCeiling),
 		Target:              opt(w.Target, w.HasTarget),
 		Gauge:               opt(w.Gauge, w.HasGauge),
+		IdealUsed:           opt(w.IdealUsed, w.HasIdealUsed),
 		Judgement: judgementDoc{
 			Verdict:       w.Judgement.Verdict,
 			Reason:        opt(w.Judgement.Reason, w.Judgement.Reason != outlook.ReasonNone),

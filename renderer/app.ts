@@ -18,7 +18,8 @@ import type { AipermilerBridge } from '../types/ipc';
 import { windowLabel } from './windowLabel.js';
 import { accountStatusLabel } from './accountStatus.js';
 import { byId } from './dom.js';
-import { applySeverity, severityLevel, todaySeverity } from './severity.js';
+import { applySeverity, todaySeverity } from './severity.js';
+import { applyPaceTone, markerPosition, paceTone } from './paceScale.js';
 import { GAUGE_TARGET_POSITION, GAUGE_TICK_RATIOS, gaugeLabelParts, gaugePosition } from './gauge.js';
 import { localDateKey, parseDateKey } from './dates.js';
 import { showAutonomy, showPeakAvg, showStreak } from './visibility.js';
@@ -783,10 +784,20 @@ function renderWindowList(account: AccountSnapshot): void {
     bar.className = 'window-row-bar';
     const fill = document.createElement('span');
     fill.style.width = `${Math.max(0, Math.min(100, utilization ?? 0))}%`;
-    // An at-risk/exhausted verdict keeps its red bar even below the threshold.
+    // An at-risk/exhausted verdict keeps its red bar whatever the pace; otherwise the bar
+    // is coloured by its distance from the ideal, marked by a tick (HYP#65).
     const alarmed = winSnap.verdict.kind === 'at-risk' || winSnap.verdict.kind === 'exhausted';
-    applySeverity(fill, alarmed ? 'warning' : severityLevel(utilization, warningThreshold()));
+    applyPaceTone(fill, alarmed ? null : paceTone(utilization, winSnap.idealUsed));
+    if (alarmed) applySeverity(fill, 'warning');
     bar.appendChild(fill);
+    const ideal = markerPosition(winSnap.idealUsed);
+    if (ideal !== null) {
+      const tick = document.createElement('i');
+      tick.className = 'window-row-ideal';
+      tick.style.left = `${String(ideal)}%`;
+      bar.appendChild(tick);
+      bar.title = t('widget.idealToday', { value: formatPercent(winSnap.idealUsed) });
+    }
     const pct = document.createElement('span');
     pct.className = 'window-row-pct';
     pct.textContent = formatPercent(utilization);
@@ -855,7 +866,7 @@ function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
     setLabel('metric-projected-label', 'widget.metric.projectedAtReset');
     setLabel('metric-days-left-label', 'widget.metric.resetIn');
     projected.textContent = formatPercent(hourly.projectedAtReset);
-    applySeverity(projected, severityLevel(hourly.projectedAtReset, warningThreshold()));
+    applyPaceTone(projected, paceTone(hourly.projectedAtReset, 100));
     byId('metric-days-left').textContent = formatHours(hourly.hoursLeft);
     // Autonomy only when it runs out before the reset (renderer/visibility.ts).
     setMetricVisible('metric-autonomy', showAutonomy(hourly.autonomyHours, hourly.hoursLeft));
@@ -867,9 +878,10 @@ function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
   setLabel('metric-projected-label', 'widget.metric.projected');
   setLabel('metric-days-left-label', 'widget.metric.daysLeft');
   projected.textContent = formatPercent(winSnap?.projectedUsage ?? null);
-  // No warning colour on a preliminary projection: it extrapolates the first day(s) to
-  // the whole period and would outshout the verdict (the value stays visible).
-  applySeverity(projected, winSnap?.preliminary ? 'none' : severityLevel(winSnap?.projectedUsage, warningThreshold()));
+  // No colour on a preliminary projection: it extrapolates the first day(s) to the
+  // whole period and would outshout the verdict (the value stays visible). The ideal is
+  // 100%: the whole quota used by the reset (HYP#65).
+  applyPaceTone(projected, winSnap?.preliminary ? null : paceTone(winSnap?.projectedUsage, 100));
   // Projection and autonomy extrapolated from less than two working days.
   const preliminaryHint = winSnap?.preliminary ? t('widget.metric.preliminary') : '';
   byId('metric-projected-hint').textContent = preliminaryHint;
@@ -930,7 +942,10 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
   byId('current-value').classList.toggle('stale', account.stale === true);
   alarmed = account.windows.some((entry) => entry.verdict.kind === 'at-risk' || entry.verdict.kind === 'exhausted');
   syncMotion();
-  applySeverity(byId('current-value'), severityLevel(utilization, warningThreshold()));
+  // Coloured by the distance from where the used quota would be now (HYP#65).
+  const currentValue = byId('current-value');
+  applyPaceTone(currentValue, paceTone(utilization, winSnap?.idealUsed));
+  currentValue.title = winSnap?.idealUsed == null ? '' : t('widget.idealToday', { value: formatPercent(winSnap.idealUsed) });
   const countLabel = byId('current-count', HTMLDivElement);
   const absoluteCount = absoluteCountLabel(win, account.provider);
   countLabel.textContent = absoluteCount ?? '';

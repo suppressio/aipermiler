@@ -14,6 +14,10 @@
   /* Orange "getting close" step before --warning (issue #13, renderer/severity.ts):
      darker on the light skin for contrast, lighter on the dark ones (below). */
   --caution: #c2410c;
+  /* Pace scale (HYP#65, renderer/paceScale.ts): under the ideal blue then violet; over
+     it the --caution orange then the --warning red. Lighter on the dark skins (below). */
+  --pace-under-near: #0369a1;
+  --pace-under-far: #7c3aed;
   --bg-filled: #fafafa;
   --text-filled: #1a1a1a;
   --muted-filled: #6b7280;
@@ -130,7 +134,7 @@ body.style-filled.window-hover .titlebar-drag::after {
 /* Same structure as the "filled (classic)" skin above, only with the -filled-dark
    tokens instead of -filled (inverted colors, user request). */
 body.style-filled-dark,
-body.style-transparent-digital { --caution: #fb923c; }
+body.style-transparent-digital { --caution: #fb923c; --pace-under-near: #38bdf8; --pace-under-far: #a78bfa; }
 body.style-filled-dark {
   background: var(--bg-filled-dark);
   color: var(--text-filled-dark);
@@ -341,6 +345,44 @@ body.style-transparent-digital .account-tabs button.active {
 #app .severity-warning { color: var(--warning); }
 #app .window-row-bar > span.severity-caution { background: var(--caution); }
 #app .window-row-bar > span.severity-warning { background: var(--warning); }
+
+/* Pace scale (HYP#65, docs/PACING.md §3.18, renderer/paceScale.ts): the neutral colour
+   mixed with the near colour (orange / blue) by --pace-near, then with the far one
+   (red / violet) by --pace-far. Text starts from its own colour, a bar fill from a
+   muted text colour, so a bar on the ideal is neutral too. */
+#app .pace-over, #app .pace-under { --pace-base: currentColor; }
+#app .pace-over {
+  color: color-mix(in oklab, var(--warning) var(--pace-far), color-mix(in oklab, var(--caution) var(--pace-near), var(--pace-base)));
+}
+#app .pace-under {
+  color: color-mix(in oklab, var(--pace-under-far) var(--pace-far), color-mix(in oklab, var(--pace-under-near) var(--pace-near), var(--pace-base)));
+}
+#app .window-row-bar > span.pace-neutral,
+#app .window-row-bar > span.pace-over,
+#app .window-row-bar > span.pace-under {
+  --pace-base: color-mix(in srgb, currentColor 60%, transparent);
+  color: inherit;
+  background: var(--pace-base);
+}
+#app .window-row-bar > span.pace-over {
+  background: color-mix(in oklab, var(--warning) var(--pace-far), color-mix(in oklab, var(--caution) var(--pace-near), var(--pace-base)));
+}
+#app .window-row-bar > span.pace-under {
+  background: color-mix(in oklab, var(--pace-under-far) var(--pace-far), color-mix(in oklab, var(--pace-under-near) var(--pace-near), var(--pace-base)));
+}
+/* Where the used quota would be now (x*, D-3.29): a thin tick, no colour of its own. */
+/* It sticks out of the 5 px bar, so it stays visible over a fill of the same tone. */
+#app .window-row-bar { position: relative; overflow: visible; }
+#app .window-row-bar > span { border-radius: 3px; }
+.window-row-ideal {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: currentColor;
+  opacity: 0.85;
+}
 
 /* Efficiency index + star rating kept together (same concept, two different time
    windows — user feedback: "they should stay next to the efficiency index"), across

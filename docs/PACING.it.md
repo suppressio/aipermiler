@@ -102,6 +102,17 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 **D-3.4 Quota equa** `s = 100 / N` (pp/unit); la quota di un giorno è `s × u(giorno)`. Dominio: `N > 0`, altrimenti indefinita (niente pacing).
 **D-3.5 Ritmo orario ideale** `s_h = s / hoursPerDay` per le finestre a giorni; `100 / periodLength` per le ore mobili (5 h → 20 pp/h).
+**D-3.29 Uso ideale adesso** `x* = 100 × E / N` (pp) per le finestre a giorni: dove sarebbe adesso la quota usata alla quota pari (HYP#65); `100 × (1 − hoursLeft / periodLength)` per le ore mobili. `0` all'inizio del periodo (`E = 0`), `100` al reset. Non definito (niente tacca, niente colore rispetto all'ideale) quando `N ≤ 0`, l'inizio del periodo è sconosciuto o il reset manca o è già passato (I-6). È l'ideale del colore del valore principale e della tacca sulla sua barra (§3.18).
+
+| # | Input | Atteso |
+|---|---|---|
+| IU-1 | S | x* = 100 × 13.375 / 22 = **60.80** |
+| IU-2 | S il gio 10-01 alle 09:00, nessuna attività (E = 0) | x* = 0 |
+| IU-3 | S, ven 10-30 alle 17:00, 7.9 h lavorate (R = 0.0125) | x* = 100 × 21.9875 / 22 = 99.94 |
+| IU-4 | finestra di 5 ore, 2 h rimaste | x* = 60 |
+| IU-5 | finestra di 5 ore, 5 h rimaste (appena resettata) | x* = 0 |
+| IU-6 | E9, inizio del periodo sconosciuto | — |
+| IU-7 | E5, reset passato | — |
 
 ### 3.3 Indice di efficienza
 
@@ -354,7 +365,9 @@ La fine del periodo è, in ordine: il `resetsAt` della finestra, il `subscriptio
 
 ### 3.18 Colori
 
-Valore principale e proiezione: arancione 5 pp sotto la soglia, rosso dalla soglia (nessun colore se preliminare). Usato/budget di oggi: arancione da `soglia %` del budget, rosso oltre il 100 % di esso. Barra del grafico: rossa se `overBudget`. Tutto dalle stesse quantità di sopra, mai da copie arrotondate a parte.
+**Scala del ritmo** (HYP#65, epic HYP#63): il valore principale e la proiezione sono colorati in base alla distanza dall'ideale, `d = valore − ideale` (pp), nelle due direzioni: bianco (il colore neutro del testo) a `d = 0`, poi gradualmente arancione e rosso sopra l'ideale, rosso pieno a `d ≥ 5`; blu e viola sotto, viola pieno a `d ≤ −5` (per esempio `d = 2.5` è a metà strada verso il rosso, `d = −2.5` a metà verso il viola, `d = 7` rosso pieno). L'ideale è `x*` (D-3.29) per il valore principale, 100 per la proiezione (D-3.9; nessun colore se preliminare) e per la proiezione al reset di una finestra a ore mobili (D-3.20). Senza ideale il valore non è colorato. Una tacca discreta sulla barra principale mostra `x*`, con il valore nel tooltip. Il colore non è mai l'unico segnale: valori e testi restano.
+
+Usato/budget di oggi: arancione da `soglia %` del budget, rosso oltre il 100 % di esso. Barra del grafico: rossa se `overBudget`. Tutto dalle stesse quantità di sopra, mai da copie arrotondate a parte.
 
 ---
 

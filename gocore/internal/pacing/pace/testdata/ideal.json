@@ -7,5 +7,14 @@
   {"id": "D-3.5", "description": "no working day length", "kind": "hourly", "share": 4.5, "hoursPerDay": 0, "want": 0, "ok": false},
   {"id": "D-3.5", "description": "no share", "kind": "hourly", "share": 0, "hoursPerDay": 8, "want": 0, "ok": false},
   {"id": "D-3.5", "description": "rolling hours: 5 h is 20 pp/h", "kind": "rolling", "periodLength": 5, "want": 20, "ok": true},
-  {"id": "D-3.5", "description": "rolling hours without length", "kind": "rolling", "periodLength": 0, "want": 0, "ok": false}
+  {"id": "D-3.5", "description": "rolling hours without length", "kind": "rolling", "periodLength": 0, "want": 0, "ok": false},
+  {"id": "IU-1", "description": "S: E 13.375 over N 22", "kind": "used", "elapsed": 13.375, "total": 22, "want": 60.79545454545455, "ok": true},
+  {"id": "IU-2", "description": "S at the period start, E = 0", "kind": "used", "elapsed": 0, "total": 22, "want": 0, "ok": true},
+  {"id": "IU-3", "description": "S, last minutes: E 21.9875", "kind": "used", "elapsed": 21.9875, "total": 22, "want": 99.94318181818181, "ok": true},
+  {"id": "IU-4", "description": "5-hour window, 2 h left", "kind": "rollingUsed", "hoursLeft": 2, "periodLength": 5, "want": 60, "ok": true},
+  {"id": "IU-5", "description": "5-hour window just reset", "kind": "rollingUsed", "hoursLeft": 5, "periodLength": 5, "want": 0, "ok": true},
+  {"id": "D-3.29", "description": "N = 0 is undefined", "kind": "used", "elapsed": 0, "total": 0, "want": 0, "ok": false},
+  {"id": "D-3.29", "description": "rolling hours without length", "kind": "rollingUsed", "hoursLeft": 2, "periodLength": 0, "want": 0, "ok": false},
+  {"id": "D-3.29", "description": "rolling hours, more left than the window (clock skew): 0", "kind": "rollingUsed", "hoursLeft": 6, "periodLength": 5, "want": 0, "ok": true},
+  {"id": "D-3.29", "description": "elapsed over the total: 100", "kind": "used", "elapsed": 23, "total": 22, "want": 100, "ok": true}
 ]

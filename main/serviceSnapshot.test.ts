@@ -74,6 +74,8 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.equal(fiveHour.sustainableRate, 20);
   // The ceiling stays apart as a limit (#72).
   assert.equal(fiveHour.ceiling, 35);
+  // Where the used quota would be now (D-3.29): the ideal of the main value's colour (#65).
+  assert.equal(fiveHour.idealUsed, 60);
   assert.deepEqual(fiveHour.verdict, { kind: 'on-track' });
   // The instant trend (D-3.28) drives the gauge arrows (#304).
   assert.equal(fiveHour.trend, 'accelerating');
@@ -83,6 +85,7 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.deepEqual(weekly.redistribution, { perUnit: 13.714285714285714, idealPerUnit: 14.285714285714286, unitsLeft: 4.375 });
   assert.deepEqual(weekly.todayBudget, { budget: 16, usedToday: 10 });
   assert.equal(weekly.efficiencyIndex, 1.1607142857142858);
+  assert.equal(weekly.idealUsed, 46.42857142857143);
   assert.equal(weekly.estimatedAutonomyWorkingDays, 5.055555555555555);
   // Whole calendar days to the reset, as budget.daysUntilReset showed them (#376): the
   // core's 3.75 is in 24-hour days on a rolling window; R keeps its decimal.
@@ -104,6 +107,7 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.deepEqual(premium.verdict, { kind: 'no-pacing' });
   assert.deepEqual(premium.dailyTip, { key: 'none', params: {} });
   assert.equal(premium.todayBudget, null);
+  assert.equal(premium.idealUsed, null);
   assert.equal(premium.daysUntilReset, daysUntilReset('2026-11-30T00:00:00Z', FIXTURE_NOW));
   assert.equal(extra.efficiencyRating, null);
 });

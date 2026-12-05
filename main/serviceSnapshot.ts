@@ -58,6 +58,7 @@ export interface SnapshotWindow {
   trend: SnapshotTrend;
   ceiling: number | null;
   target: number | null;
+  idealUsed: number | null;
   judgement: { verdict: SnapshotVerdict; reason: SnapshotReason; autonomyHours: number | null };
   chart: ChartDay[];
   stats: { peak: number | null; average: number | null; streak: number | null };
@@ -186,6 +187,7 @@ function parseWindow(value: unknown, at: string): SnapshotWindow {
     trend: w.trend === null ? null : oneOfOr(w.trend, TRENDS, null, `${at}.trend`),
     ceiling: numOrNull(w.ceiling, `${at}.ceiling`),
     target: numOrNull(w.target, `${at}.target`),
+    idealUsed: numOrNull(w.idealUsed, `${at}.idealUsed`),
     judgement: {
       verdict: oneOfOr(judgement.verdict, VERDICTS, 'no-pacing' as const, `${at}.judgement.verdict`),
       reason: judgement.reason === null ? null : oneOfOr(judgement.reason, REASONS, null, `${at}.judgement.reason`),
@@ -325,6 +327,7 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
     // The gauge's reference is the target T of D-3.13 (never above the ceiling).
     sustainableRate: w.target,
     ceiling: w.ceiling,
+    idealUsed: w.idealUsed,
     efficiencyRating: w.rating ? { stars: w.rating.stars, avgRatio: w.rating.average } : null,
     dailyTip: tipOf(w.tip, wholeDays),
     tokenYield: w.tokenYield,
@@ -407,6 +410,7 @@ export function accountWithoutPacing(identity: AccountIdentity, result: CoreUsag
     trend: null,
     sustainableRate: null,
     ceiling: null,
+    idealUsed: null,
     efficiencyRating: null,
     dailyTip: { key: 'none', params: {} },
     tokenYield: null,
