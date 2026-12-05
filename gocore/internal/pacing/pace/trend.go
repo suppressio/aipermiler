@@ -26,8 +26,9 @@ const trendLookback = 30 * time.Minute
 // uncertain by up to 1 point over its span.
 //
 // It is false when either pace cannot be measured or a reset (used going down)
-// falls inside either span. Whether the current read is fresh is the caller's
-// to check. The input is not modified.
+// falls inside either span, as anchored before D-3.11 restarts after the reset.
+// Whether the current read is fresh is the caller's to check. The input is not
+// modified.
 func InstantTrend(samples []history.Reading, now time.Time) (Trend, bool) {
 	current, ok := instantSpan(samples, now)
 	if !ok || current.dropped() {

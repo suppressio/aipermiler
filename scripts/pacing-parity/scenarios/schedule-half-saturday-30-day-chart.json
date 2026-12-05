@@ -163,5 +163,11 @@
         }
       ]
     }
-  }
+  },
+  "expectedDifferences": [
+    {
+      "paths": ["windows[0].instantRate"],
+      "ref": "§9.15"
+    }
+  ]
 }
