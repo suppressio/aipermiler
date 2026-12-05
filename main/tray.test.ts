@@ -22,7 +22,7 @@ function harness(platform: NodeJS.Platform = 'linux') {
   settings.ui.animations = false;
   const quota = { id: 'weekly', label: 'Weekly', periodType: 'rolling-days' as const, periodLength: 7,
     used: 25, total: 100, unit: 'percentage' as const, resetsAt: null };
-  const account = (id: string, used: number) => ({ accountId: id, criticalWindow: { ...quota, used }, quotaWindows: [{ ...quota, used }] });
+  const account = (id: string, used: number) => ({ accountId: id, criticalWindow: { ...quota, used }, quotaWindows: [{ ...quota, used }], windows: [{ window: { ...quota, used }, idealUsed: null }] });
   // Only tray-facing fields are read; the core's computed pacing metrics are irrelevant here.
   const snapshot: UsageSnapshot = { generatedAt: '2026-10-22T12:00:00Z', accounts: [account('a', 25), account('b', 95)] as AccountSnapshot[] };
   const registry = ['a', 'b'].map(id => ({ ...defaultAccountFor('claude', id), enabled: true, quotaWindows: [quota] }));

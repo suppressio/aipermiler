@@ -127,7 +127,7 @@ aipermiler/
 │   ├── tray.ts                  ← cross-platform tray; createTray returns { tray, refreshMenu }
 │   ├── traySummary.ts           ← tray tooltip: one usage line per account (+ test)
 │   ├── windowLabel.ts           ← localized quota-window labels for notifications and tray
-│   ├── trayBadge.ts             ← tray usage badge: account choice, tone, icon bitmap (+ test)
+│   ├── trayBadge.ts             ← tray usage badge: account choice, colour on the pace scale (HYP#65), icon bitmap (+ test)
 │   ├── claude-auth.ts           ← cleanup of claude.ai sessions stored by earlier versions (no Claude sign-in since #140)
 │   ├── providers.ts             ← provider-specific part of the account registry (connection, fetch, disconnect, secret redaction)
 │   ├── *.test.ts                ← unit tests next to the module (coreClient, tray, refreshLifecycle, …)

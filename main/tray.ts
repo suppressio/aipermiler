@@ -4,7 +4,7 @@ import { Tray, Menu, nativeImage, app, BrowserWindow, MenuItem } from 'electron'
 import path from 'path';
 import type Store from 'electron-store';
 import { trayTooltip } from './traySummary';
-import { BADGE_SIZE, badgeText, badgeTone, pickBadge, pickAlerts, renderBadge } from './trayBadge';
+import { ALERT_RGB, BADGE_SIZE, badgeColour, badgeText, pickBadge, pickAlerts, renderBadge } from './trayBadge';
 import { windowLabel } from './windowLabel';
 import type { AppSettings, UsageSnapshot, TrayBadgeChoice, TrayViewState } from '../types/index';
 import { t } from './i18n/index';
@@ -66,20 +66,20 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
     const alert = alerts[alertIndex];
     const badge = alert ?? normal;
     const isAlert = alert !== undefined;
-    const tone = badge ? isAlert ? 'warning' : badgeTone(badge, threshold) : null;
-    const key = badge && tone ? `${badgeText(badge.percent, isAlert)}:${tone}:${String(isAlert)}:${String(badge.stale)}` : '';
+    const colour = badge ? isAlert ? ALERT_RGB : badgeColour(badge) : null;
+    const key = badge && colour ? `${badgeText(badge.percent, isAlert)}:${colour.join(',')}:${String(isAlert)}:${String(badge.stale)}` : '';
     if (key === shownBadge) return;
     shownBadge = key;
     if (process.platform === 'darwin') {
       tray.setTitle(badge ? `${isAlert ? '!' : ''}${badgeText(badge.percent)}%${badge.stale ? '*' : ''}` : '');
       return;
     }
-    if (!badge || !tone) {
+    if (!badge || !colour) {
       tray.setImage(baseIcon);
       return;
     }
     // Electron wants BGRA; the pure renderer draws RGBA.
-    const rgba = renderBadge(badge.percent, tone, isAlert);
+    const rgba = renderBadge(badge.percent, colour, isAlert);
     const bgra = Buffer.alloc(rgba.length);
     for (let i = 0; i < rgba.length; i += 4) {
       bgra[i] = rgba[i + 2] ?? 0;

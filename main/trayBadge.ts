@@ -1,21 +1,31 @@
 // main/trayBadge.ts — usage badge of the tray icon (issue #33): which percentage it
 // shows, its colour and the icon bitmap. Pure (no Electron), tested in trayBadge.test.ts.
 
-import type { AccountSnapshot, ProviderId, QuotaWindow, TrayBadgeChoice, TrayBadgeEntry, TrayBadgeSettings, UsageView } from '../types/index';
+import type { AccountSnapshot, ProviderId, QuotaWindow, QuotaWindowSnapshot, TrayBadgeChoice, TrayBadgeEntry, TrayBadgeSettings, UsageView } from '../types/index';
 import { normalizedUtilization } from '../budget';
 
-type BadgeAccount = Pick<AccountSnapshot, 'accountId' | 'quotaWindows' | 'criticalWindow' | 'stale'> & { lastUpdatedAt?: string };
+type BadgeAccount = Pick<AccountSnapshot, 'accountId' | 'quotaWindows' | 'criticalWindow' | 'stale'> & {
+  lastUpdatedAt?: string;
+  windows: Pick<QuotaWindowSnapshot, 'window' | 'idealUsed'>[];
+};
 
 export interface Badge {
   percent: number;
+  // Where the used quota would be now (x*, D-3.29): the ideal of the colour (HYP#65).
+  ideal: number | null;
   stale: boolean;
   view: UsageView;
+}
+
+function badgeOf(account: BadgeAccount, win: QuotaWindow, percent: number): Badge {
+  const ideal = account.windows.find(w => w.window.id === win.id)?.idealUsed ?? null;
+  return { percent, ideal, stale: account.stale === true, view: { accountId: account.accountId, windowId: win.id } };
 }
 
 function criticalBadge(account: BadgeAccount): Badge | null {
   const win = account.criticalWindow;
   const percent = win ? normalizedUtilization(win) : null;
-  return win && percent !== null ? { percent, stale: account.stale === true, view: { accountId: account.accountId, windowId: win.id } } : null;
+  return win && percent !== null ? badgeOf(account, win, percent) : null;
 }
 
 function autoBadge(accounts: BadgeAccount[], autoAccountId: string | null): Badge | null {
@@ -45,7 +55,7 @@ export function pickBadge(accounts: BadgeAccount[], choice: TrayBadgeSettings, a
     const account = accounts.find(a => a.accountId === view.accountId);
     const win = account?.quotaWindows.find(w => w.id === view.windowId);
     const percent = win ? normalizedUtilization(win) : null;
-    if (account && win && percent !== null) return { percent, stale: account.stale === true, view: { accountId: account.accountId, windowId: win.id } };
+    if (account && win && percent !== null) return badgeOf(account, win, percent);
   }
   return autoBadge(accounts, autoAccountId);
 }
@@ -56,8 +66,7 @@ export function pickAlerts(accounts: BadgeAccount[], choice: TrayBadgeSettings, 
   return accounts.flatMap(account => account.quotaWindows.flatMap(win => {
     if (shown?.view.accountId === account.accountId && shown.view.windowId === win.id) return [];
     const percent = normalizedUtilization(win);
-    return percent !== null && percent >= threshold
-      ? [{ percent, stale: account.stale === true, view: { accountId: account.accountId, windowId: win.id } }] : [];
+    return percent !== null && percent >= threshold ? [badgeOf(account, win, percent)] : [];
   })).sort((a, b) => b.percent - a.percent);
 }
 
@@ -99,24 +108,37 @@ export function badgeEntries(registry: BadgeMenuAccount[], accounts: BadgeAccoun
   return entries;
 }
 
-export type BadgeTone = 'ok' | 'caution' | 'warning' | 'stale';
+export type Rgb = readonly [number, number, number];
 
-const CAUTION_POINTS = 5;
+/** The neutral badge: on pace, or without an ideal to compare with. */
+const ON_PACE: Rgb = [22, 163, 74];
+const STALE: Rgb = [107, 114, 128];
+const OVER_NEAR: Rgb = [217, 119, 6];
+const OVER_FAR: Rgb = [220, 38, 38];
+const UNDER_NEAR: Rgb = [3, 105, 161];
+const UNDER_FAR: Rgb = [124, 58, 237];
+/** The colour of a critical alert frame (#122). */
+export const ALERT_RGB: Rgb = OVER_FAR;
+/** Distance from the ideal (quota points) at which the colour is full, as in the widget. */
+const FULL_COLOUR_POINTS = 5;
 
-/** Same bands as the widget (renderer/severity.ts): red from the notification threshold. */
-export function badgeTone(badge: Pick<Badge, 'percent' | 'stale'>, threshold: number): BadgeTone {
-  if (badge.stale) return 'stale';
-  if (badge.percent >= threshold) return 'warning';
-  if (badge.percent >= threshold - CAUTION_POINTS) return 'caution';
-  return 'ok';
+const lerp = (a: number, b: number, t: number): number => Math.round(a + (b - a) * t);
+const mix = (from: Rgb, to: Rgb, t: number): Rgb =>
+  [lerp(from[0], to[0], t), lerp(from[1], to[1], t), lerp(from[2], to[2], t)];
+
+/**
+ * The badge colour, on the widget's pace scale (renderer/paceScale.ts, docs/PACING.md
+ * §3.18, HYP#65): green on the ideal, orange then red over it, blue then violet under
+ * it, full FULL_COLOUR_POINTS away; green without an ideal; grey when stale.
+ */
+export function badgeColour(badge: Pick<Badge, 'percent' | 'ideal' | 'stale'>): Rgb {
+  if (badge.stale) return STALE;
+  if (badge.ideal === null || Number.isNaN(badge.percent)) return ON_PACE;
+  const d = badge.percent - badge.ideal;
+  const k = Math.min(1, Math.abs(d) / FULL_COLOUR_POINTS);
+  const [near, far] = d > 0 ? [OVER_NEAR, OVER_FAR] : [UNDER_NEAR, UNDER_FAR];
+  return mix(mix(ON_PACE, near, Math.min(1, 2 * k)), far, Math.max(0, 2 * k - 1));
 }
-
-const TONE_RGB: Record<BadgeTone, [number, number, number]> = {
-  ok: [22, 163, 74],
-  caution: [217, 119, 6],
-  warning: [220, 38, 38],
-  stale: [107, 114, 128],
-};
 
 // 3×5 digit glyphs, one string per row ('#' = lit).
 const GLYPHS: Record<string, readonly string[]> = {
@@ -141,11 +163,11 @@ export function badgeText(percent: number, alert = false): string {
   return `${alert && value < 100 ? '!' : ''}${String(value)}`;
 }
 
-/** RGBA bitmap (BADGE_SIZE², row-major): a rounded square in the tone colour with white digits. */
-export function renderBadge(percent: number, tone: BadgeTone, alert = false): Uint8Array {
+/** RGBA bitmap (BADGE_SIZE², row-major): a rounded square in the given colour with white digits. */
+export function renderBadge(percent: number, colour: Rgb, alert = false): Uint8Array {
   const size = BADGE_SIZE;
   const pixels = new Uint8Array(size * size * 4);
-  const [r, g, b] = TONE_RGB[tone];
+  const [r, g, b] = colour;
   const inside = (x: number, y: number): boolean => {
     const dx = Math.max(CORNER - x, x - (size - 1 - CORNER), 0);
     const dy = Math.max(CORNER - y, y - (size - 1 - CORNER), 0);
