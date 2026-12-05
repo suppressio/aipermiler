@@ -12,7 +12,7 @@
 #      and finds the installed core.
 #   2. #174: Codex from npm, Homebrew and the VS Code extension, one at a time: the
 #      core's own discovery (shell PATH and a launchd job with launchd's PATH), the
-#      signed-out answer, no codex process left behind.
+#      signed-out answer, codex processes left behind (none expected).
 #   3. #193: Claude Code from the native installer, npm, Homebrew and the VS Code
 #      extension, one at a time, the same way, plus the cost of one read.
 # Every result goes in the report; the script fails only when the package itself
@@ -49,12 +49,13 @@ fail() {
   exit 1
 }
 
-# leftovers <name>: processes of <name> still running (none expected).
+# leftovers <name>: processes of <name> still running after a read; none expected,
+# so any is marked UNEXPECTED in the report.
 leftovers() {
   sleep 3
   local found
   found=$(pgrep -fl "$1" | grep -v -e macos-checks -e grep || true)
-  say "- $1 processes left: ${found:-none}"
+  if [ -n "$found" ]; then say "- UNEXPECTED: $1 processes left: $found"; else say "- $1 processes left: none"; fi
 }
 
 # launchd_run <name> <args...>: runs the args as a one-shot launchd job in the GUI
@@ -79,13 +80,20 @@ launchd_run() {
     echo '</dict></plist>'
   } >"$plist"
   launchctl bootstrap "gui/$UID_NUM" "$plist" >>"$REPORT" 2>&1 || say "(launchctl bootstrap gui/$UID_NUM failed)"
-  local i
-  for i in $(seq 1 90); do
-    launchctl print "gui/$UID_NUM/$LABEL" 2>/dev/null | grep -q 'state = running' || break
+  # Wait until the job has run and exited (launchd prints a numeric last exit code),
+  # not only until it is not running: right after bootstrap it may not have started.
+  local i state finished=""
+  for i in $(seq 1 100); do
+    state=$(launchctl print "gui/$UID_NUM/$LABEL" 2>/dev/null)
+    if ! printf '%s' "$state" | grep -q 'state = running' && printf '%s' "$state" | grep -Eq 'last exit code = -?[0-9]'; then
+      finished=1
+      break
+    fi
     sleep 2
   done
   say ""
   say "**$name, as a launchd job (launchd PATH)**"
+  [ -n "$finished" ] || say "UNEXPECTED: the job had not finished after 200 s; the output below may be partial"
   say '```'
   cat "$out" >>"$REPORT" 2>/dev/null || say "(no output)"
   launchctl print "gui/$UID_NUM/$LABEL" 2>/dev/null | grep -E 'last exit code|path = ' >>"$REPORT"
@@ -155,7 +163,8 @@ usage_checks codex "codex, none installed"
 say ""
 say "### npm (@openai/codex)"
 npm install -g @openai/codex >"$WORK/npm-codex.log" 2>&1 || say "(npm install failed: see the job log)"
-SHIM=$(command -v codex)
+SHIM=$(command -v codex || true)
+[ -n "$SHIM" ] || say "UNEXPECTED: no codex in PATH after npm install"
 block "npm shim" sh -c "ls -l '$SHIM'; readlink -f '$SHIM'"
 block "native binary in the package" sh -c "ls -l \"\$(npm root -g)\"/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/ 2>&1; find \"\$(npm root -g)/@openai\" -maxdepth 6 -name codex -type f 2>/dev/null"
 usage_checks codex "codex from npm" "$SHIM"

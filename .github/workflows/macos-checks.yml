@@ -48,7 +48,14 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Checks
-        run: bash scripts/macos-checks/run.sh "$(ls release/AIpermiler-*.pkg)" "$RUNNER_TEMP/macos-checks/report.md"
+        run: |
+          mkdir -p "$RUNNER_TEMP/macos-checks"
+          pkg=$(find release -maxdepth 1 -name 'AIpermiler-*.pkg' | head -n 1)
+          if [ -z "$pkg" ]; then
+            echo "FAILED: no AIpermiler-*.pkg in release/" | tee "$RUNNER_TEMP/macos-checks/report.md"
+            exit 1
+          fi
+          bash scripts/macos-checks/run.sh "$pkg" "$RUNNER_TEMP/macos-checks/report.md"
 
       - name: Report in the job summary
         if: always()
