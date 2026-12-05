@@ -10,7 +10,7 @@
 # What it does, in this order:
 #   1. #212: installs the .pkg, checks the core's launchd agent and that the app starts
 #      and finds the installed core.
-#   2. #174: Codex from npm, Homebrew and the VS Code extension, one at a time: the
+#   2. #174: Codex from npm, Homebrew, the VS Code extension and the desktop app, one at a time: the
 #      core's own discovery (shell PATH and a launchd job with launchd's PATH), the
 #      signed-out answer, codex processes left behind (none expected).
 #   3. #193: Claude Code from the native installer, npm, Homebrew and the VS Code
@@ -188,6 +188,14 @@ CODE=/opt/homebrew/bin/code
 block "extension binaries" sh -c "ls -d \"$HOME\"/.vscode/extensions/openai.chatgpt-*; find \"$HOME\"/.vscode/extensions/openai.chatgpt-* -name codex -type f -perm -u+x"
 usage_checks codex "codex from the VS Code extension"
 rm -rf "$HOME"/.vscode/extensions/openai.chatgpt-*
+
+say ""
+say "### Codex desktop app (Homebrew cask codex-app)"
+block "brew install --cask codex-app" brew install --cask codex-app
+block "the app and its binaries" sh -c "ls -d /Applications/*odex*.app; find /Applications/*odex*.app -name 'codex*' -type f -perm -u+x 2>/dev/null; ls -l /opt/homebrew/bin/codex 2>&1"
+APP_CODEX=$(find /Applications/*odex*.app -name codex -type f -perm -u+x 2>/dev/null | head -n 1)
+usage_checks codex "codex with only the desktop app" "$APP_CODEX"
+brew uninstall --cask codex-app >/dev/null 2>&1
 
 # --- 3. #193: Claude Code -----------------------------------------------------------
 say ""
