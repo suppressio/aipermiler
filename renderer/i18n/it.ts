@@ -223,7 +223,7 @@ export const it: Record<MessageKey, string> = {
 
   'settings.codex.signInHint': 'L’utilizzo viene letto tramite Codex con accesso su questo computer (Codex CLI o l’estensione di VS Code). Accedi lì; l’app non salva sessioni di ChatGPT. Un solo account Codex può essere attivo, perché c’è un solo accesso a Codex per computer.',
   'settings.codex.binaryPath': 'Programma Codex (facoltativo)',
-  'settings.codex.binaryPathHint': 'Lascia vuoto: l’app trova Codex da sola (CLI nel PATH, installazione npm globale, anche con nvm, fnm, volta, asdf o mise, estensione di VS Code, l’app Codex su macOS). Compilalo solo se Codex è installato altrove: il percorso completo del programma codex.',
+  'settings.codex.binaryPathHint': 'Lascia vuoto: l’app trova Codex da sola (CLI nel PATH, installazione npm globale, anche con nvm, fnm, volta, asdf o mise, estensione di VS Code, l’app ChatGPT o Codex su macOS). Compilalo solo se Codex è installato altrove: il percorso completo del programma codex.',
   'settings.codex.binaryPathPlaceholder': 'Trovato automaticamente',
   // GLM (#391): il GLM Coding Plan di z.ai, letto con la sua chiave API Personal Coding Plan.
   'settings.glm.keyHint': 'L’utilizzo viene letto da z.ai con la chiave API del tuo GLM Coding Plan: creala nella console di z.ai sotto API Keys → Personal Coding Plan. La chiave viene tenuta nel portachiavi di sistema dal core di AIpermiler, mai nelle impostazioni di questa app.',

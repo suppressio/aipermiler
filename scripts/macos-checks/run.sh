@@ -10,7 +10,7 @@
 # What it does, in this order:
 #   1. #212: installs the .pkg, checks the core's launchd agent and that the app starts
 #      and finds the installed core.
-#   2. #174: Codex from npm, Homebrew, the VS Code extension and the desktop app, one at a time: the
+#   2. #174: Codex from npm, Homebrew, the VS Code extension, the Codex app and ChatGPT.app, one at a time: the
 #      core's own discovery (shell PATH and a launchd job with launchd's PATH), the
 #      signed-out answer, codex processes left behind (none expected).
 #   3. #193: Claude Code from the native installer, npm, Homebrew and the VS Code
@@ -199,6 +199,13 @@ APP_CODEX=$(find /Applications/*odex*.app -name codex -type f -perm -u+x 2>/dev/
 [ -n "$APP_CODEX" ] || say "UNEXPECTED: no codex binary inside the desktop app"
 usage_checks codex "codex with only the desktop app" "$APP_CODEX"
 brew uninstall --cask codex-app >/dev/null 2>&1
+
+say ""
+say "### ChatGPT desktop app (Homebrew cask chatgpt), which ships Codex (#417)"
+block "brew install --cask chatgpt" brew install --cask chatgpt
+block "the Codex CLI inside ChatGPT.app" sh -c "find /Applications/ChatGPT.app -path '*codex-cli*' -name codex -type f -perm -u+x 2>&1; file /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex /Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex 2>&1"
+usage_checks codex "codex with only ChatGPT.app" /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
+brew uninstall --cask chatgpt >/dev/null 2>&1
 
 # --- 3. #193: Claude Code -----------------------------------------------------------
 say ""
