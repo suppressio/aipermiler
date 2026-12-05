@@ -106,7 +106,7 @@ Discovery, in order:
 
 An explicit `--codex-bin` takes a native binary, the npm shim, or ChatGPT.app's launcher (resolved as above). A file that exists and runs but is none of these is refused with "not a Codex binary", not "not found".
 
-On Unix, a candidate resolving to `@openai/codex/bin/codex.js` is replaced with the native binary in that package's `node_modules/@openai/<native-package>/vendor/<triple>/bin/`; a missing native binary skips that candidate. Executable headers are checked (ELF, Mach-O or PE for the current OS); shell scripts and other shims are skipped. Neither `node` nor the JS shim is run. Homebrew and Apple Silicon discovery still need real-machine verification (#174).
+On Unix, a candidate resolving to `@openai/codex/bin/codex.js` is replaced with the native binary in that package's `node_modules/@openai/<native-package>/vendor/<triple>/bin/`; a missing native binary skips that candidate. Executable headers are checked (ELF, Mach-O or PE for the current OS); shell scripts and other shims are skipped. Neither `node` nor the JS shim is run. Homebrew and Apple Silicon discovery were checked on a GitHub-hosted runner and a real Mac (#174, docs/CODEX-USAGE-SOURCE.md).
 
 The read-only handshake is `initialize` → `initialized` → `account/rateLimits/read` (`params: null`); `account/read` (`refreshToken: false`) runs only after `-32600` to distinguish API keys. No login, logout, reset-credit consumption, prompt or analytics opt-in methods/flags are used. Each call has its own 10 s timeout within the CLI deadline (default 2 min). After a response, stdin closes and the child has 3 s to exit before being killed; errors kill it immediately. Fetch always waits for cleanup. Stderr is drained and never logged.
 
