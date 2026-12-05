@@ -19,6 +19,7 @@ export const it: Record<MainMessageKey, string> = {
   'windows.claude-7d': 'Limite settimanale',
   'windows.codex-5h': 'Limite 5 ore',
   'windows.codex-7d': 'Limite settimanale',
+  'windows.codex-30d': 'Limite 30 giorni',
   'windows.codexHours': 'Limite {n} ore',
   'windows.codexDays': 'Limite {n} giorni',
   'windows.codexReview': 'Revisione codice: {limit}',
