@@ -42,7 +42,7 @@ aipermiler/
 ├── LICENSE                      ← MIT
 ├── .editorconfig, .vscode/      ← editor settings and recommended extensions
 ├── .claude/settings.json        ← shared Claude Code project settings
-├── .github/                     ← dependabot.yml (github-actions, gomod, npm) + workflows/ci.yml (lint + tests on PRs, the Windows installer compiled on every PR, #374) and workflows/build.yml (cross-platform packages)
+├── .github/                     ← dependabot.yml (github-actions, gomod, npm) + workflows/ci.yml (lint + tests on PRs, the Windows installer compiled on every PR, #374), workflows/build.yml (cross-platform packages) and workflows/macos-checks.yml (Apple Silicon checks without sign-in, by hand: #174, #193, #212)
 ├── README.md / README.it.md     ← user guide only: what the app does, install, how to read every indicator (EN primary, IT secondary)
 ├── docs/                        ← every other document, EN + .it.md
 │   ├── DEVELOPMENT.md           ← build from source, tests, packaging, CI, project structure and status
@@ -78,6 +78,7 @@ aipermiler/
 │   ├── probe-copilot-shape.js   ← prints the structure (never values) of a Copilot usage response
 │   ├── migrate-legacy/          ← user scripts (sh, PowerShell) that move IA Hypermiler v0.4.x settings to AIpermiler after skipping v0.5.0 (#260, docs/UPGRADE-FROM-0.4.md)
 │   ├── pacing-parity.js         ← `npm run parity:pacing` (#325): budget.ts and the Go pacing packages on the same scenarios, outputs compared, every difference mapped to a §9/§8 item of docs/PACING.md; pacing-parity/scenarios/ = synthetic scenarios
+│   ├── macos-checks/run.sh      ← the Apple Silicon checks of .github/workflows/macos-checks.yml (#174, #193, #212): the .pkg installed, Codex and Claude Code from every source read signed out through the installed core, from the shell and launchd; report read by hand
 │   ├── migrate-core-store/      ← user script (plain JS, Node built-ins only, run by node or the app with ELECTRON_RUN_AS_NODE) that copies Electron's store into the core's store.json for v0.7.0 (#311, docs/UPGRADE-TO-0.7.md); testdata/ = files written by the real conf
 │   └── spikes/                  ← throwaway research code for the Claude/Codex reads: claude-usage-pty.py, claude-usage-pty-go/ (own Go module), codex-rate-limits.js
 ├── build/                       ← electron-builder resources (icons; linux/ core unit and maintainer scripts; windows/installer.nsi, the custom NSIS installer with components, #374) — TRACKED, not an output (packages go to release/)
