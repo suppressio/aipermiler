@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BADGE_SIZE, badgeText, badgeTone, pickBadge, renderBadge, trackAutoAccount, pickAlerts, badgeEntries, resolveLegacyView } from './trayBadge';
+import { BADGE_SIZE, badgeText, badgeColour, pickBadge, renderBadge, trackAutoAccount, pickAlerts, badgeEntries, resolveLegacyView } from './trayBadge';
 import type { QuotaWindow } from '../types/index';
 
 const window: QuotaWindow = { id: 'any-window', label: 'Limit', periodType: 'rolling-days', periodLength: 7, used: 42, total: 100, unit: 'percentage', resetsAt: null };
-const account = (accountId: string, used: number, other = 10, stale = false) => ({
+const account = (accountId: string, used: number, other = 10, stale = false, ideal: number | null = null) => ({
   accountId, criticalWindow: { ...window, used },
   quotaWindows: [{ ...window, used }, { ...window, id: 'other', used: other }], stale,
+  // The ideal used now (x*, D-3.29) of each window, from the core's snapshot (HYP#65).
+  windows: [{ window: { ...window, used }, idealUsed: ideal }, { window: { ...window, id: 'other', used: other }, idealUsed: null }],
 });
 const accounts = [account('a', 62), account('b', 90, 85, true)];
 const auto = { view: { mode: 'auto' as const }, critical: true };
@@ -87,11 +89,28 @@ test('pending legacy Manual view resolves once, missing explicit views are never
   assert.deepEqual(resolveLegacyView(pending, []), pending);
 });
 
-test('badge tone follows the notification threshold, stale wins', () => {
-  assert.equal(badgeTone({ percent: 74, stale: false }, 80), 'ok');
-  assert.equal(badgeTone({ percent: 75, stale: false }, 80), 'caution');
-  assert.equal(badgeTone({ percent: 80, stale: false }, 80), 'warning');
-  assert.equal(badgeTone({ percent: 99, stale: true }, 80), 'stale');
+test('badge colour follows the pace scale of the widget (HYP#65), stale wins', () => {
+  const green: [number, number, number] = [22, 163, 74];
+  // On the ideal, or without one: the neutral green.
+  assert.deepEqual(badgeColour({ percent: 46, ideal: 46, stale: false }), green);
+  assert.deepEqual(badgeColour({ percent: 95, ideal: null, stale: false }), green);
+  // Over: orange by 2.5 points, full red from 5; under: blue, then full violet.
+  assert.deepEqual(badgeColour({ percent: 48.5, ideal: 46, stale: false }), [217, 119, 6]);
+  assert.deepEqual(badgeColour({ percent: 51, ideal: 46, stale: false }), [220, 38, 38]);
+  assert.deepEqual(badgeColour({ percent: 80, ideal: 46, stale: false }), [220, 38, 38]);
+  assert.deepEqual(badgeColour({ percent: 43.5, ideal: 46, stale: false }), [3, 105, 161]);
+  assert.deepEqual(badgeColour({ percent: 20, ideal: 46, stale: false }), [124, 58, 237]);
+  // Half way to orange: an even mix of green and orange.
+  assert.deepEqual(badgeColour({ percent: 47.25, ideal: 46, stale: false }), [120, 141, 40]);
+  // 80% when 80% of the working time is gone is on pace: green, not red (epic HYP#63).
+  assert.deepEqual(badgeColour({ percent: 80, ideal: 80, stale: false }), green);
+  assert.deepEqual(badgeColour({ percent: 99, ideal: 46, stale: true }), [107, 114, 128]);
+});
+
+test('the badge carries the ideal of its window', () => {
+  const paced = [account('a', 62, 10, false, 55)];
+  assert.equal(pickBadge(paced, auto, null)?.ideal, 55);
+  assert.equal(pickBadge(paced, manual, null)?.ideal, null);
 });
 
 test('badge text is a rounded 0-100 integer', () => {
@@ -100,13 +119,13 @@ test('badge text is a rounded 0-100 integer', () => {
   assert.equal(badgeText(-3), '0');
   assert.equal(badgeText(95, true), '!95');
   assert.equal(badgeText(100, true), '100');
-  assert.notDeepEqual(renderBadge(95, 'warning', true), renderBadge(95, 'warning'));
+  assert.notDeepEqual(renderBadge(95, [220, 38, 38], true), renderBadge(95, [220, 38, 38]));
 });
 
 test('badge bitmap: right size, transparent corners, white digits inside', () => {
   const lit = (pixels: Uint8Array, x: number, y: number) => pixels.slice((y * BADGE_SIZE + x) * 4, (y * BADGE_SIZE + x) * 4 + 4).join(',');
   for (const percent of [0, 7, 62, 100]) {
-    const pixels = renderBadge(percent, 'ok');
+    const pixels = renderBadge(percent, [22, 163, 74]);
     assert.equal(pixels.length, BADGE_SIZE * BADGE_SIZE * 4);
     assert.equal(lit(pixels, 0, 0), '0,0,0,0');
     assert.equal(lit(pixels, 16, 1), '22,163,74,255');
@@ -114,5 +133,5 @@ test('badge bitmap: right size, transparent corners, white digits inside', () =>
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] === 255 && pixels[i + 1] === 255 && pixels[i + 2] === 255) white++;
     assert.ok(white > 30, `digits drawn for ${String(percent)}`);
   }
-  assert.notDeepEqual(renderBadge(62, 'ok'), renderBadge(63, 'ok'));
+  assert.notDeepEqual(renderBadge(62, [22, 163, 74]), renderBadge(63, [22, 163, 74]));
 });
