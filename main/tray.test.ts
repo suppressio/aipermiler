@@ -32,9 +32,11 @@ function harness(platform: NodeJS.Platform = 'linux') {
   let stopped = 0;
   const images: Uint8Array[] = [];
   const titles: string[] = [];
+  const trayImages: unknown[] = [];
   let menu: MenuEntry[] = [];
   const app = new EventEmitter();
   class FakeTray extends EventEmitter {
+    constructor(image: unknown) { super(); trayImages.push(image); }
     isDestroyed(): boolean { return false; }
     setToolTip(): void { /* No native shell in this test. */ }
     setTitle(title: string): void { titles.push(title); }
@@ -46,7 +48,11 @@ function harness(platform: NodeJS.Platform = 'linux') {
     exports, __dirname, Buffer, process: { platform },
     require: (name: string): unknown => name === 'electron' ? {
       Tray: FakeTray, app, Menu: { buildFromTemplate: (entries: MenuEntry[]) => entries },
-      nativeImage: { createFromPath: () => ({ isEmpty: () => false }), createFromBitmap: (pixels: Uint8Array) => pixels },
+      nativeImage: {
+        createFromPath: () => ({ isEmpty: () => false, getSize: () => ({ width: 64, height: 64 }), toPNG: () => Buffer.from('png') }),
+        createFromBitmap: (pixels: Uint8Array) => pixels,
+        createFromBuffer: (buffer: Buffer, options: { scaleFactor: number }) => ({ buffer: buffer.toString(), scaleFactor: options.scaleFactor }),
+      },
     } : realRequire(name),
     setInterval: (callback: () => void, ms: number) => { assert.equal(ms, 2000); timer = callback; started++; return started; },
     clearInterval: () => { timer = null; stopped++; },
@@ -58,7 +64,7 @@ function harness(platform: NodeJS.Platform = 'linux') {
   const handle = exports.createTray({ store: { get: (key: keyof typeof settings) => settings[key] } as CreateTrayDeps['store'],
     getMainWindow: () => null, openSettings: () => undefined, refreshNow: () => undefined,
     getViewState: state, selectView: (view: TrayBadgeChoice) => { settings.ui.trayBadge.view = view; handle.refreshMenu(); } });
-  return { settings, snapshot, images, titles, handle, registry, app,
+  return { settings, snapshot, images, titles, trayImages, handle, registry, app,
     menu: () => menu, tick: () => { assert.ok(timer); timer(); }, started: () => started, stopped: () => stopped };
 }
 
@@ -114,4 +120,13 @@ test('macOS title keeps the alert marker even at 100 percent', () => {
   h.handle.updateUsage(h.snapshot);
   assert.equal(h.titles.at(-1), '!100%');
   h.app.emit('before-quit');
+});
+
+test('macOS tray icon is the same PNG at 18 points, sharp on Retina (#410)', () => {
+  const mac = harness('darwin');
+  assert.deepEqual(mac.trayImages[0], { buffer: 'png', scaleFactor: 64 / 18 });
+  mac.app.emit('before-quit');
+  const linux = harness('linux');
+  assert.equal(typeof (linux.trayImages[0] as { isEmpty?: unknown }).isEmpty, 'function');
+  linux.app.emit('before-quit');
 });

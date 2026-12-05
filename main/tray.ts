@@ -11,6 +11,9 @@ import { t } from './i18n/index';
 import { APP_DIR } from './appDir';
 
 const ICON_PATH = path.join(APP_DIR, 'renderer', 'assets', 'tray-icon.png');
+// macOS draws a 1x image at its pixel size in points, so the 64 px icon filled more than
+// the menu bar (#410); menu bar icons are about 18 pt. Linux and Windows scale it themselves.
+const MAC_TRAY_POINTS = 18;
 
 export interface CreateTrayDeps {
   getMainWindow: () => BrowserWindow | null;
@@ -39,6 +42,10 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
   try {
     icon = nativeImage.createFromPath(ICON_PATH);
     if (icon.isEmpty()) icon = nativeImage.createEmpty();
+    else if (process.platform === 'darwin') {
+      // The same PNG with a scale factor: 18 pt, and Retina screens use its pixels at 2x.
+      icon = nativeImage.createFromBuffer(icon.toPNG(), { scaleFactor: icon.getSize().width / MAC_TRAY_POINTS });
+    }
   } catch {
     icon = nativeImage.createEmpty();
   }
