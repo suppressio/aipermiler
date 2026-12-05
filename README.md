@@ -129,10 +129,10 @@ What you have used today against **today's budget**: what was left this morning,
 
 Below it: the quota left per working day from now on, next to the ideal one, and what is left today or how far over you are.
 
-### Efficiency index and rating
+### Pace and consistency
 
-- **Efficiency index**: the ideal pace divided by your actual pace since the start of the period, on working days. Above 1 you are using less than the ideal pace, below 1 more.
-- **Stars** (over the chart range): how consistently each day stayed close to its ideal share. 5 stars: on average you used two thirds of the share or less; 3 stars: about the share; 1 star: well over it.
+- **Pace**: your average pace since the start of the period, on working days, as a share of the even pace that uses the whole quota by the reset. 100% is on pace, 120% is 20% faster, 80% slower. Coloured like the main value, around 100%.
+- **Consistency** (stars, over the chart range): how close each working day stayed to its share of the quota, in both directions. For each day the distance from its share counts up to 100% (a day without use is as far as a day at twice the share), then the average: 5 stars up to 10%, 4 up to 25%, 3 up to 50%, 2 up to 75%, 1 beyond. Hovering the stars shows the average distance.
 
 ### Projection
 
@@ -156,12 +156,12 @@ Consecutive completed days, up to yesterday, that stayed within their budget: th
 
 ### Tip of the day
 
-Shown only when it adds something the numbers above do not say: you would run out before the reset (and by how much to slow down), a good rating that leaves room for a longer session, a quota almost used up close to the reset, or (with local insights) a link between your heaviest days and very long contexts.
+Shown only when it adds something the numbers above do not say: you would run out before the reset (and by how much to slow down), at this pace part of the quota would go unused (projection under 95%), a quota almost used up close to the reset, or (with local insights) a link between your heaviest days and very long contexts.
 
 ### Colours
 
 - **Main value and window bars** show whether you are on pace, not how much you used: they stay neutral when you are where you should be today, turn **orange** and then **red** when you are ahead (using the quota too fast), **blue** and then **violet** when you are behind (part of the quota would go unused). The colour is full 5 points away from where you should be. A thin tick on each window bar marks that point, and hovering the bar or the main value shows it ("Ideal today: 46%"): the share of the working time of the period already gone. A window without a known period (no start or no reset) is not coloured.
-- **Projection** follows the same scale around 100%: neutral when you would use exactly the whole quota by the reset, red over it, violet under it. No colour while it is a preliminary estimate.
+- **Projection** and **Pace** follow the same scale around 100%: neutral when you would use exactly the whole quota by the reset, red over it, violet under it. No colour while it is a preliminary estimate.
 - A bar of an at-risk or exhausted window stays red whatever the pace.
 - **Today: used / budget** turns **orange** once you have used the alert threshold of today's budget (80% of it by default) and **red** only when you go over it.
 - **Chart bars** are red when that day went over its budget (the dashed line).

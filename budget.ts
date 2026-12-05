@@ -20,7 +20,6 @@ import type {
   WindowVerdict,
   LocalDailyTokens,
   TokenYield,
-  DailyTip,
   ConsumptionCause,
   TodayBudget,
   Redistribution,
@@ -942,7 +941,16 @@ export interface DailyTipContext {
   preliminary: boolean;
 }
 
-export const NO_TIP: DailyTip = { key: 'none', params: {} };
+/**
+ * budget.ts's own tip: the widget's DailyTip before HYP#67, with the `rating` tip the
+ * Go core no longer gives. Kept only as the reference side of the pacing parity.
+ */
+export interface BudgetTip {
+  key: 'none' | 'autonomy' | 'rating' | 'nearReset' | 'nearResetToday' | 'cause';
+  params: Record<string, number>;
+}
+
+export const NO_TIP: BudgetTip = { key: 'none', params: {} };
 
 /**
  * Daily tip as DATA, not a sentence: a message key plus the real numbers it
@@ -957,7 +965,7 @@ export const NO_TIP: DailyTip = { key: 'none', params: {} };
  * target is the instant gauge, a projection over 100% is the projection, the quota
  * redistributed per day is the hint under today's budget — those tips are gone.
  */
-export function generateDailyTip(ctx: DailyTipContext, random: () => number = Math.random): DailyTip {
+export function generateDailyTip(ctx: DailyTipContext, random: () => number = Math.random): BudgetTip {
   const {
     window,
     daysUntilReset,
@@ -968,7 +976,7 @@ export function generateDailyTip(ctx: DailyTipContext, random: () => number = Ma
     preliminary,
   } = ctx;
   const utilization = normalizedUtilization(window);
-  const candidates: DailyTip[] = [];
+  const candidates: BudgetTip[] = [];
 
   // 1. Estimated autonomy at the current pace is shorter than the time left to
   // the reset: a concrete risk of running out first. Includes the slowdown

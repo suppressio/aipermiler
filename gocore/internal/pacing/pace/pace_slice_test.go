@@ -70,6 +70,11 @@ func TestEfficiency(t *testing.T) {
 			if ok != tc.OK || !near(got, tc.Want) {
 				t.Fatalf("Efficiency = %v, %v; want %v, %v", got, ok, tc.Want, tc.OK)
 			}
+			// D-3.30: the pace percent has the same domain and is 100 / idx.
+			pct, pctOK := pace.PercentOfIdeal(tc.Used, tc.Total, tc.Elapsed)
+			if pctOK != tc.OK || (tc.OK && !near(pct, 100/tc.Want)) {
+				t.Fatalf("PacePercent = %v, %v; want %v, %v", pct, pctOK, 100/tc.Want, tc.OK)
+			}
 		})
 	}
 }

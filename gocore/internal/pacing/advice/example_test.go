@@ -10,7 +10,7 @@ func ExampleTipCandidates() {
 	// TP-2: nothing is advised on an exhausted quota, whatever else holds.
 	tips := advice.TipCandidates(advice.TipInput{
 		Used: 100, HasAutonomy: true, WorkingUnitsToReset: 8.6,
-		Rating: &advice.Rating{Stars: 5, Average: 2}, DaysToReset: 1, HasDaysToReset: true,
+		Projection: 80, HasProjection: true, DaysToReset: 1, HasDaysToReset: true,
 	})
 	fmt.Println(len(tips))
 	// Output: 0

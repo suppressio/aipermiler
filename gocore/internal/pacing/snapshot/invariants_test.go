@@ -153,7 +153,8 @@ func TestInvariants(t *testing.T) {
 		if w.Stats.Days != 2 {
 			t.Errorf("completed days = %d, want 2", w.Stats.Days)
 		}
-		if w.Rating == nil || w.Rating.Average != (100.0/22/2+100.0/22/3)/2 {
+		share := 100.0 / 22
+		if w.Rating == nil || math.Abs(w.Rating.Average-((share-2)/share+(share-3)/share)/2) > 1e-12 {
 			t.Errorf("rating = %+v, want the two completed days only", w.Rating)
 		}
 	})

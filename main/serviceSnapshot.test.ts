@@ -95,9 +95,13 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.equal(account.daysUntilReset, weeklyDays);
   assert.equal(weekly.preliminary, false);
   assert.deepEqual(weekly.deltaStats, { peak: 15, avg: 10, streakUnderBudget: 3 });
-  assert.deepEqual(weekly.efficiencyRating, { stars: 5, avgRatio: 1.746031746031746 });
+  // The consistency (D-3.22, #67): the mean distance from the daily share, 0 on the ideal.
+  assert.deepEqual(weekly.efficiencyRating, { stars: 3, avgRatio: 0.3333333333333333 });
+  // The pace percent (D-3.30, #67): 100 / the efficiency index.
+  assert.equal(weekly.pacePercent, 86.15384615384615);
+  assert.equal(fiveHour.pacePercent, null);
   // The tip as the texts name its numbers, rounded as budget.ts did (#376).
-  assert.deepEqual(weekly.dailyTip, { key: 'rating', params: { avgRatio: 1.75, stars: 5 } });
+  assert.deepEqual(weekly.dailyTip, { key: 'unused', params: { unusedPercent: 15 } });
   assert.equal(weekly.chart.length, 9);
   assert.deepEqual(at(weekly.chart, 4), { date: '2026-11-02', delta: 10, fullShare: 14.285714285714286, dayUnit: 1, budget: 15.833333333333334, upcoming: false, overBudget: false });
   assert.equal(weekly.tokenYield, null);
@@ -167,7 +171,7 @@ function tipOfWeekly(tip: unknown, resetsAt?: string): { key: string; params: Re
 test('#376: every tip the core sends fills every placeholder of its text, in EN and IT', () => {
   // The core's parameter names per tip, the contract its Go test checks.
   const contract = (JSON.parse(fixture('service/tip-params')) as { tips: Record<string, string[]> }).tips;
-  assert.deepEqual(Object.keys(contract).sort(), ['autonomy', 'cause', 'nearReset', 'nearResetToday', 'rating']);
+  assert.deepEqual(Object.keys(contract).sort(), ['autonomy', 'cause', 'nearReset', 'nearResetToday', 'unused']);
   for (const locale of ['en', 'it'] as const) {
     const texts = tipTexts(locale);
     for (const [key, names] of Object.entries(contract)) {
@@ -187,8 +191,10 @@ test('#376: every tip the core sends fills every placeholder of its text, in EN 
 test('#376: tip numbers are rounded as budget.ts did; days to reset are whole calendar days', () => {
   assert.deepEqual(tipOfWeekly({ key: 'autonomy', params: { autonomy: 2.4444, workingUnitsToReset: 3.75, reduction: 34.8148 } }),
     { key: 'autonomy', params: { autonomyDays: 2.4, daysToReset: 3.8, reductionPercent: 35 } });
-  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 4, average: 1.1234 } }),
-    { key: 'rating', params: { stars: 4, avgRatio: 1.12 } });
+  assert.deepEqual(tipOfWeekly({ key: 'unused', params: { unused: 15.4945 } }),
+    { key: 'unused', params: { unusedPercent: 15 } });
+  // A v0.6.10 service still sends the rating tip it gave before #67: no text, no tip.
+  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 4, average: 1.1234 } }), { key: 'none', params: {} });
   // The core's days are 24-hour days on a rolling window; the text says calendar days,
   // as the window's "days to reset" (counted in the local time zone, as budget.ts did).
   const in175 = '2026-11-06T08:55:00Z';
@@ -203,7 +209,7 @@ test('#376: tip numbers are rounded as budget.ts did; days to reset are whole ca
 
 test('#376: a tip without the numbers its text needs is no tip, never a raw placeholder', () => {
   assert.deepEqual(tipOfWeekly({ key: 'autonomy', params: { autonomyDays: 2, daysToReset: 3, reductionPercent: 30 } }), { key: 'none', params: {} });
-  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 5 } }), { key: 'none', params: {} });
+  assert.deepEqual(tipOfWeekly({ key: 'unused', params: {} }), { key: 'none', params: {} });
 });
 
 test('#73 / E3: an exhausted window has no tip and the verdict says exhausted', () => {
@@ -272,12 +278,14 @@ test('unknown fields of the snapshot are ignored (additive v1)', () => {
   assert.equal(parseServiceSnapshot(200, body, 'fake').pacing.windows.length, 4);
 });
 
-test('a field added after v0.6.10 may be missing: a service of that version still serves the snapshot', () => {
+test('fields added after v0.6.10 may be missing: a service of that version still serves the snapshot', () => {
   // The service runs on its own and can be older than the app (an update not yet
-  // restarted, a core installed apart): idealUsed (#65) is then absent, read as unknown.
-  const body = withWeekly((w) => { delete w.idealUsed; });
+  // restarted, a core installed apart): idealUsed (#65) and pacePercent (#67) are
+  // then absent, read as unknown.
+  const body = withWeekly((w) => { delete w.idealUsed; delete w.pacePercent; });
   const w = at(parseServiceSnapshot(200, body, 'fake').pacing.windows, 1);
   assert.equal(w.idealUsed, null);
+  assert.equal(w.pacePercent, null);
 });
 
 test('without a service: raw values, no pacing, most used window first, serviceDown', () => {

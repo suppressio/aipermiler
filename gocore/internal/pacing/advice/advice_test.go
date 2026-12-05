@@ -194,10 +194,15 @@ func TestTipFixtures(t *testing.T) {
 		Preliminary     bool
 		Days            float64
 		HasDays         bool
-		Rating          *advice.Rating
-		Cause           *advice.Cause
-		Keys            []advice.TipKey
-		ReductionShown  float64
+		Projection      float64
+		HasProjection   bool
+		// Rating documents the cases where stars must not change the tips (TP-12):
+		// no tip reads it since #67.
+		Rating         *advice.Rating
+		Cause          *advice.Cause
+		Keys           []advice.TipKey
+		ReductionShown float64
+		Unused         float64
 	}
 	readFixture(t, "tip.json", &fixtures)
 
@@ -207,7 +212,8 @@ func TestTipFixtures(t *testing.T) {
 
 			got := advice.TipCandidates(advice.TipInput{
 				Used: tc.Used, Preliminary: tc.Preliminary, Autonomy: tc.Autonomy, HasAutonomy: tc.HasAutonomy,
-				WorkingUnitsToReset: tc.Units, Rating: tc.Rating, DaysToReset: tc.Days, HasDaysToReset: tc.HasDays, Cause: tc.Cause,
+				WorkingUnitsToReset: tc.Units, Projection: tc.Projection, HasProjection: tc.HasProjection,
+				DaysToReset: tc.Days, HasDaysToReset: tc.HasDays, Cause: tc.Cause,
 			})
 			if len(got) != len(tc.Keys) {
 				t.Fatalf("got %v, want keys %v", got, tc.Keys)
@@ -220,6 +226,9 @@ func TestTipFixtures(t *testing.T) {
 			if tc.ReductionShown > 0 && math.Round(got[0].Params["reduction"]) != tc.ReductionShown {
 				t.Errorf("reduction = %v, want it to show as %v", got[0].Params["reduction"], tc.ReductionShown)
 			}
+			if tc.Unused > 0 && !near(got[0].Params["unused"], tc.Unused) {
+				t.Errorf("unused = %v, want %v", got[0].Params["unused"], tc.Unused)
+			}
 		})
 	}
 }
@@ -230,8 +239,8 @@ func TestPickTip(t *testing.T) {
 	if _, ok := advice.PickTip(nil, 0.5); ok {
 		t.Error("no candidates must give no tip")
 	}
-	candidates := []advice.Tip{{Key: advice.TipAutonomy}, {Key: advice.TipRating}}
-	for draw, want := range map[float64]advice.TipKey{0: advice.TipAutonomy, 0.49: advice.TipAutonomy, 0.5: advice.TipRating, 1: advice.TipRating, -1: advice.TipAutonomy} {
+	candidates := []advice.Tip{{Key: advice.TipAutonomy}, {Key: advice.TipUnused}}
+	for draw, want := range map[float64]advice.TipKey{0: advice.TipAutonomy, 0.49: advice.TipAutonomy, 0.5: advice.TipUnused, 1: advice.TipUnused, -1: advice.TipAutonomy} {
 		if got, _ := advice.PickTip(candidates, draw); got.Key != want {
 			t.Errorf("draw %v = %s, want %s", draw, got.Key, want)
 		}

@@ -206,6 +206,7 @@ type windowDoc struct {
 	// defined without a period start (E9) or a utilization (E14).
 	WorkingUnitsToReset *float64           `json:"workingUnitsToReset"`
 	Efficiency          *float64           `json:"efficiency"`
+	PacePercent         *float64           `json:"pacePercent"`
 	Baseline            *float64           `json:"baseline"`
 	UsedToday           *float64           `json:"usedToday"`
 	TodayBudget         *float64           `json:"todayBudget"`
@@ -331,6 +332,7 @@ func newWindowDoc(w snapshot.WindowSnapshot, loc *time.Location) windowDoc {
 		// guards the documented null there.
 		WorkingUnitsToReset: opt(w.UnitsToReset, w.HasUnitsToReset && w.Hourly == nil),
 		Efficiency:          opt(w.Efficiency, w.HasEfficiency),
+		PacePercent:         opt(w.PacePercent, w.HasPacePercent),
 		Baseline:            opt(w.Baseline, w.HasBaseline),
 		UsedToday:           opt(w.UsedToday, w.HasUsedToday),
 		TodayBudget:         opt(w.TodayBudget, w.HasTodayBudget),

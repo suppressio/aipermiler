@@ -116,7 +116,9 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.3 Indice di efficienza
 
-**D-3.6** `idx = s / (x / E)` — ritmo ideale sul ritmo medio effettivo del periodo; > 1 consuma meno del previsto, < 1 di più. Cumulativo dall'inizio del periodo, nessuna miscela. Nullo con `x < 0,1` (rumore), `N ≤ 0` o `E ≤ 0`. Non per le ore mobili.
+**D-3.6** `idx = s / (x / E)` — ritmo ideale sul ritmo medio effettivo del periodo; > 1 consuma meno del previsto, < 1 di più. Cumulativo dall'inizio del periodo, nessuna miscela. Nullo con `x < 0,1` (rumore), `N ≤ 0` o `E ≤ 0`. Non per le ore mobili. Non più mostrato da HYP#67, che lo sostituisce con D-3.30 (il servizio lo invia ancora, per le app più vecchie).
+
+**D-3.30 Ritmo percentuale** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): il ritmo medio effettivo del periodo come quota di quello ideale, nella stessa direzione di tutto il resto: 100 sull'ideale, sopra 100 più veloce, sotto 100 più lento (HYP#67). Nullo dove lo è `idx`. Colorato sulla scala del ritmo con ideale 100 (§3.18).
 
 ### 3.4 Ritmo recente e ritmo misto
 
@@ -254,18 +256,18 @@ Il widget si apre prima su una finestra esaurita o a rischio, poi sulla più usa
 ### 3.11 Valutazione (costanza)
 
 **D-3.21 Delta giornaliero** di un giorno completato: `x_fine − x₀` di quel giorno (pp), nullo se negativo (reset nel mezzo, non attribuibile); la base del giorno se registrata, altrimenti l'ultimo valore del giorno prima. **Quota ideale del giorno** `s × u(giorno)`.
-**D-3.22 Valutazione**: sugli ultimi 7 o 30 giorni completati con quota ideale > 0 e un delta: per giorno `r = min(3, quota / delta)` (3 se `delta = 0`), `avg = media(r)`, stelle `5` se `avg ≥ 1,5`, `4` se `≥ 1,1`, `3` se `≥ 0,9`, `2` se `≥ 0,6`, altrimenti `1`. I giorni liberi sono esclusi. **Nessuna valutazione** (nulla) senza giorni utilizzabili, **senza alcun consumo** nei giorni valutati, o se la finestra è a ore mobili o senza pacing. Oggi non si valuta mai.
+**D-3.22 Valutazione (costanza)**: sugli ultimi 7 o 30 giorni completati con quota ideale > 0 e un delta: per giorno lo scarto dalla quota `e = min(1, |delta − quota| / quota)` (un giorno senza uso e un giorno al doppio della quota valgono entrambi 1: la valutazione è **simmetrica**, non premia più il risparmio, HYP#67), `avg = media(e)`, stelle `5` se `avg ≤ 0,10`, `4` se `≤ 0,25`, `3` se `≤ 0,50`, `2` se `≤ 0,75`, altrimenti `1`. I giorni liberi sono esclusi. **Nessuna valutazione** (nulla) senza giorni utilizzabili, **senza alcun consumo** nei giorni valutati, o se la finestra è a ore mobili o senza pacing. Oggi non si valuta mai.
 
 | # | Input | Atteso |
 |---|---|---|
-| R-1 | quota 4,55; delta 2,0, 4,55, 9,1 | rapporti 2,275, 1, 0,5; media 1,26 → **4 stelle** |
+| R-1 | quota 4,55; delta 2,0, 4,55, 9,1 | scarti 0,56, 0, 1; media 0,52 → **2 stelle** (4 prima di HYP#67, che premiava il risparmio) |
 | R-2 | delta 0, 0 | nessuna valutazione (niente consumato) |
-| R-3 | delta 0, 1,0 (quota 4,55) | rapporti 3, 3 (limitati) → media 3, 5 stelle |
-| R-4 | un giorno di reset (delta nullo) tra due giorni normali | il giorno di reset è ignorato |
-| R-5 | media 1,5 / 1,1 / 0,9 / 0,6 / 0,59 | 5 / 4 / 3 / 2 / 1 stelle |
+| R-3 | delta 0, 1,0 (quota 4,55) | scarti 1, 0,78 → media 0,89, 1 stella |
+| R-4 | un giorno di reset (delta nullo) tra due giorni sulla quota | il giorno di reset è ignorato: media 0, 5 stelle |
+| R-5 | media 0,10 / 0,25 / 0,50 / 0,75 / 0,76 | 5 / 4 / 3 / 2 / 1 stelle |
 | R-6 | un sabato con uso 3,0 | escluso (quota 0) |
-
-(#67 sostituisce indice di efficienza e stelle con una nuova lettura della costanza; questa tabella descrive ciò che si mostra oggi ed è il posto dove mettere i casi della nuova definizione.)
+| R-10 | quota 10; delta 9, 11, 10, 12, 8 | scarti 0,1, 0,1, 0, 0,2, 0,2; media 0,12 → **4 stelle** |
+| R-11 | quota 4,55; delta 0 e 13,65 (tre volte la quota) | entrambi gli scarti limitati a 1: lontano dall'ideale sotto quanto sopra |
 
 ### 3.12 Grafico, picco/media, serie
 
@@ -300,7 +302,7 @@ Proiezione e autonomia poggiano su `E` unità lavorative; sotto **2** sono segna
 | P-3 | S il 10-01 09:00, x = 0 | E = 0, p nullo, proj = 0, a = ∞ (nascosta), preliminare |
 | P-4 | S, x = 100 | a = 0 |
 | P-5 | S, x = 0,05 | indice di efficienza nullo (< 0,1) |
-| P-6 | S, x = 60 | indice di efficienza = 4,545 / 4,486 = **1,01** |
+| P-6 | S, x = 60 | indice di efficienza = 4,545 / 4,486 = **1,01**; ritmo percentuale π = 100 × 60 / 60,80 = **98,7** |
 | P-7 | S, x = 103 | p = 7,70, proj = 169,4 (senza limite); vince il verdetto esaurita |
 
 ### 3.14 Consigli
@@ -310,7 +312,7 @@ Un consiglio è un **dato** (`{ key, params }`); i candidati sono quelli la cui 
 | Chiave | Condizione | Parametri |
 |---|---|---|
 | `autonomy` | non preliminare, `x < 100`, `0 < a < R` (finita), e la riduzione mostrata è **tra 1 % e 99 %** | `a`, `R`, `reduction = (1 − a / R) × 100` |
-| `rating` | stelle ≥ 4 | stelle, media |
+| `unused` | non preliminare, `x < 100`, una proiezione (§3.5, non ore mobili) sotto **95** | `unused = 100 − proj` (HYP#67: sostituisce il consiglio `rating`, che lodava il risparmio accanto a una proiezione rossa) |
 | `nearReset` / `nearResetToday` | giorni al reset ≤ 2 (< 1 → *oggi*, coerente con il testo «meno di un giorno»; il codice TypeScript usa i giorni di calendario = 0) e `x ≥ 70` | giorni, `x` |
 | `cause` | la causa di consumo è chiara (§3.15) | percentuali, giorni |
 
@@ -320,7 +322,10 @@ Un consiglio è un **dato** (`{ key, params }`); i candidati sono quelli la cui 
 | TP-2 | a = 0 (x = 100) | nessun consiglio `autonomy` (§8, #73) |
 | TP-3 | a = 0,04, R = 8,6 (riduzione 99,5 → 100) | nessun consiglio `autonomy` |
 | TP-4 | a = 8,58, R = 8,6 (riduzione 0,23 → 0) | nessun consiglio `autonomy` |
-| TP-5 | stelle 3 | nessun consiglio `rating` |
+| TP-5 | proj 94 | `unused`, 6 % |
+| TP-10 | proj 95 | nessun consiglio `unused` |
+| TP-11 | preliminare, proj 50 | nessun consiglio `unused` |
+| TP-12 | proj 109,8, 5 stelle (il caso di HYP#67) | nessun consiglio `unused`, nessuna lode della valutazione |
 | TP-6 | x = 72, 2 giorni / 0 giorni al reset | `nearReset` / `nearResetToday` |
 | TP-7 | x = 69, 1 giorno al reset | nessun consiglio |
 | TP-8 | preliminare | nessun consiglio `autonomy` |
@@ -448,7 +453,7 @@ Regole: un calcolo **legge** lo stato e non lo scrive mai; lo snapshot inviato a
 | #72 | il target del misuratore arrivava a 331 %/h vicino al reset (quota rimanente su poche ore lavorative) | **G-12**, E2 | T = 0,57 (la quota equa), non 331; C = 331 è solo il tetto |
 | #73 | il consiglio chiedeva «un ritmo inferiore del 100 %» su una quota esaurita | **TP-2**, TP-3, E3 | nessun consiglio |
 | HYP#78 | una finestra mobile di 7 giorni veniva spostata a mezzanotte: la prima ora contava come giorno intero e le ultime 23 ore erano escluse | **T-15**: mer 14/10 23:00 → mer 21/10 23:00 locali; ora sab 17/10 18:38, orario disattivato | trascorsi **2,82** giorni, rimanenti **4,18**, al posto di 3,78 / 3,22; precisione completa 4058/1440 e 6022/1440 |
-| #67 | indice di efficienza e stelle sostituiti poco dopo l'introduzione | R-1…R-6, P-6 | ridefiniti da #67 contro questa tabella |
+| #67 | indice di efficienza letto al contrario, stelle che premiavano il risparmio, un consiglio sulla valutazione accanto a una proiezione rossa | R-1…R-11, P-6, TP-5, TP-12 | ritmo percentuale (D-3.30), costanza simmetrica (D-3.22), consiglio `unused` |
 | #361 | dopo il reset di una finestra di 5 ore il ritmo istantaneo leggeva 0 per circa un'ora mentre il consumo continuava (ancora prima del reset, delta negativo limitato a 0) | **G-5**, G-14…G-17 | il ritmo riparte dal primo campione dopo il reset; nullo finché non ha un secondo campione a 5 minuti di distanza |
 
 ---
@@ -472,6 +477,7 @@ Emersi scrivendo il modello; ognuno diventa un caso che fallisce e una voce del 
 13. **Valutazione da valori arrotondati**: `efficiencyRating` prende i delta e le quote giornaliere arrotondati a 0,01 (`dailyDeltas`) e poi ne media i rapporti (I-4): `avgRatio` differisce alla seconda cifra e una stella può cambiare al limite. Trovato dal confronto di parità (#325). — fixed (#165): il `advice.Rate` Go lavora sui valori esatti; da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità.
 14. **Ritmo recente su giorni locali interi nelle finestre mobili**: `recentPacePerUnit` dà un'unità intera al giorno in cui la finestra mobile è iniziata e conta anche i giorni prima del suo inizio, così un'ora del primo giorno senza consumo abbassa il ritmo recente (HYP#78: RP-1 dà 7 invece di 10,29, RP-2 4,67 invece di 8,64). Implementato nel package Go `pace` (D-3.7); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. L'altro lato, voluto: subito dopo un reset mobile i giorni della finestra precedente non smorzano più il ritmo, quindi finché due giorni dentro la finestra non sono completi proiezione e autonomia poggiano solo sulla media del periodo (nel frattempo verdetto e consigli sono preliminari, E < 2). — risolto (#78)
 15. **Ritmo istantaneo dopo un reset**: `instantaneousRate` limita a 0 il delta negativo, quindi il ritmo legge 0 per circa un'ora dopo ogni reset di una finestra di 5 ore (G-5 dà 0 invece di 3). Implementato nel package Go `pace` (D-3.11); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. — risolto (#361)
+16. **Ritmo percentuale, costanza, consiglio `unused`** (HYP#67): `budget.ts` tiene l'indice di efficienza, la vecchia valutazione che premiava il risparmio e il consiglio `rating`; gli scenari di parità elencano la loro differenza sulla valutazione. L'app mostra i valori del Go; `budget.ts` resta solo per lo script di parità. — voluto (#67)
 
 ---
 
