@@ -40,6 +40,7 @@ export const it: Record<MainMessageKey, string> = {
 
   'notify.overuseDay': 'Al ritmo attuale {account} · {window} si esaurisce {runsOut}, prima del reset di {reset}. Rallenta per arrivarci.',
   'notify.overuseHour': 'Al ritmo attuale {account} · {window} si esaurisce alle {runsOut}, prima del reset delle {reset}. Rallenta per arrivarci.',
+  'notify.almostOut': '{account} · {window} è al {used}%: la quota è quasi finita. Fermati a un buon punto e, se serve, fatti preparare un prompt per continuare la sessione in un altro modo.',
   'notify.underuse': '{account} · {window}: ancora {left}% disponibile; a questo ritmo circa il {unused}% resterà inutilizzato al reset.',
   'notify.pace': "{account}: oggi hai usato il {used}% della quota, a fronte di un budget giornaliero del {budget}%. Rallenta per arrivare al rinnovo.",
   'notify.formatDrift': 'Il formato della risposta {provider} sembra cambiato: ho aperto una bozza di segnalazione nel browser (da rivedere e confermare tu).',

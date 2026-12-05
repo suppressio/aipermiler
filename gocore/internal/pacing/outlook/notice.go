@@ -9,7 +9,14 @@ const (
 	overuseStep     = 10
 	underuseElapsed = 0.75
 	underuseBelow   = 80
+	almostOutFrom   = 98
 )
+
+// AlmostOut is true for a window used at 98 ≤ x < 100 (D-3.34): the last
+// warning before the quota ends. At 100 it would say nothing new.
+func AlmostOut(used float64) bool {
+	return used >= almostOutFrom && used < 100
+}
 
 // Overuse is a projection past the quota by the reset (D-3.31).
 type Overuse struct {

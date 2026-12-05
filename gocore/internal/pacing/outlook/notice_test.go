@@ -23,6 +23,11 @@ func TestNoticeFixtures(t *testing.T) {
 			OK                               bool
 			Unused, Left                     float64
 		}
+		AlmostOut []struct {
+			ID, Description string
+			Used            float64
+			Want            bool
+		}
 	}
 	readFixture(t, "notice.json", &fixtures)
 
@@ -33,6 +38,15 @@ func TestNoticeFixtures(t *testing.T) {
 			got, ok := outlook.OveruseOf(tc.Used, tc.Projection, tc.Usable)
 			if ok != tc.OK || (ok && (got.Step != tc.Step || got.Projection != tc.Projection)) {
 				t.Fatalf("OveruseOf(%v, %v, %v) = %+v, %v; want step %d, %v", tc.Used, tc.Projection, tc.Usable, got, ok, tc.Step, tc.OK)
+			}
+		})
+	}
+	for _, tc := range fixtures.AlmostOut {
+		t.Run(tc.ID+" "+tc.Description, func(t *testing.T) {
+			t.Parallel()
+
+			if got := outlook.AlmostOut(tc.Used); got != tc.Want {
+				t.Fatalf("AlmostOut(%v) = %v, want %v", tc.Used, got, tc.Want)
 			}
 		})
 	}

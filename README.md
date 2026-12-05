@@ -187,9 +187,10 @@ Window animations make the red values glow and blink every 10 seconds when the d
 
 ## Notifications
 
-They follow the pace, not a fixed percentage. Choose how many in Settings → Notifications: **Off**, **Excess only** (the first two below) or **All** (default).
+They follow the pace, not a fixed percentage. Choose how many in Settings → Notifications: **Off**, **Excess only** (the first three below) or **All** (default).
 
 - **Runs out before the reset**: when the projection reaches 115%, "at the current pace Claude · 7 days runs out on Thu 6 Nov, before the reset on Sat 8 Nov"; on the 5-hour window with the time ("runs out at 12:40, before the reset at 14:00"). Again at 125%, 135%… on a weekly or monthly limit at most once a day, on the 5-hour window at every step; when the projection drops under 115% it starts over. Not while the projection is preliminary.
+- **Almost out**: once per limit and period, when it reaches 98%, the 5-hour window included: "the quota is almost over. Stop at a good point and, if needed, have a prompt prepared to carry on the session another way."
 - **Today's pace**: when today's use goes over 1.5× today's budget, once a day per account. It warns you on the day things go wrong, while there is still time to adjust.
 - **Going unused** (All only): once per period, when three quarters of a weekly or monthly limit's working days are gone and the projection is under 80%: "50% still available; at this pace about 21% will go unused by the reset". Never on the 5-hour window, which would warn every few hours, at night too.
 

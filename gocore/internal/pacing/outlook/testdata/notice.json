@@ -12,5 +12,11 @@
     {"id": "UU-1", "description": "74% of the period", "used": 40, "projection": 60, "elapsed": 7.4, "total": 10, "ok": false},
     {"id": "UU-2", "description": "75% and 79", "used": 50, "projection": 79, "elapsed": 7.5, "total": 10, "ok": true, "unused": 21, "left": 50},
     {"id": "UU-3", "description": "80 is not under", "used": 60, "projection": 80, "elapsed": 8, "total": 10, "ok": false}
+  ],
+  "almostOut": [
+    {"id": "AO-1", "description": "under 98", "used": 97.99, "want": false},
+    {"id": "AO-2", "description": "98 is almost out", "used": 98, "want": true},
+    {"id": "AO-3", "description": "99.5 is almost out", "used": 99.5, "want": true},
+    {"id": "AO-4", "description": "exhausted", "used": 100, "want": false}
   ]
 }

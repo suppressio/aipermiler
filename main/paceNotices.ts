@@ -15,6 +15,9 @@ export interface NoticeWindow {
   resetsAt: string;
   overuse: PaceOveruse | null;
   underuse: PaceUnderuse | null;
+  /** 98 ≤ used < 100 (D-3.34), with the usage it says. */
+  almostOut: boolean;
+  used: number;
 }
 
 /** What was notified for one window and period (store meta.paceNotices): the last over-use step and its day, the under-use. */
@@ -22,7 +25,8 @@ export type PaceNoticeState = PaceNoticeEntry;
 
 export type PaceNotice =
   | { kind: 'overuse'; window: NoticeWindow; overuse: PaceOveruse }
-  | { kind: 'underuse'; window: NoticeWindow; underuse: PaceUnderuse };
+  | { kind: 'underuse'; window: NoticeWindow; underuse: PaceUnderuse }
+  | { kind: 'almostOut'; window: NoticeWindow; used: number };
 
 function keyOf(w: NoticeWindow): string {
   return `${w.accountId}|${w.windowId}|${w.resetsAt}`;
@@ -36,8 +40,8 @@ function resetOfKey(key: string): number {
  * The notifications to show now and the state to keep. `today` is the local day key.
  * An over-use is notified when its step is higher than the last one notified for the
  * window and period: on a day-based window at most once a day, on a rolling-hours one
- * every step; a window without over-use starts over. An under-use, at level All only,
- * once per window and period. Entries whose reset has passed are dropped.
+ * every step; a window without over-use starts over. Almost out (Excess only and All)
+ * and an under-use (All only), once per window and period. Entries whose reset has passed are dropped.
  */
 export function paceNotices(
   windows: NoticeWindow[],
@@ -62,6 +66,10 @@ export function paceNotices(
       notices.push({ kind: 'overuse', window: w, overuse: w.overuse });
       entry.step = w.overuse.step;
       entry.day = today;
+    }
+    if (w.almostOut && level !== 'off' && entry.almostOut !== true) {
+      notices.push({ kind: 'almostOut', window: w, used: w.used });
+      entry.almostOut = true;
     }
     if (w.underuse !== null && level === 'all' && entry.underuse !== true) {
       notices.push({ kind: 'underuse', window: w, underuse: w.underuse });

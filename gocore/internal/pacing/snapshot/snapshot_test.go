@@ -835,6 +835,18 @@ func TestPaceNotices(t *testing.T) {
 			t.Errorf("under-use %+v while preliminary", w.Underuse)
 		}
 	})
+	t.Run("D-3.34 AO-3 almost out on a rolling-hours window, not at 100", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 99.5)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 99.5, ResetsAt: at(t, time.October, 20, 11, 0)}
+		if !build(t, in).AlmostOut {
+			t.Error("not almost out at 99.5")
+		}
+		if build(t, scenario(t, at(t, time.October, 20, 10, 0), 100)).AlmostOut {
+			t.Error("almost out at 100")
+		}
+	})
 	t.Run("UU-5 no under-use on a rolling-hours window", func(t *testing.T) {
 		t.Parallel()
 		now := at(t, time.October, 20, 10, 0)

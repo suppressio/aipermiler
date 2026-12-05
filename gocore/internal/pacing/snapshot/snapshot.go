@@ -156,6 +156,8 @@ type WindowSnapshot struct {
 	Overuse   *outlook.Overuse
 	RunsOutAt time.Time
 	Underuse  *outlook.Underuse
+	// AlmostOut is D-3.34, on every window with a utilization.
+	AlmostOut bool
 	Judgement outlook.Judgement
 	Chart     []advice.Slot
 	Stats     advice.Stats
@@ -199,6 +201,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 		return snap, history.State{}, false
 	}
 	snap.Used, snap.HasUsed, snap.Remaining = x, true, pace.Remaining(x)
+	snap.AlmostOut = outlook.AlmostOut(x)
 
 	set, loc, now := in.Settings, in.Settings.Location, in.Now
 	period, err := quotaperiod.ResolvePeriod(

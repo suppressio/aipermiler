@@ -326,7 +326,7 @@ export const en = {
   'settings.notifications.off': 'Off',
   'settings.notifications.excess': 'Excess only',
   'settings.notifications.all': 'All',
-  'settings.notifications.hint': "Excess: when at the current pace a limit runs out before its reset, and when today's use is well over today's budget. All: also when a good part of a weekly or monthly limit would go unused.",
+  'settings.notifications.hint': "Excess: when at the current pace a limit runs out before its reset, when it reaches 98%, and when today's use is well over today's budget. All: also when a good part of a weekly or monthly limit would go unused.",
 
   // --- Settings: updates ------------------------------------------------------------
   'settings.updates.title': 'Updates',

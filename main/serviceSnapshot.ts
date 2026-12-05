@@ -56,6 +56,7 @@ export interface SnapshotWindow {
   paceAlert: boolean;
   overuse: PaceOveruse | null;
   underuse: PaceUnderuse | null;
+  almostOut: boolean;
   redistribution: { perUnit: number; evenShare: number; units: number } | null;
   summary: { pace: number | null; projection: number | null; autonomy: number | null; preliminary: boolean } | null;
   hourly: { hoursLeft: number; projectedAtReset: number; autonomyHours: number | null } | null;
@@ -185,6 +186,7 @@ function parseWindow(value: unknown, at: string): SnapshotWindow {
       unused: num(u.unused, `${at}.underuse.unused`),
       left: num(u.left, `${at}.underuse.left`),
     }), `${at}.underuse`),
+    almostOut: w.almostOut === undefined ? false : bool(w.almostOut, `${at}.almostOut`),
     redistribution: nullable(w.redistribution, (r) => ({
       perUnit: num(r.perUnit, `${at}.redistribution.perUnit`),
       evenShare: num(r.evenShare, `${at}.redistribution.evenShare`),
@@ -342,6 +344,7 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
     paceAlert: w.paceAlert,
     overuse: w.overuse,
     underuse: w.underuse,
+    almostOut: w.almostOut,
     redistribution: w.redistribution ? { perUnit: w.redistribution.perUnit, idealPerUnit: w.redistribution.evenShare, unitsLeft: w.redistribution.units } : null,
     hourly: w.hourly ? { hoursLeft: w.hourly.hoursLeft, projectedAtReset: w.hourly.projectedAtReset, autonomyHours: w.hourly.autonomyHours } : null,
     preliminary: w.summary?.preliminary ?? false,
@@ -429,6 +432,7 @@ export function accountWithoutPacing(identity: AccountIdentity, result: CoreUsag
     paceAlert: false,
     overuse: null,
     underuse: null,
+    almostOut: false,
     redistribution: null,
     hourly: null,
     preliminary: false,

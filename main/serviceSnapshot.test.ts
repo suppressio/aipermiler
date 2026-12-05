@@ -282,23 +282,24 @@ test('fields added after v0.6.10 may be missing: a service of that version still
   // The service runs on its own and can be older than the app (an update not yet
   // restarted, a core installed apart): idealUsed (#65), pacePercent (#67), overuse
   // and underuse (HYP#68) are then absent, read as unknown or none.
-  const body = withWeekly((w) => { delete w.idealUsed; delete w.pacePercent; delete w.overuse; delete w.underuse; });
+  const body = withWeekly((w) => { delete w.idealUsed; delete w.pacePercent; delete w.overuse; delete w.underuse; delete w.almostOut; });
   const w = at(parseServiceSnapshot(200, body, 'fake').pacing.windows, 1);
   assert.equal(w.idealUsed, null);
   assert.equal(w.pacePercent, null);
   assert.equal(w.overuse, null);
   assert.equal(w.underuse, null);
+  assert.equal(w.almostOut, false);
 });
 
 test('HYP#68: over-use and under-use reach the widget snapshot as the service sends them', () => {
   const overuse = { step: 1, projection: 128.5, runsOutDay: '2026-11-06', runsOutAt: null };
   const underuse = { unused: 21, left: 50 };
-  const body = withWeekly((w) => { w.overuse = overuse; w.underuse = underuse; });
+  const body = withWeekly((w) => { w.overuse = overuse; w.underuse = underuse; w.almostOut = true; });
   const parsed = at(parseServiceSnapshot(200, body, 'fake').pacing.windows, 1);
   assert.deepEqual(parsed.overuse, overuse);
   assert.deepEqual(parsed.underuse, underuse);
   const mapped = at(accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, body, 'fake')).windows, 1);
-  assert.deepEqual([mapped.overuse, mapped.underuse], [overuse, underuse]);
+  assert.deepEqual([mapped.overuse, mapped.underuse, mapped.almostOut], [overuse, underuse, true]);
   assert.throws(() => parseServiceSnapshot(200, withWeekly((w) => { w.overuse = { ...overuse, step: 'one' }; }), 'fake'));
 });
 

@@ -466,6 +466,8 @@ function maybeNotifyPaceNotices(snapshot: UsageSnapshot): void {
     resetsAt: isoOf(w.window.resetsAt),
     overuse: w.overuse,
     underuse: w.underuse,
+    almostOut: w.almostOut,
+    used: budget.normalizedUtilization(w.window) ?? 0,
   })));
   const { notices, state } = paceNotices(windows, store.get('meta').paceNotices, store.get('ui').notifications, budget.localDateKey(now), now);
   for (const notice of notices) {
@@ -484,6 +486,7 @@ function isoOf(at: string | Date | null): string {
 }
 
 function paceNoticeText(notice: PaceNotice, names: { account: string; window: string }, resetsAt: string | Date | null): string {
+  if (notice.kind === 'almostOut') return t('notify.almostOut', { ...names, used: formatNumber(notice.used, 0) });
   if (notice.kind === 'underuse') {
     return t('notify.underuse', { ...names, left: formatNumber(notice.underuse.left, 0), unused: formatNumber(notice.underuse.unused, 0) });
   }
