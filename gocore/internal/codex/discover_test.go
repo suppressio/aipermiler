@@ -272,6 +272,91 @@ func TestDiscoveryVersionManagersAndDesktopApp(t *testing.T) {
 	})
 }
 
+// chatGPTApp writes the Codex CLI ChatGPT.app ships under dir (seen on a real Mac, #417):
+// a shell launcher in codex-cli/bin and the native binary in CodexCLI.app next to it.
+func chatGPTApp(t *testing.T, tr *tree, dir string) (launcher, native string) {
+	t.Helper()
+	cli := filepath.Join(dir, "ChatGPT.app", "Contents", "Resources", "codex-cli")
+	native = tr.file(t, filepath.Join(cli, "CodexCLI.app", "Contents", "MacOS", "codex"))
+	launcher = tr.file(t, filepath.Join(cli, "bin", "codex"))
+	script := "#!/bin/sh\nexec \"$bin_dir/../CodexCLI.app/Contents/MacOS/codex\" \"$@\"\n"
+	if err := os.WriteFile(tr.local(launcher), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return launcher, native
+}
+
+func TestDiscoveryChatGPTApp(t *testing.T) {
+	t.Parallel()
+	t.Run("found by itself, user folder after the system one", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t, "darwin", "arm64")
+		tr.d.EvalSymlinks = func(p string) (string, error) { return p, nil }
+		_, system := chatGPTApp(t, tr, filepath.Join(string(filepath.Separator), "Applications"))
+		_, user := chatGPTApp(t, tr, filepath.Join(tr.home, "Applications"))
+		assertDiscover(t, tr, "", system)
+		if err := os.Remove(tr.local(system)); err != nil {
+			t.Fatal(err)
+		}
+		assertDiscover(t, tr, "", user)
+	})
+	t.Run("before the old Codex.app, after the extension", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t, "darwin", "arm64")
+		tr.d.EvalSymlinks = func(p string) (string, error) { return p, nil }
+		root := string(filepath.Separator)
+		tr.file(t, filepath.Join(root, "Applications", "Codex.app", "Contents", "Resources", "codex"))
+		_, native := chatGPTApp(t, tr, filepath.Join(root, "Applications"))
+		assertDiscover(t, tr, "", native)
+		extension := tr.file(t, filepath.Join(tr.home, ".vscode", "extensions", "openai.chatgpt-26.1.0-darwin-arm64", "bin", "macos-aarch64", "codex"))
+		assertDiscover(t, tr, "", extension)
+	})
+	t.Run("its launcher as --codex-bin, also through a symlink", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t, "darwin", "arm64")
+		launcher, native := chatGPTApp(t, tr, filepath.Join(string(filepath.Separator), "Applications"))
+		tr.d.EvalSymlinks = func(p string) (string, error) { return p, nil }
+		assertDiscover(t, tr, launcher, native)
+		link := filepath.Join(tr.root, "bin", "codex")
+		tr.file(t, link)
+		// A symlink stands in as a script: Stat and the header come from the launcher.
+		if err := os.WriteFile(tr.local(link), []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		tr.links[link] = launcher
+		tr.d.EvalSymlinks = func(p string) (string, error) {
+			if target, ok := tr.links[p]; ok {
+				return target, nil
+			}
+			return p, nil
+		}
+		assertDiscover(t, tr, link, native)
+	})
+	t.Run("a launcher-like script elsewhere is not followed", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t, "linux", "amd64")
+		tr.d.EvalSymlinks = func(p string) (string, error) { return p, nil }
+		launcher, _ := chatGPTApp(t, tr, tr.root)
+		assertDiscover(t, tr, launcher, "")
+	})
+}
+
+func TestDiscoveryExplicitNotNative(t *testing.T) {
+	t.Parallel()
+	tr := newTree(t, "darwin", "arm64")
+	tr.d.EvalSymlinks = func(p string) (string, error) { return p, nil }
+	script := tr.file(t, filepath.Join(tr.root, "wrapper", "codex"))
+	if err := os.WriteFile(tr.local(script), []byte("#!/bin/sh\nexec somewhere/codex\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, err := codex.DiscoverForTest(tr.d, script)
+	var e *usage.Error
+	// The file runs, so "not found or not executable" misled (#417): say what it is.
+	if !errors.As(err, &e) || e.Reason != "not_installed" || err.Error() != "the file at --codex-bin is not a Codex binary (a script or wrapper?); set the codex binary itself" {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
 func TestDiscoveryExtensions(t *testing.T) {
 	t.Parallel()
 	for _, goos := range []string{"linux", "windows", "darwin"} {

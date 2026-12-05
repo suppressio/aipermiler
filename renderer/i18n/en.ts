@@ -238,7 +238,7 @@ export const en = {
   // --- Settings: Copilot detail -------------------------------------------------
   'settings.codex.signInHint': 'Usage is read through Codex signed in on this computer (Codex CLI or the VS Code extension). Sign in there; the app stores no ChatGPT session. Only one Codex account can be active, since there is one Codex sign-in per computer.',
   'settings.codex.binaryPath': 'Codex binary (optional)',
-  'settings.codex.binaryPathHint': 'Leave empty: the app finds Codex by itself (CLI on the PATH, npm global install, also under nvm, fnm, volta, asdf or mise, VS Code extension, the Codex app on macOS). Fill it only if Codex is installed somewhere else: the full path of the codex program.',
+  'settings.codex.binaryPathHint': 'Leave empty: the app finds Codex by itself (CLI on the PATH, npm global install, also under nvm, fnm, volta, asdf or mise, VS Code extension, the ChatGPT or Codex app on macOS). Fill it only if Codex is installed somewhere else: the full path of the codex program.',
   'settings.codex.binaryPathPlaceholder': 'Found automatically',
   // GLM (#391): the GLM Coding Plan of z.ai, read with its Personal Coding Plan API key.
   'settings.glm.keyHint': 'Usage is read from z.ai with the API key of your GLM Coding Plan: create it in the z.ai console under API Keys → Personal Coding Plan. The key is kept in the system keyring by the AIpermiler core, never in this app\'s settings.',
