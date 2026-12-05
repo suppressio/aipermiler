@@ -272,6 +272,14 @@ test('unknown fields of the snapshot are ignored (additive v1)', () => {
   assert.equal(parseServiceSnapshot(200, body, 'fake').pacing.windows.length, 4);
 });
 
+test('a field added after v0.6.10 may be missing: a service of that version still serves the snapshot', () => {
+  // The service runs on its own and can be older than the app (an update not yet
+  // restarted, a core installed apart): idealUsed (#65) is then absent, read as unknown.
+  const body = withWeekly((w) => { delete w.idealUsed; });
+  const w = at(parseServiceSnapshot(200, body, 'fake').pacing.windows, 1);
+  assert.equal(w.idealUsed, null);
+});
+
 test('without a service: raw values, no pacing, most used window first, serviceDown', () => {
   const result = parseUsageRun({ exitCode: 0, stdout: fixture('usage-ok') }, 'fake');
   const account = accountWithoutService(IDENTITY, result);

@@ -187,7 +187,9 @@ function parseWindow(value: unknown, at: string): SnapshotWindow {
     trend: w.trend === null ? null : oneOfOr(w.trend, TRENDS, null, `${at}.trend`),
     ceiling: numOrNull(w.ceiling, `${at}.ceiling`),
     target: numOrNull(w.target, `${at}.target`),
-    idealUsed: numOrNull(w.idealUsed, `${at}.idealUsed`),
+    // Added after v0.6.10 (#65): a service of that version, still running or installed
+    // apart from the app, does not send it; absent reads as unknown, like a null.
+    idealUsed: w.idealUsed === undefined ? null : numOrNull(w.idealUsed, `${at}.idealUsed`),
     judgement: {
       verdict: oneOfOr(judgement.verdict, VERDICTS, 'no-pacing' as const, `${at}.judgement.verdict`),
       reason: judgement.reason === null ? null : oneOfOr(judgement.reason, REASONS, null, `${at}.judgement.reason`),
