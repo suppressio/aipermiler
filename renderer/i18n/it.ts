@@ -304,7 +304,11 @@ export const it: Record<MessageKey, string> = {
   'settings.appearance.accentColor': 'Colore accento',
 
   'settings.notifications.title': 'Notifiche',
-  'settings.notifications.threshold': 'Soglia di allarme (%)',
+  'settings.notifications.level': 'Notifiche sul ritmo',
+  'settings.notifications.off': 'Off',
+  'settings.notifications.excess': 'Solo eccesso',
+  'settings.notifications.all': 'Tutte',
+  'settings.notifications.hint': "Eccesso: quando al ritmo attuale un limite si esaurisce prima del suo reset, e quando l'uso di oggi supera di molto il budget di oggi. Tutte: anche quando una buona parte di un limite settimanale o mensile resterebbe inutilizzata.",
 
   'settings.guide.open': 'Guida',
   'settings.updates.title': 'Aggiornamenti',

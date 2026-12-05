@@ -14,6 +14,34 @@ export type AccountScope = 'personal' | 'organization';
 export type DayStatus = 'full' | 'half' | 'off';
 export type WindowStyle = 'filled' | 'filled-dark' | 'transparent-digital';
 export type ChartRange = 'week' | 'month';
+
+/** Level of the pace notifications (docs/PACING.md §3.17, HYP#68), a core setting. */
+export type NotificationLevel = 'off' | 'excess' | 'all';
+
+/**
+ * The quota runs out before the reset at the current pace (D-3.31): the step
+ * (0 from a projection of 115, 1 from 125, …) and when it runs out (D-3.32): the
+ * local day of a day-based window, the instant of a rolling-hours one.
+ */
+export interface PaceOveruse {
+  step: number;
+  projection: number;
+  runsOutDay: string | null;
+  runsOutAt: string | null;
+}
+
+/** What was notified for one window and period (main/paceNotices.ts). */
+export interface PaceNoticeEntry {
+  step?: number;
+  day?: string;
+  underuse?: boolean;
+}
+
+/** A good part of the quota would go unused (D-3.33): percentages of the quota. */
+export interface PaceUnderuse {
+  unused: number;
+  left: number;
+}
 // 'auto' follows the system language (Italian for it-*, English otherwise).
 export type LanguageSetting = 'auto' | 'en' | 'it';
 
@@ -217,6 +245,9 @@ export interface QuotaWindowSnapshot {
   // Today's consumption well above today's budget (PACE_ALERT_RATIO, from the core's
   // snapshot): the pace notification.
   paceAlert: boolean;
+  // The pace notifications (docs/PACING.md §3.17, HYP#68), from the core's snapshot.
+  overuse: PaceOveruse | null;
+  underuse: PaceUnderuse | null;
   // The remaining quota per working day vs the even share (budget.redistributedQuota),
   // null without pacing or on rolling-hours windows. Drives the verdict.
   redistribution: Redistribution | null;
@@ -315,7 +346,7 @@ export interface AccountSnapshot extends RawAccountUsage {
   // one) — see main.ts/computeLocalInsightsIfNeeded.
   localInsights?: ClaudeLocalInsights | null;
   // Fields derived from the most critical window (budget.pickCriticalWindow), kept for
-  // compatibility (80% threshold notification, default widget view) — see also
+  // compatibility (default widget view) — see also
   // QuotaWindowSnapshot in `windows` for the account's other windows.
   criticalWindow: QuotaWindow | null;
   dailyHistory: DailyUsagePoint[];
@@ -485,7 +516,8 @@ export interface UiSettings {
   bounds: { x?: number; y?: number; width: number; height: number };
   chartRange: ChartRange;
   refreshIntervalMinutes: number;
-  notificationThresholdPercent: number;
+  // The core's notification level (HYP#68), copied like the refresh interval.
+  notifications: NotificationLevel;
   trayBadge: TrayBadgeSettings;
 }
 
@@ -539,6 +571,9 @@ export interface AppSettings {
   advisorCache: { generatedAt: string | null; adviceText: string | null };
   meta: {
     notifiedToday: Record<string, boolean>;
+    // What the pace notifications already said, per account, window and reset
+    // (main/paceNotices.ts, HYP#68).
+    paceNotices: Record<string, PaceNoticeEntry>;
     // One-off removal of the claude.ai sessions stored by earlier versions (#140, see
     // main.ts, purgeStoredClaudeSessions).
     claudeSessionsPurged?: boolean;

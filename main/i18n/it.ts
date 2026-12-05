@@ -38,7 +38,9 @@ export const it: Record<MainMessageKey, string> = {
   'tray.quit': 'Esci',
   'tray.updateAvailable': 'Aggiornamento disponibile ({version})…',
 
-  'notify.threshold': "{account}: hai superato il {threshold}% del budget.",
+  'notify.overuseDay': 'Al ritmo attuale {account} · {window} si esaurisce {runsOut}, prima del reset di {reset}. Rallenta per arrivarci.',
+  'notify.overuseHour': 'Al ritmo attuale {account} · {window} si esaurisce alle {runsOut}, prima del reset delle {reset}. Rallenta per arrivarci.',
+  'notify.underuse': '{account} · {window}: ancora {left}% disponibile; a questo ritmo circa il {unused}% resterà inutilizzato al reset.',
   'notify.pace': "{account}: oggi hai usato il {used}% della quota, a fronte di un budget giornaliero del {budget}%. Rallenta per arrivare al rinnovo.",
   'notify.formatDrift': 'Il formato della risposta {provider} sembra cambiato: ho aperto una bozza di segnalazione nel browser (da rivedere e confermare tu).',
   'notify.updateAvailable': 'È disponibile la versione {version}: apri Impostazioni → Aggiornamenti per scaricarla.',

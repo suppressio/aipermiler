@@ -53,7 +53,7 @@ let serviceControl: ServiceControl | null = null;
 let serviceBusy = false;
 
 // Fields saved through the service besides the accounts (the rest of `ui` stays in Electron).
-const CORE_UI_FIELDS = ['ui.refreshIntervalMinutes', 'ui.notificationThresholdPercent'];
+const CORE_UI_FIELDS = ['ui.refreshIntervalMinutes', 'ui.notifications'];
 
 // Provider names are proper names: not translated.
 const PROVIDER_LABELS: Record<ProviderId, string> = { claude: 'Claude', copilot: 'GitHub Copilot', codex: 'Codex (ChatGPT)', glm: 'GLM (z.ai)' };
@@ -917,7 +917,7 @@ function bindEvents(): void {
       const result = await window.aipermiler.saveCoreSettings({
         accounts: settings.accounts,
         refreshIntervalMinutes: settings.ui.refreshIntervalMinutes,
-        notificationThresholdPercent: settings.ui.notificationThresholdPercent,
+        notifications: settings.ui.notifications,
       });
       if (!result.ok) {
         showFieldError(result);

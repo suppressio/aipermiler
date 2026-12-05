@@ -8,6 +8,7 @@
 import type {
   AccountId,
   AppSettings,
+  NotificationLevel,
   ProviderId,
   UpdateSettings,
   UsageSnapshot,
@@ -80,7 +81,7 @@ export interface SettingsLoad {
 export interface CoreSettingsPatch {
   accounts: AppSettings['accounts'];
   refreshIntervalMinutes: number;
-  notificationThresholdPercent: number;
+  notifications: NotificationLevel;
 }
 
 /**

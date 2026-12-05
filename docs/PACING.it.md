@@ -363,16 +363,58 @@ La fine del periodo è, in ordine: il `resetsAt` della finestra, il `subscriptio
 
 ### 3.17 Notifiche
 
+Le notifiche basate sul ritmo (HYP#68, epica HYP#63) sostituiscono la notifica a soglia fissa (`x ≥ 80`): avvisano quando il ritmo porta oltre la quota prima del reset, e quando una buona parte resterebbe inutilizzata. Le soglie sono costanti fisse, non impostazioni.
+
+**D-3.31 Eccesso**: `Π` è il previsionale di una finestra a giorni (D-3.9), **non preliminare** (§3.13), oppure il previsionale al reset di una finestra a ore mobili (D-3.20) con il reset ancora davanti. Definito quando `x < 100` e `Π ≥ 115`; il suo **scalino** è `k = ⌊(Π − 115) / 10⌋` (0 da 115, 1 da 125, 2 da 135…). Senza (sotto 115, esaurita, preliminare, nessun reset davanti) non c'è eccesso.
+**D-3.32 Momento di esaurimento** di un eccesso: su una finestra a ore mobili `now + autonomyHours` (D-3.20); su una finestra a giorni il **giorno locale** in cui le unità lavorative da adesso, contate giorno per giorno (quel che resta di oggi, poi l'unità di ogni giorno, D-2.2), raggiungono per prime l'autonomia `a` (D-3.10). `Π > 100` dà `a < R`, quindi quel giorno viene prima del reset.
+**D-3.33 Sottouso**: una finestra a giorni, non preliminare, con `E / N ≥ 0,75` (passati tre quarti delle unità lavorative del periodo, D-2.2) e `Π < 80`: `unused = 100 − Π`, `left = 100 − x`. Mai su una finestra a ore mobili: senza filtro sull'orario di lavoro scatterebbe ogni poche ore, anche di notte.
+
+| # | Input | Atteso |
+|---|---|---|
+| OU-1 | a giorni, x = 60, Π = 114,99 | nessun eccesso |
+| OU-2 | a giorni, x = 60, Π = 115 | scalino **0** |
+| OU-3 | a giorni, x = 60, Π = 124,99 | scalino 0 |
+| OU-4 | a giorni, x = 60, Π = 125 | scalino **1** |
+| OU-5 | a giorni, x = 60, Π = 137 | scalino 2 |
+| OU-6 | a giorni, x = 30, Π = 130, preliminare | nessun eccesso |
+| OU-7 | a giorni, x = 100, Π = 140 | nessun eccesso (esaurita) |
+| OU-8 | ore mobili, x = 60, v = 20 pp/h, 3 h al reset | projectedAtReset = 120, scalino 0, esaurita tra **2 h** |
+| OU-9 | ore mobili, reset passato | nessun eccesso |
+| RO-1 | lun–ven 1, sab–dom 0; martedì, resta 0,5 di oggi; a = 1,2 | si esaurisce **mercoledì** (0,5 + 1 = 1,5 ≥ 1,2) |
+| RO-2 | come RO-1, a = 0,3 | si esaurisce **oggi** |
+| RO-3 | lun–ven 1; venerdì, resta 0,4; a = 0,9 | si esaurisce **lunedì** (il fine settimana conta 0) |
+| RO-4 | come RO-1, a = 0,5 | si esaurisce **oggi** (raggiungere `a` esattamente conta) |
+| UU-1 | a giorni, E/N = 0,74, Π = 60 | nessun sottouso |
+| UU-2 | a giorni, E/N = 0,75, x = 50, Π = 79 | sottouso: inutilizzato **21**, rimasto **50** |
+| UU-3 | a giorni, E/N = 0,80, Π = 80 | nessun sottouso |
+| UU-4 | a giorni, E/N = 0,90, Π = 60, preliminare | nessun sottouso |
+| UU-5 | ore mobili, passato l'80 % della finestra, projectedAtReset 40 | nessun sottouso |
+
+**Livello** (Impostazioni, salvato dal core): **Off** (nessuna), **Solo eccesso** (eccesso e ritmo di oggi), **Tutte** (predefinito: anche il sottouso). Uno store senza livello, come lo lasciava la soglia, si legge **Tutte**.
+
 | Notifica | Condizione | Frequenza |
 |---|---|---|
-| Soglia | una finestra dell'account ha `x ≥ soglia` (predefinita 80; 79,99 no) | una volta al giorno per account |
-| Ritmo | una finestra con pacing ha `used_today > 1,5 × B`, `B > 0` | una volta al giorno per account |
+| Eccesso | una finestra ha un eccesso (D-3.31): "al ritmo attuale {account} · {finestra} si esaurisce {momento}, prima del reset {reset}" | uno scalino più alto dell'ultimo notificato per la stessa finestra e periodo; su una finestra a giorni al massimo una volta al giorno, su una a ore mobili ogni scalino; sotto 115 la finestra riparte da capo |
+| Sottouso | una finestra ha un sottouso (D-3.33), livello Tutte: "{account} · {finestra}: ancora {left}% disponibile, a questo ritmo circa il {unused}% resterà inutilizzato" | una volta per finestra e periodo |
+| Ritmo di oggi | una finestra con pacing ha `used_today > 1,5 × B`, `B > 0` (D-3.17) | una volta al giorno per account |
+
+| # | Sequenza (una finestra, un periodo) | Notificato |
+|---|---|---|
+| NF-1 | giorno 1: scalino 0 | scalino 0 |
+| NF-2 | giorno 1: scalino 0, più tardi di nuovo scalino 0 | scalino 0 una volta |
+| NF-3 | giorno 1: scalino 0, più tardi scalino 1 | solo scalino 0 (una volta al giorno); giorno 2 scalino 1: sì |
+| NF-4 | giorno 1: notificato scalino 1; giorno 2: sotto 115; giorno 3: scalino 0 | giorno 1 scalino 1, giorno 3 scalino 0 (riparte) |
+| NF-5 | ore mobili: scalino 0 alle 10:00, scalino 1 alle 10:30, scalino 1 alle 11:00 | 10:00, 10:30 |
+| NF-6 | ore mobili: notificato scalino 0, poi una nuova finestra (altro reset), scalino 0 | entrambi |
+| NF-7 | sottouso il giorno 22, di nuovo il giorno 23 | solo il giorno 22 |
+| NF-8 | livello Solo eccesso: sottouso | nessuna |
+| NF-9 | livello Off: eccesso, sottouso, ritmo di oggi | nessuna |
 
 ### 3.18 Colori
 
 **Scala del ritmo** (HYP#65, epic HYP#63): il valore principale e la proiezione sono colorati in base alla distanza dall'ideale, `d = valore − ideale` (pp), nelle due direzioni: bianco (il colore neutro del testo) a `d = 0`, poi gradualmente arancione e rosso sopra l'ideale, rosso pieno a `d ≥ 5`; blu e viola sotto, viola pieno a `d ≤ −5` (per esempio `d = 2.5` è a metà strada verso il rosso, `d = −2.5` a metà verso il viola, `d = 7` rosso pieno). L'ideale è `x*` (D-3.29) per il valore principale, 100 per la proiezione (D-3.9; nessun colore se preliminare) e per la proiezione al reset di una finestra a ore mobili (D-3.20). Senza ideale il valore non è colorato. Una tacca discreta sulla barra principale mostra `x*`, con il valore nel tooltip. Il colore non è mai l'unico segnale: valori e testi restano.
 
-Usato/budget di oggi: arancione da `soglia %` del budget, rosso oltre il 100 % di esso. Barra del grafico: rossa se `overBudget`. Tutto dalle stesse quantità di sopra, mai da copie arrotondate a parte.
+Usato/budget di oggi: arancione dall'80 % del budget (costante fissa da HYP#68, non più la soglia di notifica), rosso oltre il 100 % di esso. Barra del grafico: rossa se `overBudget`. Tutto dalle stesse quantità di sopra, mai da copie arrotondate a parte.
 
 ---
 
@@ -434,7 +476,8 @@ Cosa è persistito, chi lo scrive, quando, con quale precisione. Tutto il resto 
 | regola di `dayStartUsed` | ultimo valore del giorno prima se dentro il periodo e non sceso di più di 1 pp; 0 se il periodo è iniziato dopo o c'è stato un reset; senza storico 0 se il periodo è iniziato oggi, altrimenti il valore attuale | `updateDailyPoint` (pura) tramite lo stesso scrittore | alla creazione del punto del giorno | precisione piena (esatta) | B, used_today, intervallo di attività |
 | `history.recentSamples` | `used` con timestamp per account e finestra | l'aggiornamento (`recordRecentSample`) | solo un valore **appena letto** | precisione piena (esatta) | ritmo e tendenza istantanei, intervallo di attività |
 | `history.lastGood` | ultima risposta grezza riuscita per account | il percorso di lettura | a una lettura riuscita | esatta | mostrata come non aggiornata se una lettura fallisce |
-| `meta.notifiedToday` | flag `<account>:threshold:<day>`, `<account>:pace:<day>` | il passo di notifica | quando una notifica parte | — | lo stesso passo; si tengono solo i flag di oggi |
+| `meta.notifiedToday` | flag `<account>:pace:<day>` | il passo di notifica | quando una notifica parte | — | lo stesso passo; si tengono solo i flag di oggi |
+| `meta.paceNotices` | per account, finestra e reset: l'ultimo scalino di eccesso notificato e il suo giorno, se il sottouso è stato notificato (HYP#68) | il passo di notifica | quando parte una notifica di eccesso o sottouso; una finestra sotto 115 perde il suo scalino | — | lo stesso passo; una voce si toglie quando il suo reset è passato |
 | Impostazioni account | orario, giorno di rinnovo manuale, host, … | Impostazioni, attraverso il servizio (`PUT /api/v1/settings`, #337) | al salvataggio dell'utente | — | ogni calcolo |
 | Cache insight locali | token per giorno, prima sessione del giorno | il core Go (`aipermiler-core insights claude`) | al massimo ogni pochi minuti | — | resa, causa, intervallo di attività |
 
@@ -454,6 +497,7 @@ Regole: un calcolo **legge** lo stato e non lo scrive mai; lo snapshot inviato a
 | #73 | il consiglio chiedeva «un ritmo inferiore del 100 %» su una quota esaurita | **TP-2**, TP-3, E3 | nessun consiglio |
 | HYP#78 | una finestra mobile di 7 giorni veniva spostata a mezzanotte: la prima ora contava come giorno intero e le ultime 23 ore erano escluse | **T-15**: mer 14/10 23:00 → mer 21/10 23:00 locali; ora sab 17/10 18:38, orario disattivato | trascorsi **2,82** giorni, rimanenti **4,18**, al posto di 3,78 / 3,22; precisione completa 4058/1440 e 6022/1440 |
 | #67 | indice di efficienza letto al contrario, stelle che premiavano il risparmio, un consiglio sulla valutazione accanto a una proiezione rossa | R-1…R-11, P-6, TP-5, TP-12 | ritmo percentuale (D-3.30), costanza simmetrica (D-3.22), consiglio `unused` |
+| HYP#68 | la notifica fissa all'80 % avvisava tardi o mai (31 % della settimana dopo un giorno al 18 %, la finestra a 5 ore esaurita senza accorgersene) e non diceva mai che una quota sarebbe rimasta inutilizzata | OU-1…OU-9, RO-1…RO-4, UU-1…UU-5, NF-1…NF-9 | eccesso dal previsionale 115 a scalini di 10, con il momento di esaurimento; sottouso una volta per periodo |
 | #361 | dopo il reset di una finestra di 5 ore il ritmo istantaneo leggeva 0 per circa un'ora mentre il consumo continuava (ancora prima del reset, delta negativo limitato a 0) | **G-5**, G-14…G-17 | il ritmo riparte dal primo campione dopo il reset; nullo finché non ha un secondo campione a 5 minuti di distanza |
 
 ---

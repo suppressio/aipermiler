@@ -4,11 +4,16 @@ import { BADGE_SIZE, badgeText, badgeColour, pickBadge, renderBadge, trackAutoAc
 import type { QuotaWindow } from '../types/index';
 
 const window: QuotaWindow = { id: 'any-window', label: 'Limit', periodType: 'rolling-days', periodLength: 7, used: 42, total: 100, unit: 'percentage', resetsAt: null };
-const account = (accountId: string, used: number, other = 10, stale = false, ideal: number | null = null) => ({
+// A window in over-use (D-3.31, HYP#68): the projection runs past the quota.
+const over = { step: 0, projection: 120, runsOutDay: '2026-11-06', runsOutAt: null };
+const account = (accountId: string, used: number, other = 10, stale = false, ideal: number | null = null, overuse: [boolean, boolean] = [used >= 80, other >= 80]) => ({
   accountId, criticalWindow: { ...window, used },
   quotaWindows: [{ ...window, used }, { ...window, id: 'other', used: other }], stale,
   // The ideal used now (x*, D-3.29) of each window, from the core's snapshot (HYP#65).
-  windows: [{ window: { ...window, used }, idealUsed: ideal }, { window: { ...window, id: 'other', used: other }, idealUsed: null }],
+  windows: [
+    { window: { ...window, used }, idealUsed: ideal, overuse: overuse[0] ? over : null },
+    { window: { ...window, id: 'other', used: other }, idealUsed: null, overuse: overuse[1] ? over : null },
+  ],
 });
 const accounts = [account('a', 62), account('b', 90, 85, true)];
 const auto = { view: { mode: 'auto' as const }, critical: true };
@@ -58,17 +63,25 @@ test('badge: Manual shows the exact window, unavailable choice falls back withou
   assert.equal(pickBadge([], auto, null), null);
 });
 
-test('alerts list every other view at or above the threshold, highest first', () => {
+test('alerts list every other view in over-use, highest usage first, showing the usage', () => {
   const shown = pickBadge(accounts, auto, 'b');
-  assert.deepEqual(pickAlerts(accounts, auto, shown, 85).map(a => a.percent), [85]);
-  assert.deepEqual(pickAlerts(accounts, auto, shown, 86), []);
-  assert.deepEqual(pickAlerts(accounts, { ...auto, critical: false }, shown, 80), []);
-  assert.deepEqual(pickAlerts(accounts, { ...auto, view: { mode: 'off' } }, null, 80), []);
+  assert.deepEqual(pickAlerts(accounts, auto, shown).map(a => a.percent), [85]);
+  assert.deepEqual(pickAlerts(accounts, { ...auto, critical: false }, shown), []);
+  assert.deepEqual(pickAlerts(accounts, { ...auto, view: { mode: 'off' } }, null), []);
   const single = [account('a', 80, 0)];
-  assert.deepEqual(pickAlerts(single, auto, pickBadge(single, auto, 'a'), 80), []);
+  assert.deepEqual(pickAlerts(single, auto, pickBadge(single, auto, 'a')), []);
   const many = [account('a', 84, 0), account('b', 97, 0, true), account('c', 3, 0)];
-  const alerts = pickAlerts(many, auto, pickBadge(many, auto, 'c'), 80);
+  const alerts = pickAlerts(many, auto, pickBadge(many, auto, 'c'));
   assert.deepEqual(alerts.map(a => [a.view.accountId, a.percent, a.stale]), [['b', 97, true], ['a', 84, false]]);
+});
+
+test('HYP#68: the alert follows the over-use, not the usage', () => {
+  // 40% used but running out before the reset: alert, shown as 40.
+  const ahead = [account('a', 10, 0), account('b', 40, 0, false, null, [true, false])];
+  assert.deepEqual(pickAlerts(ahead, auto, pickBadge(ahead, auto, 'a')).map(a => [a.view.accountId, a.percent]), [['b', 40]]);
+  // 95% used near the end of the period, on pace: no alert.
+  const late = [account('a', 10, 0), account('b', 95, 0, false, null, [false, false])];
+  assert.deepEqual(pickAlerts(late, auto, pickBadge(late, auto, 'a')), []);
 });
 
 test('menu entries keep exactly one checked unavailable Manual view and restore it', () => {

@@ -41,6 +41,11 @@ func TestMigratedFixtureIsAStore(t *testing.T) {
 	if err := json.Unmarshal(again, &got); err != nil {
 		t.Fatal(err)
 	}
+	// The migration script predates the notification level (HYP#68): a file
+	// without it reads all, the only field the store adds.
+	if settings, ok := want.(map[string]any)["settings"].(map[string]any); ok {
+		settings["notifications"] = "all"
+	}
 	if !reflect.DeepEqual(want, got) {
 		t.Errorf("the fixture does not round-trip through the store:\nfile:  %s\nstore: %s", data, again)
 	}

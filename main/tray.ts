@@ -61,7 +61,6 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
   let alerts: ReturnType<typeof pickAlerts> = [];
   // Position in the cycle normal → alert 0 → alert 1 → … → normal; -1 = the normal view.
   let alertIndex = -1;
-  let threshold = 80;
   const renderFrame = () => {
     const alert = alerts[alertIndex];
     const badge = alert ?? normal;
@@ -91,12 +90,10 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
   };
 
   const applyBadge = () => {
-    const ui = store.get('ui');
     const state = getViewState();
     const accounts = latestSnapshot?.accounts ?? [];
-    threshold = ui.notificationThresholdPercent;
     normal = pickBadge(accounts, state.selection, state.shown?.accountId ?? null);
-    alerts = pickAlerts(accounts, state.selection, normal, threshold);
+    alerts = pickAlerts(accounts, state.selection, normal);
     if (alertIndex >= alerts.length) alertIndex = -1;
     if (alerts.length > 0 && !alertTimer) {
       alertTimer = setInterval(() => {

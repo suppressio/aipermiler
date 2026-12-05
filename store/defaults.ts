@@ -43,7 +43,7 @@ export const DEFAULTS: AppSettings = {
     bounds: { width: 360, height: 480 },
     chartRange: 'week',
     refreshIntervalMinutes: 30,
-    notificationThresholdPercent: 80,
+    notifications: 'all',
     trayBadge: { view: { mode: 'auto' }, critical: true },
   },
 
@@ -55,7 +55,7 @@ export const DEFAULTS: AppSettings = {
 
   advisorCache: { generatedAt: null, adviceText: null },
 
-  meta: { notifiedToday: {} },
+  meta: { notifiedToday: {}, paceNotices: {} },
 
   diagnostics: {
     // When an endpoint changes format, opens a pre-filled GitHub issue draft (structure

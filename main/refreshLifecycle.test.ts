@@ -35,7 +35,7 @@ function harness(windowState: 'alive' | 'destroyed' | 'absent' = 'alive') {
     lastSnapshot: null,
     updateTrayView: () => { viewUpdates++; },
     trayHandle: null,
-    maybeNotifyThreshold: () => undefined,
+    maybeNotifyPaceNotices: () => undefined,
     maybeNotifyPace: () => undefined,
   }) as (mode: ReadMode) => Promise<void>;
   return {

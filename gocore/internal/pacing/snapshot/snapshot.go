@@ -150,11 +150,17 @@ type WindowSnapshot struct {
 	// ahead: the ideal of the main value's colour and its marker (§3.18).
 	IdealUsed    float64
 	HasIdealUsed bool
-	Judgement    outlook.Judgement
-	Chart        []advice.Slot
-	Stats        advice.Stats
-	Rating       *advice.Rating
-	Tip          *advice.Tip
+	// Overuse is the over-use of the window (D-3.31) and RunsOutAt its
+	// run-out moment (D-3.32): the start of the local day on a day-based
+	// window, the instant on a rolling-hours one. Underuse is D-3.33.
+	Overuse   *outlook.Overuse
+	RunsOutAt time.Time
+	Underuse  *outlook.Underuse
+	Judgement outlook.Judgement
+	Chart     []advice.Slot
+	Stats     advice.Stats
+	Rating    *advice.Rating
+	Tip       *advice.Tip
 	// Yield (D-3.26) and Cause (D-3.27) are the local insights of a day-based
 	// window, nil without local tokens or below their thresholds (I-5).
 	Yield *insights.Yield
@@ -251,7 +257,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 		snap.UnitsToReset, snap.HasUnitsToReset = unitsToReset(period, units, hasUnits, now, loc, set.Schedule, worked)
 	}
 	if hasUnits && resetAhead {
-		dayBased(&snap, state, units, period, set, now)
+		dayBased(&snap, state, units, period, set, now, worked)
 	}
 	snap.Judgement = outlook.Judge(outlook.VerdictInput{Used: x, Redistribution: snap.Redistribution, Summary: snap.Summary})
 
@@ -366,6 +372,11 @@ func rollingHours(snap *WindowSnapshot, period quotaperiod.Period, length int, n
 	hourly, ok := outlook.HourlyOutlook(snap.Used, snap.InstantPace, snap.HasInstantPace, period.End, !period.End.IsZero(), now)
 	if ok {
 		snap.Hourly = &hourly
+		over, isOver := outlook.OveruseOf(snap.Used, hourly.ProjectedAtReset, !hourly.ResetPassed)
+		if isOver && hourly.HasAutonomy {
+			snap.Overuse = &over
+			snap.RunsOutAt = now.Add(time.Duration(hourly.AutonomyHours * float64(time.Hour)))
+		}
 	}
 	hoursLeft, _ := period.HoursUntilReset(now)
 	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, 0, hoursLeft)
@@ -378,11 +389,21 @@ func rollingHours(snap *WindowSnapshot, period quotaperiod.Period, length int, n
 
 // dayBased fills the readings of a day-based window with known bounds and a
 // reset still ahead (§3.2 to §3.8, §3.13).
-func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.WorkingUnits, period quotaperiod.Period, set Settings, now time.Time) {
+func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.WorkingUnits, period quotaperiod.Period, set Settings, now time.Time, worked *float64) {
 	loc := set.Location
 	recent, hasRecent := pace.RecentPace(state.DailyUsage, set.Schedule, period, now, loc)
 	summary := outlook.Summarize(snap.Used, units.Elapsed, units.Remaining, recent, hasRecent)
 	snap.Summary = &summary
+	if !summary.Preliminary {
+		if over, ok := outlook.OveruseOf(snap.Used, summary.Projection, true); ok {
+			if day, ok := period.RunOutDay(now, loc, set.Schedule, worked, summary.Autonomy); ok && summary.HasAutonomy {
+				snap.Overuse, snap.RunsOutAt = &over, day
+			}
+		}
+		if under, ok := outlook.UnderuseOf(snap.Used, summary.Projection, units.Elapsed, units.Total); ok {
+			snap.Underuse = &under
+		}
+	}
 	if r, ok := outlook.Redistribute(snap.Remaining, units.FromToday, units.Total); ok {
 		snap.Redistribution = &r
 	}

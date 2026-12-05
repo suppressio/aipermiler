@@ -220,11 +220,14 @@ type windowDoc struct {
 	Target              *float64           `json:"target"`
 	Gauge               *float64           `json:"gauge"`
 	IdealUsed           *float64           `json:"idealUsed"`
-	Judgement           judgementDoc       `json:"judgement"`
-	Chart               []slotDoc          `json:"chart"`
-	Stats               statsDoc           `json:"stats"`
-	Rating              *ratingDoc         `json:"rating"`
-	Tip                 *tipDoc            `json:"tip"`
+	// Overuse and Underuse feed the pace notifications (§3.17, HYP#68).
+	Overuse   *overuseDoc  `json:"overuse"`
+	Underuse  *underuseDoc `json:"underuse"`
+	Judgement judgementDoc `json:"judgement"`
+	Chart     []slotDoc    `json:"chart"`
+	Stats     statsDoc     `json:"stats"`
+	Rating    *ratingDoc   `json:"rating"`
+	Tip       *tipDoc      `json:"tip"`
 	// TokenYield and ConsumptionCause are the local insights (§3.15, #340),
 	// named as Electron's snapshot names them.
 	TokenYield       *tokenYieldDoc       `json:"tokenYield"`
@@ -304,6 +307,20 @@ type statsDoc struct {
 	Streak  *int     `json:"streak"`
 }
 
+// overuseDoc has the run-out day of a day-based window (local, as the chart
+// days) or the run-out instant of a rolling-hours window (D-3.32).
+type overuseDoc struct {
+	Step       int        `json:"step"`
+	Projection float64    `json:"projection"`
+	RunsOutDay *string    `json:"runsOutDay"`
+	RunsOutAt  *time.Time `json:"runsOutAt"`
+}
+
+type underuseDoc struct {
+	Unused float64 `json:"unused"`
+	Left   float64 `json:"left"`
+}
+
 type ratingDoc struct {
 	Stars   int     `json:"stars"`
 	Average float64 `json:"average"`
@@ -378,6 +395,17 @@ func newWindowDoc(w snapshot.WindowSnapshot, loc *time.Location) windowDoc {
 			DayUnit: slot.DayUnit, Budget: opt(slot.Budget, slot.HasBudget),
 			Upcoming: slot.Upcoming, OverBudget: slot.OverBudget,
 		})
+	}
+	if o := w.Overuse; o != nil {
+		d.Overuse = &overuseDoc{Step: o.Step, Projection: o.Projection}
+		if w.Hourly != nil {
+			d.Overuse.RunsOutAt = opt(w.RunsOutAt.UTC(), true)
+		} else {
+			d.Overuse.RunsOutDay = opt(w.RunsOutAt.In(loc).Format(time.DateOnly), true)
+		}
+	}
+	if u := w.Underuse; u != nil {
+		d.Underuse = &underuseDoc{u.Unused, u.Left}
 	}
 	if r := w.Rating; r != nil {
 		d.Rating = &ratingDoc{r.Stars, r.Average}

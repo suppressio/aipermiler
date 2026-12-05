@@ -1,0 +1,8 @@
+[
+  {"id": "RO-1", "description": "Tuesday with half a day left, a = 1.2", "now": "2026-10-20T15:00:00+02:00", "workedHours": 4, "units": 1.2, "ok": true, "want": "2026-10-21"},
+  {"id": "RO-2", "description": "a = 0.3 runs out today", "now": "2026-10-20T15:00:00+02:00", "workedHours": 4, "units": 0.3, "ok": true, "want": "2026-10-20"},
+  {"id": "RO-3", "description": "Friday with 0.4 left skips the weekend", "now": "2026-10-23T15:00:00+02:00", "workedHours": 4.8, "units": 0.9, "ok": true, "want": "2026-10-26"},
+  {"id": "RO-4", "description": "reaching a exactly counts", "now": "2026-10-20T15:00:00+02:00", "workedHours": 4, "units": 0.5, "ok": true, "want": "2026-10-20"},
+  {"id": "RO-1", "description": "not reached before the reset", "now": "2026-10-29T15:00:00+01:00", "workedHours": 4, "units": 5, "ok": false},
+  {"id": "RO-1", "description": "rolling days count the rest of today by the hour", "kind": "rolling-days", "start": "2026-10-19T12:00:00+02:00", "end": "2026-10-26T12:00:00+01:00", "now": "2026-10-20T12:00:00+02:00", "units": 1.2, "ok": true, "want": "2026-10-21"}
+]

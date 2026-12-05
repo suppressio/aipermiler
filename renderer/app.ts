@@ -197,11 +197,9 @@ function budgetNormalizedUtilization(win: QuotaWindow): number | null {
   return null;
 }
 
-// Red threshold of percent-of-quota values (issue #13): the notification threshold, so
-// colour and notification agree; the default before settings are loaded.
-function warningThreshold(): number {
-  return state.settings?.ui.notificationThresholdPercent ?? 80;
-}
+// Orange threshold of today's used/budget (issue #13): a fixed 80% of the budget since
+// the notifications follow the pace (HYP#68, docs/PACING.md §3.18).
+const WARNING_THRESHOLD = 80;
 
 function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return '--%';
@@ -301,7 +299,7 @@ function renderTodayBudget(winSnap: QuotaWindowSnapshot | undefined): void {
   }
   valueEl.textContent = `${formatPercent(today.usedToday)} / ${formatPercent(today.budget)}`;
   // Red only over budget, orange from the alert threshold of it (renderer/severity.ts).
-  applySeverity(valueEl, todaySeverity(today.usedToday, today.budget, warningThreshold()));
+  applySeverity(valueEl, todaySeverity(today.usedToday, today.budget, WARNING_THRESHOLD));
   const diff = today.budget - today.usedToday;
   if (diff < 0) {
     hints.push(t('widget.metric.todayOver', { value: formatPercent(-diff) }));
@@ -1050,7 +1048,6 @@ async function init(): Promise<void> {
   // on top from Settings/tray, language) — see preload.ts/main.ts, settings:update.
   window.aipermiler.onSettingsUpdate((updated) => {
     const languageChanged = updated.ui.language !== state.settings?.ui.language;
-    const thresholdChanged = updated.ui.notificationThresholdPercent !== state.settings?.ui.notificationThresholdPercent;
     state.settings = updated;
     syncMotion();
     const account = state.latestSnapshot ? selectAccount(state.latestSnapshot) : undefined;
@@ -1061,8 +1058,6 @@ async function init(): Promise<void> {
       applyLanguage(updated);
       updateCompactButton(document.body.classList.contains('compact'));
     }
-    // The warning colours follow the notification threshold (renderer/severity.ts).
-    else if (thresholdChanged && state.latestSnapshot) renderSnapshot(state.latestSnapshot);
   });
   requestRefresh();
 }

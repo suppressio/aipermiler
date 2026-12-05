@@ -127,7 +127,8 @@ aipermiler/
 │   ├── tray.ts                  ← cross-platform tray; createTray returns { tray, refreshMenu }
 │   ├── traySummary.ts           ← tray tooltip: one usage line per account (+ test)
 │   ├── windowLabel.ts           ← localized quota-window labels for notifications and tray
-│   ├── trayBadge.ts             ← tray usage badge: account choice, colour on the pace scale (HYP#65), icon bitmap (+ test)
+│   ├── trayBadge.ts             ← tray usage badge: account choice, colour on the pace scale (HYP#65), critical alerts on over-use (HYP#68), icon bitmap (+ test)
+│   ├── paceNotices.ts           ← which pace notifications to show now (over-use, under-use) and what was already notified (HYP#68) (+ test)
 │   ├── claude-auth.ts           ← cleanup of claude.ai sessions stored by earlier versions (no Claude sign-in since #140)
 │   ├── providers.ts             ← provider-specific part of the account registry (connection, fetch, disconnect, secret redaction)
 │   ├── *.test.ts                ← unit tests next to the module (coreClient, tray, refreshLifecycle, …)
@@ -270,9 +271,11 @@ Implemented in `budget.ts` (do not duplicate it here: update this section only i
 - `generateDailyTip` — `{ key, params }` from explicit conditions on the metrics above, never a generic tip; only tips adding an action or a cause (autonomy shortfall, rating, near reset, consumption cause), none restating a number already on the widget
 - `resolveRenewalDate(renewalRule, referenceDate)` — only `{ type: 'dayOfMonth', day }`; `rrule` throws "not supported". Only a fallback: the period end is the window's `resetsAt`, then the provider's `subscriptionRenewsAt`, then the manual day (`resolvePeriodBounds`, in the Go core's `quotaperiod` and in `core/usage.ts` for the parity); Settings locks the manual field when the provider reports every paced window's reset (`renderer/renewal.ts`)
 
-### Threshold and pace notifications
-- System notification when usage passes the configured threshold (default **80%**) of the most used window, at most once per day per account (flag in `store.meta.notifiedToday`).
-- Pace notification when a window of the service's snapshot has `paceAlert` (today's consumption above `PACE_ALERT_RATIO`, 1.5×, today's budget), at most once per day per account (`<account>:pace:<day>` flag). Only today's flags are kept.
+### Pace notifications (HYP#68, docs/PACING.md §3.17)
+- Level **Off / Excess only / All** (default All), a core setting (`notifications` in `store.json`, through the service like the refresh interval); the old `notificationThresholdPercent` is kept in the core's document only for older apps.
+- Over-use: a window of the service's snapshot has `overuse` (projection ≥ 115, steps of 10, with the run-out day or time): a higher step than the last one notified, at most once a day on day-based windows, every step on rolling-hours ones. Under-use (All only): `underuse` (three quarters of the period gone, projection < 80), once per window and period. `main/paceNotices.ts` decides, with `store.meta.paceNotices` (per account, window and reset).
+- Today's pace: a window has `paceAlert` (today's consumption above `PACE_ALERT_RATIO`, 1.5×, today's budget), at most once per day per account (`<account>:pace:<day>` flag in `store.meta.notifiedToday`, only today's kept); not at level Off.
+- The tray's critical alert follows the over-use; today's used/budget turns orange at a fixed 80% of the budget.
 
 ### Auto-refresh
 - The core's service reads the providers on its own refresh loop (#283: the configured interval, 5 minutes while consumption rises, per-account backoff, 1-minute manual cache; `gocore/internal/refresh/policy`) and keeps the history. Electron has no refresh policy and no history (#341): it reads the service's pacing snapshot once a minute (a loopback read, never a provider read) with one `setTimeout` re-armed after every read, also with the window closed, and sends it to the renderer (`usage:update`).

@@ -15,7 +15,7 @@ Un piccolo widget sempre in primo piano, per Windows, macOS e Linux, che ti dice
 - **Più account**, Copilot, Codex e GLM in qualsiasi combinazione (per esempio un account Codex personale e una licenza Copilot aziendale); un account Claude porta gli insight locali.
 - **I tuoi giorni lavorativi**: ogni account può seguire un suo orario (giornata intera, mezza o libera per ogni giorno della settimana), così i weekend non contano come tempo in cui avresti potuto usare la quota.
 - **Un budget per oggi**, ricalcolato ogni mattina da quanto resta.
-- **Notifiche** quando una quota supera la tua soglia di allarme, o quando il consumo di oggi va molto oltre il budget di oggi.
+- **Notifiche** quando al ritmo attuale un limite si esaurisce prima del suo reset, quando il consumo di oggi va molto oltre il budget di oggi, e quando una buona parte di un limite settimanale o mensile resterebbe inutilizzata.
 - Interfaccia in italiano e inglese.
 
 > Progetto personale in sviluppo attivo (`v0.x-beta`). Cosa è previsto e cosa è in corso: [roadmap](https://github.com/users/suppressio/projects/5).
@@ -66,7 +66,7 @@ I pacchetti non sono firmati: Windows SmartScreen e macOS Gatekeeper mostrano un
    **GLM (z.ai)**: crea una chiave API di tipo *Personal Coding Plan* nella console di z.ai (API Keys → Personal Coding Plan; una chiave Standard non legge il piano) e incollala nell'account. La chiave si conserva nel portachiavi di sistema, come il token di Copilot, mai nei file dell'app; l'app legge con quella i crediti di 5 ore e settimanali del piano. Il collegamento e lo scollegamento passano dal servizio di AIpermiler, come per Copilot.
 3. Facoltativo, per ogni account: il **calendario di lavoro** (ultima sezione dell'account) e, solo se il provider non lo comunica, il **giorno di rinnovo**.
 
-Il badge nel tray mostra un account e una finestra di limite come numero colorato (sulla stessa scala del ritmo del widget: verde quando sei in linea o senza un periodo noto, arancione e poi rosso quando sei avanti, blu e poi viola quando sei indietro; grigio se non aggiornato; su macOS, testo accanto all'icona). Scegli **Disattivato**, **Auto** o un **account · finestra** dal menu del tray o da Impostazioni → Aspetto. Auto segue la finestra critica dell'ultimo account il cui utilizzo è aumentato, resta fermo durante l'inattività e parte dall'utilizzo più alto. Il pannello resta sulla vista che stai leggendo. Un clic su un account o una finestra del pannello cambia solo il pannello, in ogni modalità; in Manuale, scegliere una vista dal tray o dalle Impostazioni porta il pannello su quella vista. Se l'account manuale è disabilitato o la finestra scompare, la voce selezionata è disabilitata e compare temporaneamente il valore Auto; la preferenza ritorna quando disponibile. Con **Avvisi critici** attivo (predefinito), ogni altra vista alla soglia di notifica o sopra compare a turno, dalla più alta, tra un badge normale e l'altro ogni 2 secondi in rosso (`!95`, oppure `100`; macOS `!95%`), indipendentemente dalle animazioni della finestra. Disattivare il badge disattiva anche gli avvisi. Il tooltip elenca tutti gli account. Chiudendo il widget l'app resta nel tray; *Esci* è nel suo menu.
+Il badge nel tray mostra un account e una finestra di limite come numero colorato (sulla stessa scala del ritmo del widget: verde quando sei in linea o senza un periodo noto, arancione e poi rosso quando sei avanti, blu e poi viola quando sei indietro; grigio se non aggiornato; su macOS, testo accanto all'icona). Scegli **Disattivato**, **Auto** o un **account · finestra** dal menu del tray o da Impostazioni → Aspetto. Auto segue la finestra critica dell'ultimo account il cui utilizzo è aumentato, resta fermo durante l'inattività e parte dall'utilizzo più alto. Il pannello resta sulla vista che stai leggendo. Un clic su un account o una finestra del pannello cambia solo il pannello, in ogni modalità; in Manuale, scegliere una vista dal tray o dalle Impostazioni porta il pannello su quella vista. Se l'account manuale è disabilitato o la finestra scompare, la voce selezionata è disabilitata e compare temporaneamente il valore Auto; la preferenza ritorna quando disponibile. Con **Avvisi critici** attivo (predefinito), ogni altra vista che al ritmo attuale si esaurisce prima del suo reset (la stessa della notifica di eccesso) compare a turno con il suo uso, dalla più alta, tra un badge normale e l'altro ogni 2 secondi in rosso (`!95`, oppure `100`; macOS `!95%`), indipendentemente dalle animazioni della finestra. Disattivare il badge disattiva anche gli avvisi. Il tooltip elenca tutti gli account. Chiudendo il widget l'app resta nel tray; *Esci* è nel suo menu.
 
 ---
 
@@ -163,7 +163,7 @@ Compaiono solo quando aggiungono qualcosa che i numeri sopra non dicono: finires
 - **Valore principale e barre delle finestre** dicono se sei in linea con il ritmo, non quanto hai usato: restano neutri quando sei dove dovresti essere oggi, diventano **arancioni** e poi **rossi** quando sei avanti (stai usando la quota troppo in fretta), **blu** e poi **viola** quando sei indietro (parte della quota resterebbe inutilizzata). Il colore è pieno a 5 punti da dove dovresti essere. Una tacca sottile su ogni barra segna quel punto, e passando il mouse sulla barra o sul valore principale lo leggi ("Ideale oggi: 46%"): la parte del tempo di lavoro del periodo già trascorsa. Una finestra senza periodo noto (senza inizio o senza reset) non è colorata.
 - **Previsionale** e **Ritmo** seguono la stessa scala attorno al 100%: neutro quando useresti esattamente tutta la quota entro il reset, rosso sopra, viola sotto. Nessun colore finché è una stima preliminare.
 - La barra di una finestra a rischio o esaurita resta rossa qualunque sia il ritmo.
-- **Oggi: usato / budget** diventa **arancione** quando hai usato la soglia di allarme del budget di oggi (l'80% di default) e **rosso** solo quando lo superi.
+- **Oggi: usato / budget** diventa **arancione** quando hai usato l'80% del budget di oggi e **rosso** solo quando lo superi.
 - **Le barre del grafico** sono rosse quando quel giorno ha superato il suo budget (la linea tratteggiata).
 
 ### Insight locali (Claude Code, facoltativi)
@@ -178,7 +178,7 @@ Se li attivi su un account Claude, l'app legge le sessioni di Claude Code su que
 |---|---|
 | **Account** | aggiungere, connettere, disconnettere (cancella la sessione salvata), attivare/disattivare; per account: nome, calendario di lavoro, giorno di rinnovo se il provider non lo comunica, insight locali di Claude, dominio e autenticazione Copilot |
 | **Aspetto** | lingua, stile della finestra (chiaro, scuro, trasparente), intervallo del grafico (7 o 30 giorni), intervallo di aggiornamento, colore d'accento, animazioni della finestra (attive di default) |
-| **Notifiche** | soglia di allarme (%), usata anche per il colore di oggi usato / budget e per gli avvisi critici del tray |
+| **Notifiche** | notifiche sul ritmo: **Off**, **Solo eccesso** o **Tutte** (predefinito) |
 | **Servizio** | il servizio di AIpermiler, che legge i tuoi account in background: installarlo (poi parte quando accedi, solo per il tuo utente, senza diritti di amministratore), avviarlo, fermarlo, disinstallarlo, avvio all'accesso sì o no. Finché non è avviato, un avviso in alto offre Installa o Avvia, e gli account diventano modificabili appena parte. L'AppImage non può installarlo (gira da una cartella temporanea): il suo Avvia fa girare il servizio solo finché l'app è aperta; per averlo all'accesso installa il pacchetto `.deb` o l'archivio del core |
 | **Aggiornamenti** | versione installata, controllo manuale e automatico; **Guida** apre questa pagina |
 | **Diagnostica** | segnalazione automatica di un cambio di formato del provider; file di report di diagnosi |
@@ -187,8 +187,11 @@ Le animazioni della finestra fanno risplendere e lampeggiare ogni 10 secondi i v
 
 ## Notifiche
 
-- **Soglia**: quando una quota supera la tua soglia di allarme, una volta al giorno per account.
-- **Ritmo**: quando il consumo di oggi supera 1,5 volte il budget di oggi, una volta al giorno per account. Ti avvisa il giorno in cui le cose si mettono male, quando c'è ancora tempo per correggere.
+Seguono il ritmo, non una percentuale fissa. Scegli quante in Impostazioni → Notifiche: **Off**, **Solo eccesso** (le prime due qui sotto) o **Tutte** (predefinito).
+
+- **Si esaurisce prima del reset**: quando il previsionale arriva al 115%, "al ritmo attuale Claude · 7 giorni si esaurisce gio 6 nov, prima del reset di sab 8 nov"; sulla finestra a 5 ore con l'ora ("si esaurisce alle 12:40, prima del reset delle 14:00"). Di nuovo a 125%, 135%… su un limite settimanale o mensile al massimo una volta al giorno, sulla finestra a 5 ore a ogni scalino; quando il previsionale scende sotto il 115% si riparte da capo. Non finché il previsionale è preliminare.
+- **Ritmo di oggi**: quando il consumo di oggi supera 1,5 volte il budget di oggi, una volta al giorno per account. Ti avvisa il giorno in cui le cose si mettono male, quando c'è ancora tempo per correggere.
+- **Quota inutilizzata** (solo Tutte): una volta per periodo, quando sono passati tre quarti dei giorni lavorativi di un limite settimanale o mensile e il previsionale è sotto l'80%: "ancora 50% disponibile; a questo ritmo circa il 21% resterà inutilizzato al reset". Mai sulla finestra a 5 ore, che avviserebbe ogni poche ore, anche di notte.
 
 ## Privacy e sicurezza
 
