@@ -55,3 +55,11 @@ func (p *Provider) Fetch(ctx context.Context, _ string) (usage.Usage, error) {
 func unavailable(message string) *usage.Error {
 	return &usage.Error{Code: usage.CodeUnavailable, Message: message}
 }
+
+// ReasonNotInstalled is the reason when no Codex binary is found, or none at --codex-bin (#411), so the
+// app can point to the account's binary field.
+const ReasonNotInstalled = "not_installed"
+
+func notInstalled(message string) *usage.Error {
+	return &usage.Error{Code: usage.CodeUnavailable, Message: message, Reason: ReasonNotInstalled}
+}

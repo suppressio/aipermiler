@@ -61,7 +61,7 @@ Ordine di ricerca (#219):
 1. `--claude-bin` esplicito: assoluto e nativo, altrimenti `unavailable`, senza fallback.
 2. `claude` (`claude.exe` su Windows) nelle voci del PATH, in ordine. Su Windows ogni voce viene guardata anche come prefisso npm: `<voce>\node_modules\@anthropic-ai\claude-code\bin\claude.exe`, il binario che esegue il suo shim `claude.cmd` (con Node da winget il prefisso è la cartella di Node stessa, non `%APPDATA%\npm`; verificato).
 3. `~/.local/bin/claude`.
-4. Prefissi fissi: su macOS `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, poi il pacchetto npm sotto `/usr/local` e `/opt/homebrew`; su Linux il pacchetto npm sotto `/usr/local/lib` e `/usr/lib`; su Windows il pacchetto npm sotto `%APPDATA%\npm` e il pacchetto winget sotto `%LOCALAPPDATA%`.
+4. Prefissi fissi: su macOS `/opt/homebrew/bin/claude`, `/usr/local/bin/claude`, poi il pacchetto npm sotto `/usr/local` e `/opt/homebrew`; su Linux il pacchetto npm sotto `/usr/local/lib` e `/usr/lib`; su Windows il pacchetto npm sotto `%APPDATA%\npm` e il pacchetto winget sotto `%LOCALAPPDATA%`. Poi, su macOS e Linux, il pacchetto npm sotto un gestore di versioni di Node (nvm, fnm, volta, asdf, mise; le stesse cartelle di Codex, #411).
 5. Il binario nativo dell'estensione Claude Code di VS Code, VS Code Insiders, Cursor, Windsurf e VS Code Server, dalla versione più recente.
 
 Valgono solo binari nativi: almeno 1 MB, mai `.js`/`.cjs` (Node non viene mai eseguito), `.exe` su Windows, eseguibili altrove. I symlink vengono risolti e i duplicati saltati. npm 11 non esegue più gli script di installazione di default: senza `--allow-scripts=@anthropic-ai/claude-code` il pacchetto resta con il suo piccolo stub al posto del binario nativo, e quell'installazione viene saltata (verificato su Windows con npm 11.19). Su Windows 11 le quattro installazioni sono state trovate insieme e ognuna ha letto entrambe le finestre: winget, npm, native installer, estensione VS Code.
@@ -100,7 +100,9 @@ Ordine di discovery:
 2. `codex` nativo (`codex.exe` su Windows) nelle directory assolute del PATH, in ordine; su Windows salta gli shim `.cmd`, `.ps1` e senza estensione.
 3. Prefissi fissi macOS: `/opt/homebrew/bin/codex`, poi `/usr/local/bin/codex`.
 4. Percorsi globali npm: `NPM_CONFIG_PREFIX`, poi `npm_config_prefix` (`lib/node_modules` su Unix, `node_modules` su Windows); Windows `APPDATA/npm/node_modules`; Linux `/usr/lib/node_modules`, `/usr/local/lib/node_modules`, `~/.npm-global/lib/node_modules`; macOS `/usr/local/lib/node_modules`, `/opt/homebrew/lib/node_modules`.
+   Poi, su macOS e Linux, npm sotto un gestore di versioni di Node (#411), che il `PATH` di launchd o systemd del service non ha: `$NVM_DIR` o `~/.nvm` (`versions/node/<v>`), `$FNM_DIR` o `~/.local/share/fnm` e su macOS `~/Library/Application Support/fnm` (`node-versions/<v>/installation`), `$VOLTA_HOME` o `~/.volta` (`tools/image/packages/@openai/codex`), `$ASDF_DATA_DIR` o `~/.asdf` (`installs/nodejs/<v>`), `$MISE_DATA_DIR` o `~/.local/share/mise` (`installs/node/<v>`), dalla versione di Node più recente in ciascuno, `lib/node_modules` sotto ogni prefisso (`internal/nodemanager`). Windows escluso: il service parte dalla chiave Run con il `PATH` dell'utente.
 5. Estensione `openai.chatgpt-<version>[-<platform>]` con versione numericamente più recente e binario per l'OS corrente, tra `~/.vscode`, `.vscode-server`, `.vscode-insiders`, `.cursor`, `.windsurf`, `.vscode-oss` (`extensions/` sotto ciascuna). Usa `bin/linux-<arch>`, `bin/windows-<arch>`, oppure su macOS `bin/macos-<arch>` e poi `bin/darwin-<arch>`, con `x86_64`/`aarch64`.
+6. macOS: il binario dell'app desktop di Codex, `/Applications/Codex.app/Contents/Resources/codex`, poi lo stesso sotto `~/Applications` (visto sul runner Apple Silicon, #411).
 
 Su Unix, un candidato risolto in `@openai/codex/bin/codex.js` viene sostituito con il binario nativo nel `node_modules/@openai/<native-package>/vendor/<triple>/bin/` dello stesso pacchetto; se manca il nativo, salta il candidato. Controlla gli header eseguibili (ELF, Mach-O o PE per l’OS corrente); salta script shell e altri shim. Non avvia né `node` né lo shim JS. La discovery con Homebrew e su Apple Silicon richiede ancora verifica su macchine reali (#174).
 
@@ -108,7 +110,7 @@ Handshake di sola lettura: `initialize` → `initialized` → `account/rateLimit
 
 | Condizione | Codice | Significato/messaggio |
 |---|---|---|
-| Binario non trovato | `unavailable` | `Codex CLI or VS Code extension not found; install it or set --codex-bin` |
+| Binario non trovato (anche niente di nativo in `--codex-bin`) | `unavailable`, reason `not_installed` | `Codex CLI or VS Code extension not found; install it or set --codex-bin` |
 | Non connesso (`-32600`, senza API key) | `signed_out` | `Sign in with Codex (CLI or extension)` |
 | Login con API key | `unavailable` | `Codex is signed in with an API key, which has no subscription quota` |
 | Offline/errore RPC interno (`-32603`) | `unavailable` | `codex app-server: <rpc message>`; nessun dato fresco o risultato parziale |
@@ -218,7 +220,7 @@ Tutte le date sono stringhe UTC RFC 3339 con `Z`, alla precisione del secondo. T
 | `stale` | booleano, solo successo | Il provider ha restituito gli ultimi valori noti invece di dati freschi. |
 | `staleReason` | `{code, message}`, solo quando stale | Motivo del fallback, con i codici di errore dei provider. Qui non ci sono endpoint o shape. |
 | `usage` | `RawAccountUsage`, solo successo | Dati del provider, senza pacing o cronologia. |
-| `error` | oggetto, solo errori | `code` stabile e `message` leggibile; format drift ha anche `endpoint` e `shape`. `reason` facoltativo (additivo, #149): un caso noto dentro il codice, così un client può spiegarlo nella lingua dell'utente senza analizzare `message`. Reason note: `not_connected`, `token_rejected` (con `signed_out`); `enterprise_managed_seat`, `keyring_unavailable` e per Claude (#180) `not_installed`, `no_subscription`, `usage_credits`, `api_key_question` (con `unavailable`). Un client ignora una reason che non conosce. |
+| `error` | oggetto, solo errori | `code` stabile e `message` leggibile; format drift ha anche `endpoint` e `shape`. `reason` facoltativo (additivo, #149): un caso noto dentro il codice, così un client può spiegarlo nella lingua dell'utente senza analizzare `message`. Reason note: `not_connected`, `token_rejected` (con `signed_out`); `enterprise_managed_seat`, `keyring_unavailable` e per Claude (#180) `not_installed`, `no_subscription`, `usage_credits`, `api_key_question` (con `unavailable`); per Codex `not_installed` (#411, con `unavailable`). Un client ignora una reason che non conosce. |
 | `name`, `version`, `os`, `arch` | stringhe, solo documento version | Identità del binario, versione di build (default `dev`), OS e architettura Go. |
 
 ### Campi usage e quota

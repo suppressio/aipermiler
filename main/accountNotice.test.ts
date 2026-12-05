@@ -16,6 +16,7 @@ test('accountNoticeKey: signed out is a notice for every provider', () => {
 test('accountNoticeKey: Claude states with what to do (#180)', () => {
   assert.equal(accountNoticeKey(new CoreProviderError('not_ready', 'x', 'claude')), 'error.claudeNotReady');
   assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'claude', 'not_installed')), 'error.claudeNotInstalled');
+  assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'codex', 'not_installed')), 'error.codexNotInstalled');
   assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'claude', 'no_subscription')), 'error.claudeNoSubscription');
   assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'claude', 'api_key_question')), 'error.claudeApiKeyQuestion');
   assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'claude', 'usage_credits')), 'error.claudeUsageCredits');

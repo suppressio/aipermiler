@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/suppressio/aipermiler/gocore/internal/nodemanager"
 	"github.com/suppressio/aipermiler/gocore/internal/pathlist"
 	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
@@ -135,6 +136,10 @@ func (d discovery) candidates() []string {
 	}
 	for _, path := range d.fixedPrefixes() {
 		add(path)
+	}
+	// npm under a Node version manager: not on the service's PATH (#411).
+	for _, prefix := range nodemanager.Prefixes(home, d.GOOS, d.Getenv, d.ReadDir, "@anthropic-ai/claude-code") {
+		add(npmBinary(filepath.Join(prefix, "lib", "node_modules")))
 	}
 	if home != "" {
 		for _, path := range d.extensions(home) {

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/suppressio/aipermiler/gocore/internal/nodemanager"
 	"github.com/suppressio/aipermiler/gocore/internal/pathlist"
 )
 
@@ -126,7 +127,7 @@ func (d discovery) discover(explicit string) (string, error) {
 		if found := d.candidate(explicit); found != "" {
 			return found, nil
 		}
-		return "", unavailable("Codex binary not found or not executable at --codex-bin")
+		return "", notInstalled("Codex binary not found or not executable at --codex-bin")
 	}
 	for _, dir := range pathlist.Split(d.Getenv("PATH"), d.GOOS) {
 		// Never execute from an implicit current directory or a relative PATH entry.
@@ -155,7 +156,20 @@ func (d discovery) discover(explicit string) (string, error) {
 			return found, nil
 		}
 	}
-	return "", unavailable("Codex CLI or VS Code extension not found; install it or set --codex-bin")
+	if d.GOOS == "darwin" {
+		// The Codex desktop app carries its own binary (seen on the Apple Silicon
+		// runner, #411); last, as the CLI and the extension are what users update.
+		apps := []string{filepath.Join(string(filepath.Separator), "Applications")}
+		if home != "" {
+			apps = append(apps, filepath.Join(home, "Applications"))
+		}
+		for _, dir := range apps {
+			if found := d.candidate(filepath.Join(dir, "Codex.app", "Contents", "Resources", "codex")); found != "" {
+				return found, nil
+			}
+		}
+	}
+	return "", notInstalled("Codex CLI or VS Code extension not found; install it or set --codex-bin")
 }
 
 func (d discovery) npmRoots(home string) []string {
@@ -182,6 +196,10 @@ func (d discovery) npmRoots(home string) []string {
 		}
 	case "darwin":
 		roots = append(roots, filepath.Join(root, "usr", "local", "lib", "node_modules"), filepath.Join(root, "opt", "homebrew", "lib", "node_modules"))
+	}
+	// npm under a Node version manager: not on the service's PATH (#411).
+	for _, prefix := range nodemanager.Prefixes(home, d.GOOS, d.Getenv, d.ReadDir, "@openai/codex") {
+		roots = append(roots, filepath.Join(prefix, "lib", "node_modules"))
 	}
 	return roots
 }

@@ -146,18 +146,21 @@ func TestDiscoveryOrder(t *testing.T) {
 		env                      func(*tree)
 		fixed                    func(*tree) []string
 	}{
-		{"linux", "claude", "linux-x64", func(*tree) {}, func(*tree) []string {
+		{"linux", "claude", "linux-x64", func(*tree) {}, func(tr *tree) []string {
 			return []string{
 				npmBinary(filepath.Join(sys, "usr", "local", "lib", "node_modules")),
 				npmBinary(filepath.Join(sys, "usr", "lib", "node_modules")),
+				// npm under a Node version manager, invisible on the service's PATH (#411).
+				npmBinary(filepath.Join(tr.home, ".nvm", "versions", "node", "v22.12.0", "lib", "node_modules")),
 			}
 		}},
-		{"darwin", "claude", "darwin-x64", func(*tree) {}, func(*tree) []string {
+		{"darwin", "claude", "darwin-x64", func(*tree) {}, func(tr *tree) []string {
 			return []string{
 				filepath.Join(sys, "opt", "homebrew", "bin", "claude"),
 				filepath.Join(sys, "usr", "local", "bin", "claude"),
 				npmBinary(filepath.Join(sys, "usr", "local", "lib", "node_modules")),
 				npmBinary(filepath.Join(sys, "opt", "homebrew", "lib", "node_modules")),
+				npmBinary(filepath.Join(tr.home, ".nvm", "versions", "node", "v22.12.0", "lib", "node_modules")),
 			}
 		}},
 		{"windows", "claude.exe", "win32-x64", func(tr *tree) {

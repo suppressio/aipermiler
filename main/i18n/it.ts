@@ -52,6 +52,7 @@ export const it: Record<MainMessageKey, string> = {
 
   'error.sessionExpired': "Sessione scaduta o non valida — riconnetti l'account da Impostazioni. ({detail})",
   'error.invalidGithubHost': 'Dominio GitHub non supportato: usa github.com oppure il dominio aziendale <nome>.ghe.com.',
+  'error.codexNotInstalled': "Codex non è stato trovato su questo computer: installalo e accedi, oppure indica il suo percorso nell'account (Impostazioni → Programma Codex). In un terminale, `command -v codex` mostra dove si trova.",
   'error.codexSignedOut': 'Accedi a Codex su questo computer (CLI: `codex login`, oppure l\'estensione Codex di VS Code): l\'app legge l\'utilizzo tramite il tuo accesso a Codex e non salva sessioni di ChatGPT.',
   'error.copilotSignedOut': 'Account Copilot non collegato, o GitHub non accetta più il suo token: ricollegalo dalle Impostazioni.',
   'error.keyringUnavailable': 'Il portachiavi di sistema, dove si tengono il token di Copilot e la chiave API di GLM, non è raggiungibile (su Linux serve GNOME Keyring o KWallet nella sessione desktop). ({detail})',
