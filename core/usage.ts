@@ -261,6 +261,8 @@ export function computeWindowSnapshot(
     trend: null,
     sustainableRate,
     ceiling: null,
+    // budget.ts has no ideal used now (D-3.29 exists only in the Go core).
+    idealUsed: null,
     efficiencyRating,
     tokenYield: localDaily ? budget.tokenYield(localDaily, dailyDeltasForWindow) : null,
     dailyTip: budget.generateDailyTip({

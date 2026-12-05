@@ -422,6 +422,42 @@ func TestEdgeCases(t *testing.T) {
 
 func TestComposedQuantities(t *testing.T) {
 	t.Parallel()
+	t.Run("D-3.29 IU-1 ideal used now on a day-based window", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 60)
+		today(t, &in, 57, at(t, time.October, 20, 7, 0))
+		w := build(t, in)
+		shown(t, "x*", w.IdealUsed, w.HasIdealUsed, 60.80, 2)
+	})
+	t.Run("D-3.29 IU-4 ideal used now on a rolling-hours window", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 67)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 67, ResetsAt: at(t, time.October, 20, 12, 0)}
+		w := build(t, in)
+		exact(t, "x*", w.IdealUsed, 60)
+		if !w.HasIdealUsed {
+			t.Error("x* undefined")
+		}
+	})
+	t.Run("D-3.29 IU-6 no ideal without a period start", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 72)
+		in.Response.Windows[0] = snapshot.Window{ID: "credits", Kind: quotaperiod.BillingCycle, Unit: pace.Percentage, Used: 72,
+			ResetsAt: at(t, time.October, 27, 0, 0)}
+		absent(t, "x*", build(t, in).HasIdealUsed)
+	})
+	t.Run("D-3.29 IU-7 no ideal with the reset passed", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 80)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 80, ResetsAt: at(t, time.October, 20, 9, 0)}
+		absent(t, "x* (rolling hours)", build(t, in).HasIdealUsed)
+		in = scenario(t, at(t, time.November, 2, 9, 0), 80)
+		absent(t, "x* (billing cycle)", build(t, in).HasIdealUsed)
+	})
 	t.Run("D-3.11 G-1 instant pace from the samples", func(t *testing.T) {
 		t.Parallel()
 		now := at(t, time.October, 20, 11, 0)

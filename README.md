@@ -66,7 +66,7 @@ The packages are not signed: Windows SmartScreen and macOS Gatekeeper show a war
    **GLM (z.ai)**: create an API key of type *Personal Coding Plan* in the z.ai console (API Keys → Personal Coding Plan; a Standard key does not read the plan) and paste it in the account. The key is kept in your system keyring, like the Copilot token, never in the app's files; the app reads the 5-hour and weekly credits of the plan with it. Connecting and disconnecting go through the AIpermiler service, as for Copilot.
 3. Optional, per account: the **work schedule** (last section of the account) and, only when the provider does not report it, the **renewal day**.
 
-The tray badge shows one account and limit window as a coloured number (green, orange, red like the widget, grey when stale; on macOS, text beside the icon). Choose **Off**, **Auto**, or an **account · window** in the tray menu or Settings → Appearance. Auto follows the critical window of the last account whose usage increased, stays there while idle, and starts with the highest utilization. It leaves the panel on the view you are reading. Clicking a panel account tab or window only changes the panel, in every mode; in Manual, choosing a view from the tray or Settings brings the panel to it. If a Manual account is disabled or its window disappears, its checked entry is disabled and Auto is shown temporarily; the preference returns when available. With **Critical alerts** enabled (default), every other view at or above the notification threshold is shown in turn, highest first, between normal badges every 2 seconds in red (`!95`, or `100`; macOS `!95%`), independently of window animations. Off also disables alerts. The tooltip lists every account. Closing the widget leaves the app in the tray; *Quit* is in its menu.
+The tray badge shows one account and limit window as a coloured number (green, orange, red from your alert threshold, grey when stale; on macOS, text beside the icon). Choose **Off**, **Auto**, or an **account · window** in the tray menu or Settings → Appearance. Auto follows the critical window of the last account whose usage increased, stays there while idle, and starts with the highest utilization. It leaves the panel on the view you are reading. Clicking a panel account tab or window only changes the panel, in every mode; in Manual, choosing a view from the tray or Settings brings the panel to it. If a Manual account is disabled or its window disappears, its checked entry is disabled and Auto is shown temporarily; the preference returns when available. With **Critical alerts** enabled (default), every other view at or above the notification threshold is shown in turn, highest first, between normal badges every 2 seconds in red (`!95`, or `100`; macOS `!95%`), independently of window animations. Off also disables alerts. The tooltip lists every account. Closing the widget leaves the app in the tray; *Quit* is in its menu.
 
 ---
 
@@ -160,7 +160,9 @@ Shown only when it adds something the numbers above do not say: you would run ou
 
 ### Colours
 
-- **Main value and projection** turn **orange** 5 points below your alert threshold and **red** from the threshold on (Settings → Notifications, 80% by default).
+- **Main value and window bars** show whether you are on pace, not how much you used: they stay neutral when you are where you should be today, turn **orange** and then **red** when you are ahead (using the quota too fast), **blue** and then **violet** when you are behind (part of the quota would go unused). The colour is full 5 points away from where you should be. A thin tick on each window bar marks that point, and hovering the bar or the main value shows it ("Ideal today: 46%"): the share of the working time of the period already gone. A window without a known period (no start or no reset) is not coloured.
+- **Projection** follows the same scale around 100%: neutral when you would use exactly the whole quota by the reset, red over it, violet under it. No colour while it is a preliminary estimate.
+- A bar of an at-risk or exhausted window stays red whatever the pace.
 - **Today: used / budget** turns **orange** once you have used the alert threshold of today's budget (80% of it by default) and **red** only when you go over it.
 - **Chart bars** are red when that day went over its budget (the dashed line).
 
@@ -176,7 +178,7 @@ When enabled on one Claude account, the app reads the Claude Code sessions on th
 |---|---|
 | **Accounts** | add, connect, disconnect (deletes the saved session), enable/disable; per account: name, work schedule, renewal day when the provider does not report it, Claude local insights, Copilot domain and authentication |
 | **Appearance** | language, window style (light, dark, transparent), chart range (7 or 30 days), refresh interval, accent colour, window animations (on by default) |
-| **Notifications** | alert threshold (%), also used by the colours |
+| **Notifications** | alert threshold (%), also used by the colour of today's used / budget and by the tray badge |
 | **Service** | the AIpermiler service, which reads your accounts in the background: install it (it then starts when you log in, for your user only, no administrator rights), start, stop, uninstall, start at login on or off. While it is not running, a notice at the top offers Install or Start, and accounts become editable as soon as it runs. The AppImage cannot install it (it runs from a temporary folder): its Start runs the service only while the app is open; to have it at login install the `.deb` package or the core archive |
 | **Updates** | installed version, check now, automatic check; **User guide** opens this page |
 | **Diagnostics** | automatic report of a provider format change; diagnostic report file |

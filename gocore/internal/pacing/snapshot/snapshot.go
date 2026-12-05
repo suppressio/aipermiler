@@ -141,13 +141,17 @@ type WindowSnapshot struct {
 	Target     float64
 	HasTarget  bool
 	// Gauge is g(v, T) (D-3.14), defined with a target; no measured pace is 0.
-	Gauge     float64
-	HasGauge  bool
-	Judgement outlook.Judgement
-	Chart     []advice.Slot
-	Stats     advice.Stats
-	Rating    *advice.Rating
-	Tip       *advice.Tip
+	Gauge    float64
+	HasGauge bool
+	// IdealUsed is x* (D-3.29), defined with a known period and a reset still
+	// ahead: the ideal of the main value's colour and its marker (§3.18).
+	IdealUsed    float64
+	HasIdealUsed bool
+	Judgement    outlook.Judgement
+	Chart        []advice.Slot
+	Stats        advice.Stats
+	Rating       *advice.Rating
+	Tip          *advice.Tip
 	// Yield (D-3.26) and Cause (D-3.27) are the local insights of a day-based
 	// window, nil without local tokens or below their thresholds (I-5).
 	Yield *insights.Yield
@@ -361,6 +365,9 @@ func rollingHours(snap *WindowSnapshot, period quotaperiod.Period, length int, n
 	}
 	hoursLeft, _ := period.HoursUntilReset(now)
 	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, 0, hoursLeft)
+	if !period.End.IsZero() && period.End.After(now) {
+		snap.IdealUsed, snap.HasIdealUsed = pace.RollingIdealUsed(hoursLeft, length)
+	}
 	ideal, hasIdeal := pace.RollingIdealHourly(length)
 	gauge(snap, ideal, hasIdeal)
 }
@@ -382,6 +389,7 @@ func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.Worki
 
 	hoursLeft, _ := period.HoursUntilReset(now)
 	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, units.RemainingHours, hoursLeft)
+	snap.IdealUsed, snap.HasIdealUsed = pace.IdealUsed(units.Elapsed, units.Total)
 	share, _ := pace.EvenShare(units.Total)
 	ideal, hasIdeal := pace.IdealHourly(share, set.Schedule.HoursPerDay)
 	gauge(snap, ideal, hasIdeal)

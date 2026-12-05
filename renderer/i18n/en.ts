@@ -59,6 +59,7 @@ export const en = {
   'widget.metric.todayLeft': '{value} left today',
   'widget.metric.todayOver': '{value} over budget',
   'widget.metric.todayQuota': '{perUnit}/working day redistributed (ideal {ideal})',
+  'widget.idealToday': 'Ideal today: {value}',
   'widget.metric.preliminary': 'preliminary estimate',
   'widget.metric.projected': 'Projection',
   'widget.metric.projectedAtReset': 'Projection at reset',

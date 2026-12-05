@@ -102,6 +102,17 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 **D-3.4 Even share** `s = 100 / N` (pp/unit); the share of a day is `s × u(day)`. Domain: `N > 0`, otherwise undefined (no pacing).
 **D-3.5 Ideal hourly pace** `s_h = s / hoursPerDay` for day-based windows; `100 / periodLength` for rolling hours (5 h → 20 pp/h).
+**D-3.29 Ideal used now** `x* = 100 × E / N` (pp) for day-based windows: where the used quota would be now at the even share (HYP#65); `100 × (1 − hoursLeft / periodLength)` for rolling hours. `0` at the period start (`E = 0`), `100` at the reset. Undefined (no marker, no ideal-based colour) when `N ≤ 0`, the period start is unknown, or the reset is missing or already past (I-6). It is the ideal of the main value's colour and the marker on its bar (§3.18).
+
+| # | Input | Expected |
+|---|---|---|
+| IU-1 | S | x* = 100 × 13.375 / 22 = **60.80** |
+| IU-2 | S on Thu 10-01 09:00, no activity (E = 0) | x* = 0 |
+| IU-3 | S, Fri 10-30 17:00, 7.9 h worked (R = 0.0125) | x* = 100 × 21.9875 / 22 = 99.94 |
+| IU-4 | 5-hour window, 2 h left | x* = 60 |
+| IU-5 | 5-hour window, 5 h left (just reset) | x* = 0 |
+| IU-6 | E9, unknown period start | — |
+| IU-7 | E5, reset passed | — |
 
 ### 3.3 Efficiency index
 
@@ -354,7 +365,9 @@ The period end is, in order: the window's `resetsAt`, the provider's `subscripti
 
 ### 3.18 Colours
 
-Main value and projection: orange 5 pp below the threshold, red from the threshold (no colour while preliminary). Today's used/budget: orange from `threshold %` of the budget, red above 100 % of it. Chart bar: red when `overBudget`. All from the same quantities as above, never from separately rounded copies.
+**Pace scale** (HYP#65, epic HYP#63): the main value and the projection are coloured by their distance from the ideal, `d = value − ideal` (pp), in both directions: white (the neutral text colour) at `d = 0`, then gradually orange and red over the ideal, full red at `d ≥ 5`; blue and violet under it, full violet at `d ≤ −5` (for example `d = 2.5` is half way to red, `d = −2.5` half way to violet, `d = 7` full red). The ideal is `x*` (D-3.29) for the main value, 100 for the projection (D-3.9; no colour while preliminary) and for the projection at reset of a rolling-hours window (D-3.20). Without an ideal the value is not coloured. A subtle marker on the main bar shows `x*`, with its value in the tooltip. Colour is never the only signal: values and texts stay.
+
+Today's used/budget: orange from `threshold %` of the budget, red above 100 % of it. Chart bar: red when `overBudget`. All from the same quantities as above, never from separately rounded copies.
 
 ---
 

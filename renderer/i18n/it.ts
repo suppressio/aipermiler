@@ -54,6 +54,7 @@ export const it: Record<MessageKey, string> = {
   'widget.metric.todayLeft': '{value} ancora disponibile oggi',
   'widget.metric.todayOver': '{value} oltre il budget',
   'widget.metric.todayQuota': '{perUnit}/g lav. ripartito (ideale {ideal})',
+  'widget.idealToday': 'Ideale oggi: {value}',
   'widget.metric.preliminary': 'stima preliminare',
   'widget.metric.projected': 'Previsionale',
   'widget.metric.projectedAtReset': 'Previsionale al reset',
