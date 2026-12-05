@@ -39,7 +39,13 @@ Other versions, including pre-releases for testing, are on the [Releases](https:
 
 **Windows.** The installer has three components: the AIpermiler core (always installed: it reads your accounts in the background and starts when you log in, for your user only, with no administrator rights), the app, and the command line (`aipermiler-core` in your `PATH`). Untick the app for the core alone. Uninstalling from Settings → Apps offers the same choice: untick the core to remove only the app and keep the service running (removing the core removes the app too); your data stays in both cases. Coming from 0.6.x, run the new installer over it: the old app and its service are replaced. For scripted installs: `/S`, with `--no-app` or `--no-path`; the uninstaller takes `/S --keep-core`.
 
-**macOS.** The installer has two components, like on Windows: the AIpermiler core (always installed, as `aipermiler-core` in `/usr/local/bin`; it starts when you log in, for your user only) and the app, in Applications. It asks for your administrator password, as any installer that writes there. Untick the app for the core alone. Moving the app to the Trash keeps the core and your data; to remove the core too: `aipermiler-core service uninstall`, then `sudo rm /usr/local/bin/aipermiler-core`. Coming from 0.6.x, run the installer: the app is replaced and its service with it. The installer is not signed: recent macOS versions block it when you open it; then open System Settings → Privacy & Security and choose *Open Anyway*. The app it installs opens without that step. Not yet tried on a real Mac.
+**macOS.** The installer has two components, like on Windows: the AIpermiler core (always installed, as `aipermiler-core` in `/usr/local/bin`; it starts when you log in, for your user only) and the app, in Applications. It asks for your administrator password, as any installer that writes there. Untick the app for the core alone. Moving the app to the Trash keeps the core and your data; to remove the core too: `aipermiler-core service uninstall`, then `sudo rm /usr/local/bin/aipermiler-core`. Coming from 0.6.x, run the installer: the app is replaced and its service with it. The installer is not signed: recent macOS versions block it when you open it. System Settings → Privacy & Security may then offer *Open Anyway*; on macOS 26 the warning can offer only *Move to Trash* and *Done*. Then choose *Done* and install it from Terminal instead (Gatekeeper checks what you open from Finder, not `installer`):
+
+```
+sudo installer -pkg ~/Downloads/AIpermiler-<version>-arm64.pkg -target /
+```
+
+It asks for your password and ends with `The install was successful.` The app it installs opens without either step. Tried on an Apple Silicon Mac with macOS 26.
 
 **Linux.** On Debian and Ubuntu one file has everything: `aipermiler_<version>_amd64.deb`. Install it from the folder you downloaded it to:
 
