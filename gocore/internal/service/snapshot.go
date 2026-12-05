@@ -221,8 +221,10 @@ type windowDoc struct {
 	Gauge               *float64           `json:"gauge"`
 	IdealUsed           *float64           `json:"idealUsed"`
 	// Overuse and Underuse feed the pace notifications (§3.17, HYP#68).
-	Overuse   *overuseDoc  `json:"overuse"`
-	Underuse  *underuseDoc `json:"underuse"`
+	Overuse  *overuseDoc  `json:"overuse"`
+	Underuse *underuseDoc `json:"underuse"`
+	// AlmostOut is D-3.34: the last warning before the quota ends.
+	AlmostOut bool         `json:"almostOut"`
 	Judgement judgementDoc `json:"judgement"`
 	Chart     []slotDoc    `json:"chart"`
 	Stats     statsDoc     `json:"stats"`
@@ -354,6 +356,7 @@ func newWindowDoc(w snapshot.WindowSnapshot, loc *time.Location) windowDoc {
 		UsedToday:           opt(w.UsedToday, w.HasUsedToday),
 		TodayBudget:         opt(w.TodayBudget, w.HasTodayBudget),
 		PaceAlert:           w.PaceAlert,
+		AlmostOut:           w.AlmostOut,
 		InstantPace:         opt(w.InstantPace, w.HasInstantPace),
 		Trend:               opt(w.Trend, w.HasTrend),
 		Ceiling:             opt(w.Ceiling, w.HasCeiling),

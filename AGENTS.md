@@ -273,7 +273,7 @@ Implemented in `budget.ts` (do not duplicate it here: update this section only i
 
 ### Pace notifications (HYP#68, docs/PACING.md §3.17)
 - Level **Off / Excess only / All** (default All), a core setting (`notifications` in `store.json`, through the service like the refresh interval); the old `notificationThresholdPercent` is kept in the core's document only for older apps.
-- Over-use: a window of the service's snapshot has `overuse` (projection ≥ 115, steps of 10, with the run-out day or time): a higher step than the last one notified, at most once a day on day-based windows, every step on rolling-hours ones. Under-use (All only): `underuse` (three quarters of the period gone, projection < 80), once per window and period. `main/paceNotices.ts` decides, with `store.meta.paceNotices` (per account, window and reset).
+- Over-use: a window of the service's snapshot has `overuse` (projection ≥ 115, steps of 10, with the run-out day or time): a higher step than the last one notified, at most once a day on day-based windows, every step on rolling-hours ones. Almost out (Excess only and All): `almostOut` (98 ≤ used < 100), once per window and period. Under-use (All only): `underuse` (three quarters of the period gone, projection < 80), once per window and period. `main/paceNotices.ts` decides, with `store.meta.paceNotices` (per account, window and reset).
 - Today's pace: a window has `paceAlert` (today's consumption above `PACE_ALERT_RATIO`, 1.5×, today's budget), at most once per day per account (`<account>:pace:<day>` flag in `store.meta.notifiedToday`, only today's kept); not at level Off.
 - The tray's critical alert follows the over-use; today's used/budget turns orange at a fixed 80% of the budget.
 

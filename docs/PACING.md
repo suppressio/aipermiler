@@ -368,6 +368,7 @@ Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notif
 **D-3.31 Over-use**: `Π` is the projection of a day-based window (D-3.9), **not preliminary** (§3.13), or the projection at reset of a rolling-hours window (D-3.20) with its reset still ahead. Defined when `x < 100` and `Π ≥ 115`; its **step** is `k = ⌊(Π − 115) / 10⌋` (0 from 115, 1 from 125, 2 from 135…). Without it (under 115, exhausted, preliminary, no reset ahead) there is no over-use.
 **D-3.32 Run-out moment** of an over-use: on a rolling-hours window `now + autonomyHours` (D-3.20); on a day-based window the **local day** on which the working units from now, counted day by day (what is left of today, then each day's unit, D-2.2), first reach the autonomy `a` (D-3.10). `Π > 100` gives `a < R`, so that day comes before the reset.
 **D-3.33 Under-use**: a day-based window, not preliminary, with `E / N ≥ 0.75` (three quarters of the working units of the period gone, D-2.2) and `Π < 80`: `unused = 100 − Π`, `left = 100 − x`. Never on a rolling-hours window: without a working-hours filter it would fire every few hours, at night too.
+**D-3.34 Almost out**: any window with `98 ≤ x < 100`, rolling hours included, preliminary or not: the last warning before the quota ends, with time to stop at a good point. At 100 it would say nothing new.
 
 | # | Input | Expected |
 |---|---|---|
@@ -389,13 +390,18 @@ Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notif
 | UU-3 | day-based, E/N = 0.80, Π = 80 | no under-use |
 | UU-4 | day-based, E/N = 0.90, Π = 60, preliminary | no under-use |
 | UU-5 | rolling hours, 80 % of the window gone, projectedAtReset 40 | no under-use |
+| AO-1 | x = 97.99 | not almost out |
+| AO-2 | x = 98 | almost out |
+| AO-3 | rolling hours, x = 99.5 | almost out |
+| AO-4 | x = 100 | not almost out (exhausted) |
 
-**Level** (Settings, saved by the core): **Off** (none), **Excess only** (over-use and today's pace), **All** (default: also under-use). A store without the level, as the threshold left it, reads **All**.
+**Level** (Settings, saved by the core): **Off** (none), **Excess only** (over-use, almost out and today's pace), **All** (default: also under-use). A store without the level, as the threshold left it, reads **All**.
 
 | Notification | Condition | Frequency |
 |---|---|---|
 | Over-use | a window has an over-use (D-3.31): "at the current pace {account} · {window} runs out on {run-out}, before the reset on {reset}" | a step higher than the last one notified for the same window and period; on a day-based window at most once a day, on a rolling-hours window every step; under 115 the window starts over |
 | Under-use | a window has an under-use (D-3.33), level All: "{account} · {window}: {left}% still available, at this pace about {unused}% will go unused" | once per window and period |
+| Almost out | a window is almost out (D-3.34), level Excess only or All: "{account} · {window} is at {used}%: the quota is almost over. Stop at a good point and, if needed, have a prompt prepared to carry on the session another way." | once per window and period |
 | Today's pace | any paced window has `used_today > 1.5 × B`, `B > 0` (D-3.17) | once per day per account |
 
 | # | Sequence (one window, one period) | Notified |
@@ -409,6 +415,8 @@ Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notif
 | NF-7 | under-use on day 22, again on day 23 | day 22 only |
 | NF-8 | level Excess only: under-use | none |
 | NF-9 | level Off: over-use, under-use, today's pace | none |
+| NF-10 | almost out at 98, again at 99 | at 98 only |
+| NF-11 | almost out, then a new period (another reset), almost out | both |
 
 ### 3.18 Colours
 
@@ -477,7 +485,7 @@ What is persisted, who writes it, when, at what precision. Everything else in th
 | `history.recentSamples` | timestamped `used` per account and window | the refresh (`recordRecentSample`) | only a **freshly fetched** value | full precision (exact) | instant pace and trend, activity span |
 | `history.lastGood` | last successful raw response per account | the fetch path | on a successful fetch | exact | shown as stale when a fetch fails |
 | `meta.notifiedToday` | `<account>:pace:<day>` flags | the notification step | when a notification fires | — | the same step; only today's flags are kept |
-| `meta.paceNotices` | per account, window and reset: the last over-use step notified and its day, whether the under-use was notified (HYP#68) | the notification step | when an over-use or under-use notification fires; a window under 115 loses its step | — | the same step; an entry is dropped once its reset has passed |
+| `meta.paceNotices` | per account, window and reset: the last over-use step notified and its day, whether the under-use and the almost-out warning were notified (HYP#68) | the notification step | when an over-use or under-use notification fires; a window under 115 loses its step | — | the same step; an entry is dropped once its reset has passed |
 | Account settings | schedule, manual renewal day, host, … | Settings, through the service (`PUT /api/v1/settings`, #337) | on user save | — | every computation |
 | Local insights cache | tokens per day, first session of the day | the Go core (`aipermiler-core insights claude`) | at most every few minutes | — | yield, cause, activity span |
 
@@ -497,7 +505,7 @@ Rules: a computation **reads** state and never writes it; the snapshot sent to t
 | #73 | the advice asked for "a pace 100 % lower" on an exhausted quota | **TP-2**, TP-3, E3 | no tip |
 | HYP#78 | a rolling 7-day window was shifted to midnight: the first hour counted as a whole day and the last 23 hours were dropped | **T-15**: Wed 14/10 23:00 → Wed 21/10 23:00 local; now Sat 17/10 18:38, schedule disabled | elapsed **2.82** days, remaining **4.18**, replacing 3.78 / 3.22; full precision 4058/1440 and 6022/1440 |
 | #67 | efficiency index read backwards, stars rewarding saving, a rating tip next to a red projection | R-1…R-11, P-6, TP-5, TP-12 | pace percent (D-3.30), symmetric consistency (D-3.22), `unused` tip |
-| HYP#68 | the fixed 80 % notification warned late or never (31 % of the week after one 18 % day, the 5-hour window exhausted unnoticed) and never said a quota would go unused | OU-1…OU-9, RO-1…RO-4, UU-1…UU-5, NF-1…NF-9 | over-use from projection 115 in steps of 10, with the run-out moment; under-use once per period |
+| HYP#68 | the fixed 80 % notification warned late or never (31 % of the week after one 18 % day, the 5-hour window exhausted unnoticed) and never said a quota would go unused | OU-1…OU-9, RO-1…RO-4, UU-1…UU-5, AO-1…AO-4, NF-1…NF-11 | over-use from projection 115 in steps of 10, with the run-out moment; a last warning at 98 %; under-use once per period |
 | #361 | after a 5-hour window reset the instant pace read 0 for about an hour while consumption went on (anchor before the reset, negative delta clamped to 0) | **G-5**, G-14…G-17 | the pace restarts from the first sample after the reset; null until it has a second sample 5 minutes away |
 
 ---

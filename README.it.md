@@ -187,9 +187,10 @@ Le animazioni della finestra fanno risplendere e lampeggiare ogni 10 secondi i v
 
 ## Notifiche
 
-Seguono il ritmo, non una percentuale fissa. Scegli quante in Impostazioni → Notifiche: **Off**, **Solo eccesso** (le prime due qui sotto) o **Tutte** (predefinito).
+Seguono il ritmo, non una percentuale fissa. Scegli quante in Impostazioni → Notifiche: **Off**, **Solo eccesso** (le prime tre qui sotto) o **Tutte** (predefinito).
 
 - **Si esaurisce prima del reset**: quando il previsionale arriva al 115%, "al ritmo attuale Claude · 7 giorni si esaurisce gio 6 nov, prima del reset di sab 8 nov"; sulla finestra a 5 ore con l'ora ("si esaurisce alle 12:40, prima del reset delle 14:00"). Di nuovo a 125%, 135%… su un limite settimanale o mensile al massimo una volta al giorno, sulla finestra a 5 ore a ogni scalino; quando il previsionale scende sotto il 115% si riparte da capo. Non finché il previsionale è preliminare.
+- **Quasi esaurita**: una volta per limite e periodo, quando arriva al 98%, finestra a 5 ore compresa: "la quota è quasi finita. Fermati a un buon punto e, se serve, fatti preparare un prompt per continuare la sessione in un altro modo."
 - **Ritmo di oggi**: quando il consumo di oggi supera 1,5 volte il budget di oggi, una volta al giorno per account. Ti avvisa il giorno in cui le cose si mettono male, quando c'è ancora tempo per correggere.
 - **Quota inutilizzata** (solo Tutte): una volta per periodo, quando sono passati tre quarti dei giorni lavorativi di un limite settimanale o mensile e il previsionale è sotto l'80%: "ancora 50% disponibile; a questo ritmo circa il 21% resterà inutilizzato al reset". Mai sulla finestra a 5 ore, che avviserebbe ogni poche ore, anche di notte.
 

@@ -41,6 +41,7 @@ export const en = {
 
   'notify.overuseDay': 'At the current pace {account} · {window} runs out on {runsOut}, before the reset on {reset}. Slow down to make it last.',
   'notify.overuseHour': 'At the current pace {account} · {window} runs out at {runsOut}, before the reset at {reset}. Slow down to make it last.',
+  'notify.almostOut': '{account} · {window} is at {used}%: the quota is almost over. Stop at a good point and, if needed, have a prompt prepared to carry on the session another way.',
   'notify.underuse': '{account} · {window}: {left}% still available; at this pace about {unused}% will go unused by the reset.',
   'notify.pace': '{account}: today you have used {used}% of the quota, against a daily budget of {budget}%. Slow down to make it last until renewal.',
   'notify.formatDrift': 'The format of the {provider} response seems to have changed: a report draft opened in your browser (for you to review and confirm).',

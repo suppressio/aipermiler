@@ -9,3 +9,5 @@ NF-6 notification frequency: Electron's notification step, main/paceNotices.test
 NF-7 notification frequency: Electron's notification step, main/paceNotices.test.ts
 NF-8 notification level: Electron's notification step, main/paceNotices.test.ts
 NF-9 notification level: Electron's notification step, main/paceNotices.test.ts
+NF-10 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-11 notification frequency: Electron's notification step, main/paceNotices.test.ts

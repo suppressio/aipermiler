@@ -35,6 +35,7 @@ export interface PaceNoticeEntry {
   step?: number;
   day?: string;
   underuse?: boolean;
+  almostOut?: boolean;
 }
 
 /** A good part of the quota would go unused (D-3.33): percentages of the quota. */
@@ -248,6 +249,8 @@ export interface QuotaWindowSnapshot {
   // The pace notifications (docs/PACING.md §3.17, HYP#68), from the core's snapshot.
   overuse: PaceOveruse | null;
   underuse: PaceUnderuse | null;
+  // 98 ≤ used < 100 (D-3.34): the last warning before the quota ends.
+  almostOut: boolean;
   // The remaining quota per working day vs the even share (budget.redistributedQuota),
   // null without pacing or on rolling-hours windows. Drives the verdict.
   redistribution: Redistribution | null;

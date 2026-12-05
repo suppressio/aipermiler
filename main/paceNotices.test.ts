@@ -13,6 +13,8 @@ function weekly(step: number | null, underuse: { unused: number; left: number } 
     resetsAt,
     overuse: step === null ? null : { step, projection: 115 + step * 10, runsOutDay: '2026-11-06', runsOutAt: null },
     underuse,
+    almostOut: false,
+    used: 60,
   };
 }
 
@@ -24,16 +26,18 @@ function fiveHour(step: number | null, resetsAt: string): NoticeWindow {
     resetsAt,
     overuse: step === null ? null : { step, projection: 115 + step * 10, runsOutDay: null, runsOutAt: '2026-11-04T11:00:00Z' },
     underuse: null,
+    almostOut: false,
+    used: 60,
   };
 }
 
 // One read after another, the state carried between them: the steps notified.
-function run(reads: { window: NoticeWindow; day: string; now?: Date }[], level: 'off' | 'excess' | 'all' = 'all'): (number | 'under')[][] {
+function run(reads: { window: NoticeWindow; day: string; now?: Date }[], level: 'off' | 'excess' | 'all' = 'all'): (number | 'under' | 'out')[][] {
   let state: Record<string, PaceNoticeState> = {};
   return reads.map(({ window, day, now }) => {
     const out = paceNotices([window], state, level, day, now ?? NOW);
     state = out.state;
-    return out.notices.map((n) => (n.kind === 'overuse' ? n.overuse.step : 'under'));
+    return out.notices.map((n) => (n.kind === 'overuse' ? n.overuse.step : n.kind === 'underuse' ? 'under' : 'out'));
   });
 }
 
@@ -83,7 +87,22 @@ test('NF-8 level Excess only: no under-use, the over-use still', () => {
 });
 
 test('NF-9 level Off: nothing', () => {
-  assert.deepEqual(run([{ window: weekly(0, { unused: 21, left: 50 }), day: '2026-11-04' }], 'off'), [[]]);
+  assert.deepEqual(run([{ window: { ...weekly(0, { unused: 21, left: 50 }), almostOut: true, used: 98 }, day: '2026-11-04' }], 'off'), [[]]);
+});
+
+test('NF-10 almost out is said once per window and period, also at level Excess only', () => {
+  const reset = '2026-11-04T13:00:00Z';
+  assert.deepEqual(run([
+    { window: { ...fiveHour(null, reset), almostOut: true, used: 98 }, day: '2026-11-04' },
+    { window: { ...fiveHour(null, reset), almostOut: true, used: 99 }, day: '2026-11-04' },
+  ], 'excess'), [['out'], []]);
+});
+
+test('NF-11 a new period (another reset) says almost out again', () => {
+  assert.deepEqual(run([
+    { window: { ...fiveHour(null, '2026-11-04T13:00:00Z'), almostOut: true, used: 98 }, day: '2026-11-04' },
+    { window: { ...fiveHour(null, '2026-11-04T18:00:00Z'), almostOut: true, used: 98.5 }, day: '2026-11-04', now: new Date('2026-11-04T14:00:00Z') },
+  ]), [['out'], ['out']]);
 });
 
 test('an entry is dropped once its reset has passed', () => {
