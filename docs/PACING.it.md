@@ -125,7 +125,7 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.6 Ritmo e tendenza istantanei, tetto, target (il misuratore)
 
-**D-3.11 Ritmo istantaneo** `v` (pp/h): dall'ultimo campione a o prima di `now − 1 h` (ma non più vecchio di `now − 2 h`; altrimenti il campione più vecchio dell'ultima ora) al più recente, `(x_new − x_old) / ore`. Nullo con meno di 2 campioni o meno di 5 minuti tra loro; un calo (reset) vale 0.
+**D-3.11 Ritmo istantaneo** `v` (pp/h): dall'ultimo campione a o prima di `now − 1 h` (ma non più vecchio di `now − 2 h`; altrimenti il campione più vecchio dell'ultima ora) al più recente, `(x_new − x_old) / ore`. Quando `used` scende dentro quell'intervallo (un reset), il ritmo riparte dal primo campione dopo l'ultimo calo: i campioni precedenti non sono confrontati (fino al #361 il delta negativo era limitato a 0, quindi il misuratore leggeva 0 per circa un'ora dopo ogni reset mentre il consumo continuava). Nullo con meno di 2 campioni nell'intervallo o meno di 5 minuti tra loro.
 **D-3.12 Tetto** `C = rem / H` (pp/h) — il ritmo più veloce che non esaurisce la quota prima del reset, sulle ore effettivamente lavorabili (D-2.7; ore di calendario per le ore mobili e quando non resta tempo lavorativo). `0` se `rem = 0`.
 **D-3.13 Target** `T = min(C, s_h)` — ciò con cui il misuratore confronta `v`. È il tetto quando l'utente è indietro (`C < s_h`: rallentare) e la quota oraria equa altrimenti: **il target non supera mai il tetto e non cresce mai perché il reset si avvicina** (I-1, I-2). Indefinito (il misuratore mostra `v` senza target) quando l'inizio del periodo è ignoto (`s_h` ignoto, I-6) o il reset manca o è già passato.
 **D-3.14 Posizione sul misuratore** `g(v, T)`: `0` se `v ≤ 0`; `1` se `T ≤ 0`; altrimenti `0,5 + log₂(v / T) / 4` limitato a `[0,02, 1]` (target a metà, ½× a un quarto, 2× a tre quarti, ≥ 4× in fondo).
@@ -136,7 +136,11 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | G-2 | campioni 10:50 40,0, 11:00 40,2; ora 11:00 | v = 1,2 pp/h (nessuna ancora, il più vecchio nell'ora) |
 | G-3 | campioni 10:56 40,0, 11:00 40,2 | v = nullo (< 5 min) |
 | G-4 | campioni 08:30 40,0 (vecchio di 2,5 h), 10:50 41,0, 11:00 41,2 | ancora troppo vecchia: v da 10:50 → 1,2 pp/h |
-| G-5 | campioni 10:00 40,0, 10:50 3,0 (reset), 11:00 3,5 | v = 0 (delta negativo a cavallo del reset limitato a 0) |
+| G-5 | campioni 10:00 40,0, 10:50 3,0 (reset), 11:00 3,5 | v = 3 pp/h (ancora 10:50, il primo campione dopo il reset: 0,5 in 10 min; 40,0 non è confrontato) |
+| G-14 | campioni 10:00 40,0, 10:56 3,0 (reset), 11:00 3,5 | v = nullo (meno di 5 minuti dal reset) |
+| G-15 | campioni 10:00 40,0, 11:00 3,0 (reset) | v = nullo (nessun secondo campione dopo il reset; 0 prima del #361) |
+| G-16 | campioni 17:56 97,0, 18:06 2,0 (reset), 18:56 15,0; ora 18:56 | v = 15,6 pp/h (ancora 18:06; 97,0 darebbe 0 fino alle 19:06: #361) |
+| G-17 | campioni 10:00 40,0, 10:20 3,0 (reset), 10:40 30,0, 10:45 1,0 (reset), 11:00 6,0 | v = 20 pp/h (ancora 10:45, dopo l'ultimo reset) |
 | G-6 | S, x = 60 | rem = 40, H = 69 h, C = 0,580, s_h = 0,568, **T = 0,57** |
 | G-7 | S, x = 40 (avanti) | C = 0,870, T = s_h = 0,57 (mai sopra la quota equa) |
 | G-8 | S, x = 80 (indietro) | C = 0,290, T = 0,29 |
@@ -146,7 +150,7 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | G-12 | S, x = 66,9, venerdì 10-30 17:00 (H = 0,1 h) | C = 331, **T = 0,57** (vedi §8, #72) |
 | G-13 | g(5, 10) / g(10, 10) / g(20, 10) / g(40, 10) / g(0, 10) / g(0,1, 10) / g(5, 0) | 0,25 / 0,5 / 0,75 / 1 / 0 / 0,02 / 1 |
 
-**D-3.28 Tendenza istantanea** (le frecce del misuratore, #132, approccio su #302): `Δ = v(now) − v(now − 30 min)` (pp/h), entrambi ritmi istantanei secondo D-3.11 dai campioni com'erano in quel momento (i campioni successivi sono ignorati). Ogni ritmo copre `h` ore, dalla sua ancora al suo campione più recente; i valori interi rendono ogni ritmo incerto fino a 1 punto sul suo intervallo, quindi la soglia di rumore è `θ = 2 × (1/h₁ + 1/h₂)` pp/h (circa 4 pp/h con due ore piene, una regola per ogni finestra). **In accelerazione** quando `Δ > θ`, **in rallentamento** quando `Δ < −θ`, **stabile** altrimenti (nessuna freccia), per quanto veloce o lento sia il consumo. **Nessuna tendenza** (nulla) quando uno dei due ritmi è nullo (meno di 2 campioni o meno di 5 minuti: i primi 30 minuti dopo l'avvio dell'app, o nessun campione nelle ultime due ore), quando la lettura corrente non è fresca (un aggiornamento fallito mostra gli ultimi valori noti), o quando un reset cade dentro uno dei due intervalli (`used` scende tra due suoi campioni). Nessuna regola per i giorni liberi: la tendenza si misura solo dal consumo. Su una finestra lenta (7 giorni mobili, mensile) i passi di un punto restano sotto `θ`: la sua tendenza oraria non è misurabile, e le frecce restano ferme.
+**D-3.28 Tendenza istantanea** (le frecce del misuratore, #132, approccio su #302): `Δ = v(now) − v(now − 30 min)` (pp/h), entrambi ritmi istantanei secondo D-3.11 dai campioni com'erano in quel momento (i campioni successivi sono ignorati). Ogni ritmo copre `h` ore, dalla sua ancora al suo campione più recente; i valori interi rendono ogni ritmo incerto fino a 1 punto sul suo intervallo, quindi la soglia di rumore è `θ = 2 × (1/h₁ + 1/h₂)` pp/h (circa 4 pp/h con due ore piene, una regola per ogni finestra). **In accelerazione** quando `Δ > θ`, **in rallentamento** quando `Δ < −θ`, **stabile** altrimenti (nessuna freccia), per quanto veloce o lento sia il consumo. **Nessuna tendenza** (nulla) quando uno dei due ritmi è nullo (meno di 2 campioni o meno di 5 minuti: i primi 30 minuti dopo l'avvio dell'app, o nessun campione nelle ultime due ore), quando la lettura corrente non è fresca (un aggiornamento fallito mostra gli ultimi valori noti), o quando un reset cade dentro uno dei due intervalli (`used` scende tra due suoi campioni; l'intervallo com'è ancorato prima che D-3.11 riparta dopo il reset). Nessuna regola per i giorni liberi: la tendenza si misura solo dal consumo. Su una finestra lenta (7 giorni mobili, mensile) i passi di un punto restano sotto `θ`: la sua tendenza oraria non è misurabile, e le frecce restano ferme.
 
 | # | Input (ora 11:00) | Atteso |
 |---|---|---|
@@ -432,6 +436,7 @@ Regole: un calcolo **legge** lo stato e non lo scrive mai; lo snapshot inviato a
 | #73 | il consiglio chiedeva «un ritmo inferiore del 100 %» su una quota esaurita | **TP-2**, TP-3, E3 | nessun consiglio |
 | HYP#78 | una finestra mobile di 7 giorni veniva spostata a mezzanotte: la prima ora contava come giorno intero e le ultime 23 ore erano escluse | **T-15**: mer 14/10 23:00 → mer 21/10 23:00 locali; ora sab 17/10 18:38, orario disattivato | trascorsi **2,82** giorni, rimanenti **4,18**, al posto di 3,78 / 3,22; precisione completa 4058/1440 e 6022/1440 |
 | #67 | indice di efficienza e stelle sostituiti poco dopo l'introduzione | R-1…R-6, P-6 | ridefiniti da #67 contro questa tabella |
+| #361 | dopo il reset di una finestra di 5 ore il ritmo istantaneo leggeva 0 per circa un'ora mentre il consumo continuava (ancora prima del reset, delta negativo limitato a 0) | **G-5**, G-14…G-17 | il ritmo riparte dal primo campione dopo il reset; nullo finché non ha un secondo campione a 5 minuti di distanza |
 
 ---
 
@@ -453,6 +458,7 @@ Emersi scrivendo il modello; ognuno diventa un caso che fallisce e una voce del 
 12. **Picco e media con un solo giorno completato**: `deltaStats` li mostra da un solo giorno, C-8 li nasconde (un giorno non dice più del proprio valore). Trovato dal confronto di parità (#325). — fixed (#165): il `advice.Summarize` Go segue C-8; da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità.
 13. **Valutazione da valori arrotondati**: `efficiencyRating` prende i delta e le quote giornaliere arrotondati a 0,01 (`dailyDeltas`) e poi ne media i rapporti (I-4): `avgRatio` differisce alla seconda cifra e una stella può cambiare al limite. Trovato dal confronto di parità (#325). — fixed (#165): il `advice.Rate` Go lavora sui valori esatti; da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità.
 14. **Ritmo recente su giorni locali interi nelle finestre mobili**: `recentPacePerUnit` dà un'unità intera al giorno in cui la finestra mobile è iniziata e conta anche i giorni prima del suo inizio, così un'ora del primo giorno senza consumo abbassa il ritmo recente (HYP#78: RP-1 dà 7 invece di 10,29, RP-2 4,67 invece di 8,64). Implementato nel package Go `pace` (D-3.7); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. L'altro lato, voluto: subito dopo un reset mobile i giorni della finestra precedente non smorzano più il ritmo, quindi finché due giorni dentro la finestra non sono completi proiezione e autonomia poggiano solo sulla media del periodo (nel frattempo verdetto e consigli sono preliminari, E < 2). — risolto (#78)
+15. **Ritmo istantaneo dopo un reset**: `instantaneousRate` limita a 0 il delta negativo, quindi il ritmo legge 0 per circa un'ora dopo ogni reset di una finestra di 5 ore (G-5 dà 0 invece di 3). Implementato nel package Go `pace` (D-3.11); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. — risolto (#361)
 
 ---
 

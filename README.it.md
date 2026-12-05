@@ -103,7 +103,7 @@ Quando l'ultima lettura di un account non è riuscita, il suo valore è in grigi
 
 A che velocità stai usando la quota in questo momento, in % della quota all'ora.
 
-- **Come si calcola**: quanto è salito il consumo nell'ultima ora circa di letture. Mentre il consumo sale il servizio di AIpermiler interroga il provider ogni 5 minuti, altrimenti all'intervallo scelto nelle Impostazioni (30 minuti di default).
+- **Come si calcola**: quanto è salito il consumo nell'ultima ora circa di letture; dopo il reset di una finestra, dalla prima lettura successiva al reset. Mentre il consumo sale il servizio di AIpermiler interroga il provider ogni 5 minuti, altrimenti all'intervallo scelto nelle Impostazioni (30 minuti di default).
 - **Target** (la tacca bianca): la quota oraria uniforme sulle ore lavorative del periodo; quando sei indietro, il ritmo più basso che ti porta esattamente al 100% al reset. Non sale mai perché il reset è vicino.
 - **Limite** (mostrato dopo il target quando è più alto, per esempio `0,57%/h · target 0,57%/h · limite 331%/h`): il ritmo più veloce che non esaurisce la quota prima del reset. È un tetto, non un ritmo da seguire: vicino al reset diventa molto grande mentre il target resta uguale.
 - **Come leggerlo**: la tacca è sempre a metà. Le tacche leggere segnano metà del target (a sinistra) e il doppio (a destra), e l'estremità destra vale quattro volte il target o più. La barra diventa rossa sopra il target. Un picco breve va bene; una barra rossa per ore è il segnale da tenere d'occhio.

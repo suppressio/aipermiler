@@ -125,7 +125,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.6 Instant pace and trend, ceiling, target (the gauge)
 
-**D-3.11 Instant pace** `v` (pp/h): from the last sample at or before `now − 1 h` (but not older than `now − 2 h`; otherwise the oldest sample inside the last hour) to the newest, `(x_new − x_old) / hours`. Null with fewer than 2 samples or less than 5 minutes between them; a drop (reset) counts as 0.
+**D-3.11 Instant pace** `v` (pp/h): from the last sample at or before `now − 1 h` (but not older than `now − 2 h`; otherwise the oldest sample inside the last hour) to the newest, `(x_new − x_old) / hours`. When `used` goes down inside that span (a reset), the pace starts again from the first sample after the last drop: the samples before it are not compared (until #361 the negative delta was clamped to 0, so the gauge read 0 for about an hour after every reset while consumption went on). Null with fewer than 2 samples in the span or less than 5 minutes between them.
 **D-3.12 Ceiling** `C = rem / H` (pp/h) — the fastest pace that does not exhaust the quota before the reset, over the hours that can actually be worked (D-2.7; calendar hours for rolling hours, and when no working time is left). `0` when `rem = 0`.
 **D-3.13 Target** `T = min(C, s_h)` — what the gauge compares `v` with. It is the ceiling when the user is behind (`C < s_h`: slow down) and the even hourly share otherwise: **the target never exceeds the ceiling and never rises because the reset is near** (I-1, I-2). Undefined (the gauge shows `v` without a target) when the period start is unknown (`s_h` unknown, I-6) or the reset is missing or already past.
 **D-3.14 Gauge position** `g(v, T)`: `0` if `v ≤ 0`; `1` if `T ≤ 0`; else `0.5 + log₂(v / T) / 4` clamped to `[0.02, 1]` (target in the middle, ½× at a quarter, 2× at three quarters, ≥ 4× at the end).
@@ -136,7 +136,11 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | G-2 | samples 10:50 40.0, 11:00 40.2; now 11:00 | v = 1.2 pp/h (no anchor, oldest in the hour) |
 | G-3 | samples 10:56 40.0, 11:00 40.2 | v = null (< 5 min) |
 | G-4 | samples 08:30 40.0 (2.5 h old), 10:50 41.0, 11:00 41.2 | anchor too old: v from 10:50 → 1.2 pp/h |
-| G-5 | samples 10:00 40.0, 10:50 3.0 (reset), 11:00 3.5 | v = 0 (negative delta across the reset clamped to 0) |
+| G-5 | samples 10:00 40.0, 10:50 3.0 (reset), 11:00 3.5 | v = 3 pp/h (anchor 10:50, the first sample after the reset: 0.5 in 10 min; 40.0 is not compared) |
+| G-14 | samples 10:00 40.0, 10:56 3.0 (reset), 11:00 3.5 | v = null (less than 5 minutes since the reset) |
+| G-15 | samples 10:00 40.0, 11:00 3.0 (reset) | v = null (no second sample after the reset; 0 before #361) |
+| G-16 | samples 17:56 97.0, 18:06 2.0 (reset), 18:56 15.0; now 18:56 | v = 15.6 pp/h (anchor 18:06; 97.0 would give 0 until 19:06: #361) |
+| G-17 | samples 10:00 40.0, 10:20 3.0 (reset), 10:40 30.0, 10:45 1.0 (reset), 11:00 6.0 | v = 20 pp/h (anchor 10:45, after the last reset) |
 | G-6 | S, x = 60 | rem = 40, H = 69 h, C = 0.580, s_h = 0.568, **T = 0.57** |
 | G-7 | S, x = 40 (ahead) | C = 0.870, T = s_h = 0.57 (never above the even share) |
 | G-8 | S, x = 80 (behind) | C = 0.290, T = 0.29 |
@@ -146,7 +150,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | G-12 | S, x = 66.9, Friday 10-30 17:00 (H = 0.1 h) | C = 331, **T = 0.57** (see §8, #72) |
 | G-13 | g(5, 10) / g(10, 10) / g(20, 10) / g(40, 10) / g(0, 10) / g(0.1, 10) / g(5, 0) | 0.25 / 0.5 / 0.75 / 1 / 0 / 0.02 / 1 |
 
-**D-3.28 Instant trend** (the gauge arrows, #132, approach on #302): `Δ = v(now) − v(now − 30 min)` (pp/h), both instant paces by D-3.11 from the samples as they were at that moment (samples after it are ignored). Each pace spans `h` hours, from its anchor to its newest sample; integer values make each pace uncertain by up to 1 point over its span, so the noise threshold is `θ = 2 × (1/h₁ + 1/h₂)` pp/h (about 4 pp/h with two full hours, one rule for every window). **Accelerating** when `Δ > θ`, **slowing down** when `Δ < −θ`, **steady** otherwise (no arrows), however fast or slow the consumption. **No trend** (null) when either pace is null (fewer than 2 samples or less than 5 minutes: the first 30 minutes after the app starts, or no sample for the last two hours), when the current read is not fresh (a failed refresh shows the last known values), or when a reset falls inside either span (`used` goes down between two of its samples). No day-off rule: the trend is measured from consumption alone. On a slow window (rolling 7 days, monthly) one-point steps stay under `θ`: its hourly trend cannot be measured, and the arrows stay still.
+**D-3.28 Instant trend** (the gauge arrows, #132, approach on #302): `Δ = v(now) − v(now − 30 min)` (pp/h), both instant paces by D-3.11 from the samples as they were at that moment (samples after it are ignored). Each pace spans `h` hours, from its anchor to its newest sample; integer values make each pace uncertain by up to 1 point over its span, so the noise threshold is `θ = 2 × (1/h₁ + 1/h₂)` pp/h (about 4 pp/h with two full hours, one rule for every window). **Accelerating** when `Δ > θ`, **slowing down** when `Δ < −θ`, **steady** otherwise (no arrows), however fast or slow the consumption. **No trend** (null) when either pace is null (fewer than 2 samples or less than 5 minutes: the first 30 minutes after the app starts, or no sample for the last two hours), when the current read is not fresh (a failed refresh shows the last known values), or when a reset falls inside either span (`used` goes down between two of its samples; the span as anchored before D-3.11 restarts after the reset). No day-off rule: the trend is measured from consumption alone. On a slow window (rolling 7 days, monthly) one-point steps stay under `θ`: its hourly trend cannot be measured, and the arrows stay still.
 
 | # | Input (now 11:00) | Expected |
 |---|---|---|
@@ -432,6 +436,7 @@ Rules: a computation **reads** state and never writes it; the snapshot sent to t
 | #73 | the advice asked for "a pace 100 % lower" on an exhausted quota | **TP-2**, TP-3, E3 | no tip |
 | HYP#78 | a rolling 7-day window was shifted to midnight: the first hour counted as a whole day and the last 23 hours were dropped | **T-15**: Wed 14/10 23:00 → Wed 21/10 23:00 local; now Sat 17/10 18:38, schedule disabled | elapsed **2.82** days, remaining **4.18**, replacing 3.78 / 3.22; full precision 4058/1440 and 6022/1440 |
 | #67 | efficiency index and stars replaced shortly after being introduced | R-1…R-6, P-6 | redefined by #67 against this table |
+| #361 | after a 5-hour window reset the instant pace read 0 for about an hour while consumption went on (anchor before the reset, negative delta clamped to 0) | **G-5**, G-14…G-17 | the pace restarts from the first sample after the reset; null until it has a second sample 5 minutes away |
 
 ---
 
@@ -453,6 +458,7 @@ Found while writing the model; each becomes a failing case and an item of the re
 12. **Peak and average with one completed day**: `deltaStats` shows them from a single day, C-8 hides them (one day says nothing more than its own value). Found by the parity comparison (#325). — fixed (#165): the Go `advice.Summarize` follows C-8; The app shows the Go value since #341; `budget.ts` stays only for the parity script.
 13. **Rating from rounded values**: `efficiencyRating` takes the daily deltas and shares rounded to 0.01 (`dailyDeltas`), then averages their ratios (I-4): `avgRatio` differs in the second decimal and a star can flip at an edge. Found by the parity comparison (#325). — fixed (#165): the Go `advice.Rate` works on exact values; The app shows the Go value since #341; `budget.ts` stays only for the parity script.
 14. **Recent pace over whole local days on rolling windows**: `recentPacePerUnit` gives the day a rolling window started a whole unit and also counts days before its start, so one hour of the first day with no use pulls the recent pace down (HYP#78: RP-1 gives 7 instead of 10.29, RP-2 4.67 instead of 8.64). Implemented in the Go `pace` package (D-3.7); The app shows the Go value since #341; `budget.ts` stays only for the parity script. The other side, intended: right after a rolling reset the previous window's days no longer damp the pace, so until two days inside the window are complete projection and autonomy rest on the period average alone (the verdict and tips are preliminary meanwhile, E < 2). — fixed (#78)
+15. **Instant pace after a reset**: `instantaneousRate` clamps the negative delta to 0, so the pace reads 0 for about an hour after every reset of a 5-hour window (G-5 gives 0 instead of 3). Implemented in the Go `pace` package (D-3.11); The app shows the Go value since #341; `budget.ts` stays only for the parity script. — fixed (#361)
 
 ---
 
