@@ -194,6 +194,7 @@ say "### Codex desktop app (Homebrew cask codex-app)"
 block "brew install --cask codex-app" brew install --cask codex-app
 block "the app and its binaries" sh -c "ls -d /Applications/*odex*.app; find /Applications/*odex*.app -name 'codex*' -type f -perm -u+x 2>/dev/null; ls -l /opt/homebrew/bin/codex 2>&1"
 APP_CODEX=$(find /Applications/*odex*.app -name codex -type f -perm -u+x 2>/dev/null | head -n 1)
+[ -n "$APP_CODEX" ] || say "UNEXPECTED: no codex binary inside the desktop app"
 usage_checks codex "codex with only the desktop app" "$APP_CODEX"
 brew uninstall --cask codex-app >/dev/null 2>&1
 
