@@ -227,7 +227,7 @@ function updateAccount(id: AccountId, update: (cfg: AccountConfig) => AccountCon
 
 // 401/403 from a service (expired or revoked sessionKey/PAT) is the only case where
 // we can give practical advice instead of the service's raw message — see AGENTS.md,
-// progress log, session about the account_session_invalid error.
+// Internationalization (friendlyErrorMessage).
 function friendlyErrorMessage(err: unknown): string {
   const error = err as Error & { status?: number };
   // Codex signed out is a state, not a failure: say where to sign in (#178).

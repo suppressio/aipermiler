@@ -33,7 +33,7 @@ The providers, the history and the pacing live in a Go core (`gocore/`): an alwa
 | Packaging | electron-builder; main process and preload bundled with esbuild at pack time (`scripts/bundle-main.js`); custom Linux/macOS/Windows packaging scripts that ship the core |
 | Runtime | Node.js 22 LTS |
 
-**Do not add dependencies without asking.** Every new library must be justified and agreed before installing it. Agreed so far: TypeScript, `@types/node`, ESLint + `@eslint/js` + `typescript-eslint`, esbuild (dev dependencies); in the Go core, `github.com/zalando/go-keyring` for the OS keyring.
+**Do not add dependencies without asking.** Every new library must be justified and agreed before installing it. Agreed so far: TypeScript, `@types/node`, ESLint + `@eslint/js` + `typescript-eslint`, esbuild (dev dependencies); in the Go core, `github.com/zalando/go-keyring` for the OS keyring and `github.com/creack/pty` for the Claude PTY.
 
 ---
 
@@ -158,7 +158,7 @@ Computed by the Go core (`gocore/internal/pacing`), specified in `docs/PACING.md
 - At startup (packaged app only) and every 24h: GitHub Releases list (not `/releases/latest`, which skips pre-releases; pre-releases are offered only to whoever runs one), one notification per version, download opens in the browser. No electron-updater (unsigned packages).
 
 ### Advisor agent (dormant, HYP#29)
-`agents/advisor.ts` is a stub, not wired. If HYP#29 goes ahead: specific, practical advice (never generic); context = last 7 days of consumption, current daily budget, services used; result cached in electron-store, regenerated at most once every 24 hours; plain HTTP through accounts the user already connected, no Anthropic SDK.
+`agents/advisor.ts` is a stub, not wired. If HYP#29 goes ahead: specific, practical advice (never generic); `model` `claude-sonnet-4-6`, `max_tokens: 1000`; context = last 7 days of consumption, current daily budget, services used; result cached in electron-store, regenerated at most once every 24 hours; plain HTTP through accounts the user already connected, no Anthropic SDK.
 
 ---
 
