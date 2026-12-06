@@ -1,2 +1,13 @@
 # Ids of docs/PACING.md deliberately without a test in internal/pacing: "ID one-line reason".
 # An entry for an id that has a test fails the check.
+NF-1 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-2 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-3 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-4 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-5 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-6 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-7 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-8 notification level: Electron's notification step, main/paceNotices.test.ts
+NF-9 notification level: Electron's notification step, main/paceNotices.test.ts
+NF-10 notification frequency: Electron's notification step, main/paceNotices.test.ts
+NF-11 notification frequency: Electron's notification step, main/paceNotices.test.ts

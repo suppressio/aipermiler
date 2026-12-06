@@ -83,12 +83,12 @@ test('every text has both languages', () => {
 });
 
 test('after a start or stop: accounts and core settings from the service, the rest of the draft kept', () => {
-  const saved = { accounts: [{ id: 'a', label: 'Old' }], ui: { refreshIntervalMinutes: 30, notificationThresholdPercent: 80, language: 'en' }, updates: { autoCheck: true } };
-  const draft = { accounts: [{ id: 'a', label: 'Edited' }], ui: { refreshIntervalMinutes: 15, notificationThresholdPercent: 80, language: 'it' }, updates: { autoCheck: false } };
-  const fresh = { accounts: [{ id: 'a', label: 'From service' }], ui: { refreshIntervalMinutes: 60, notificationThresholdPercent: 90, language: 'en' }, updates: { autoCheck: true } };
+  const saved = { accounts: [{ id: 'a', label: 'Old' }], ui: { refreshIntervalMinutes: 30, notifications: 'all', language: 'en' }, updates: { autoCheck: true } };
+  const draft = { accounts: [{ id: 'a', label: 'Edited' }], ui: { refreshIntervalMinutes: 15, notifications: 'all', language: 'it' }, updates: { autoCheck: false } };
+  const fresh = { accounts: [{ id: 'a', label: 'From service' }], ui: { refreshIntervalMinutes: 60, notifications: 'excess', language: 'en' }, updates: { autoCheck: true } };
   assert.deepEqual(mergeAfterServiceChange(draft, fresh), {
     accounts: [{ id: 'a', label: 'From service' }],
-    ui: { refreshIntervalMinutes: 60, notificationThresholdPercent: 90, language: 'it' },
+    ui: { refreshIntervalMinutes: 60, notifications: 'excess', language: 'it' },
     updates: { autoCheck: false },
   });
   assert.equal(coreDraftDirty(draft, saved), true);

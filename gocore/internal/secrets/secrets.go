@@ -1,7 +1,8 @@
 // Package secrets keeps provider credentials in the OS keyring (Windows Credential
 // Manager, macOS Keychain, Secret Service on Linux), decided on #179: the core owns
-// the Copilot token, so it never crosses argv, the JSON documents or the Electron
-// store. There is no file fallback: an unavailable keyring is an explicit error.
+// the Copilot token and the GLM plan key (#390), so they never cross argv, the JSON
+// documents or the Electron store. There is no file fallback: an unavailable keyring is
+// an explicit error.
 package secrets
 
 import (
@@ -30,11 +31,14 @@ type Store interface {
 var accountID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 // ValidAccount reports whether id can name a keyring entry: the Electron account ids
-// ("copilot", "copilot-1a2b3c4d") and nothing that could address another entry.
+// ("copilot", "copilot-1a2b3c4d", "glm") and nothing that could address another entry.
 func ValidAccount(id string) bool { return accountID.MatchString(id) }
 
 // CopilotKey is the keyring entry of a Copilot account's token.
 func CopilotKey(account string) string { return "copilot/" + account }
+
+// GLMKey is the keyring entry of a GLM plan account's API key.
+func GLMKey(account string) string { return "glm/" + account }
 
 // Get reads key within ctx. The keyring calls take no context and can wait on an
 // unlock prompt with no end, so the call runs aside and the caller stops waiting at the

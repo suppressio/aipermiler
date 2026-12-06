@@ -1,7 +1,6 @@
 package pace
 
 import (
-	"math"
 	"slices"
 	"time"
 
@@ -20,14 +19,21 @@ const minInstantSpan = 5 * time.Minute
 //
 // The newest sample at or before now is compared with the anchor: the last
 // sample at or before now-1h but not older than now-2h; without one, the oldest
-// sample inside the last hour. It is false with fewer than 2 samples, when the
-// anchor is the newest sample itself, or when less than 5 minutes separate them.
-// A drop (reset) counts as 0, never as a negative pace. Samples after now are
+// sample inside the last hour. When used goes down inside that span (a reset),
+// the anchor is the first sample after the last drop instead: the samples
+// before it are not compared (#361). It is false with fewer than 2 samples in
+// the span or when less than 5 minutes separate them. Samples after now are
 // ignored; the input is not modified.
 func InstantPace(samples []history.Reading, now time.Time) (float64, bool) {
 	span, ok := instantSpan(samples, now)
 	if !ok {
 		return 0, false
+	}
+	if span.dropped() {
+		span, ok = span.afterReset()
+		if !ok {
+			return 0, false
+		}
 	}
 	return span.pace(), true
 }
@@ -44,9 +50,9 @@ func (w instantWindow) hours() float64 {
 	return w.points[w.latest].At.Sub(w.points[w.anchor].At).Hours()
 }
 
-// pace is v (D-3.11): a drop counts as 0.
+// pace is v (D-3.11): never negative, the span has no drop.
 func (w instantWindow) pace() float64 {
-	return math.Max(0, w.points[w.latest].Used-w.points[w.anchor].Used) / w.hours()
+	return (w.points[w.latest].Used - w.points[w.anchor].Used) / w.hours()
 }
 
 // dropped reports whether used goes down between two samples of the span.
@@ -57,6 +63,28 @@ func (w instantWindow) dropped() bool {
 		}
 	}
 	return false
+}
+
+// afterReset moves the anchor of a dropped span to the first sample after its
+// last drop (D-3.11, #361), false when what remains is too short.
+func (w instantWindow) afterReset() (instantWindow, bool) {
+	anchor := w.anchor
+	for i := w.anchor + 1; i <= w.latest; i++ {
+		if w.points[i].Used < w.points[i-1].Used {
+			anchor = i
+		}
+	}
+	w.anchor = anchor
+	if w.tooShort() {
+		return instantWindow{}, false
+	}
+	return w, true
+}
+
+// tooShort reports whether the span cannot give a pace (D-3.11): the anchor is
+// the newest sample itself, or less than 5 minutes separate them.
+func (w instantWindow) tooShort() bool {
+	return w.anchor == w.latest || w.points[w.latest].At.Sub(w.points[w.anchor].At) < minInstantSpan
 }
 
 // instantSpan finds the span of the instant pace at now (D-3.11), false when
@@ -86,11 +114,12 @@ func instantSpan(samples []history.Reading, now time.Time) (instantWindow, bool)
 		}
 		break
 	}
-	if anchor < 0 || anchor == latest {
+	if anchor < 0 {
 		return instantWindow{}, false
 	}
-	if points[latest].At.Sub(points[anchor].At) < minInstantSpan {
+	span := instantWindow{points: points, anchor: anchor, latest: latest}
+	if span.tooShort() {
 		return instantWindow{}, false
 	}
-	return instantWindow{points: points, anchor: anchor, latest: latest}, true
+	return span, true
 }

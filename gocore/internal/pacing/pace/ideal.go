@@ -42,3 +42,34 @@ func Efficiency(used, totalUnits, elapsedUnits float64) (float64, bool) {
 	}
 	return share / (used / elapsedUnits), true
 }
+
+// IdealUsed returns x* = 100 × E / N in pp (D-3.29): where the used quota of a
+// day-based window would be now at the even share. It is capped at 100 and
+// false when N <= 0.
+func IdealUsed(elapsedUnits, totalUnits float64) (float64, bool) {
+	if totalUnits <= 0 {
+		return 0, false
+	}
+	return min(100, max(0, 100*elapsedUnits/totalUnits)), true
+}
+
+// RollingIdealUsed returns x* = 100 × (1 − hoursLeft / periodLength) in pp for
+// a rolling-hours window (D-3.29), within [0, 100], and false when the length
+// is unknown.
+func RollingIdealUsed(hoursLeft float64, periodLengthHours int) (float64, bool) {
+	if periodLengthHours <= 0 {
+		return 0, false
+	}
+	return min(100, max(0, 100*(1-hoursLeft/float64(periodLengthHours)))), true
+}
+
+// PercentOfIdeal returns π = 100 × (x / E) / s = 100 / idx (D-3.30): the actual
+// period-average pace as a share of the ideal one, 100 on it, over 100 faster.
+// It is false where the efficiency is (HYP#67).
+func PercentOfIdeal(used, totalUnits, elapsedUnits float64) (float64, bool) {
+	idx, ok := Efficiency(used, totalUnits, elapsedUnits)
+	if !ok || idx <= 0 {
+		return 0, false
+	}
+	return 100 / idx, true
+}

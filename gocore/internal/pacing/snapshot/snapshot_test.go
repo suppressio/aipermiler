@@ -422,6 +422,42 @@ func TestEdgeCases(t *testing.T) {
 
 func TestComposedQuantities(t *testing.T) {
 	t.Parallel()
+	t.Run("D-3.29 IU-1 ideal used now on a day-based window", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 60)
+		today(t, &in, 57, at(t, time.October, 20, 7, 0))
+		w := build(t, in)
+		shown(t, "x*", w.IdealUsed, w.HasIdealUsed, 60.80, 2)
+	})
+	t.Run("D-3.29 IU-4 ideal used now on a rolling-hours window", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 67)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 67, ResetsAt: at(t, time.October, 20, 12, 0)}
+		w := build(t, in)
+		exact(t, "x*", w.IdealUsed, 60)
+		if !w.HasIdealUsed {
+			t.Error("x* undefined")
+		}
+	})
+	t.Run("D-3.29 IU-6 no ideal without a period start", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 72)
+		in.Response.Windows[0] = snapshot.Window{ID: "credits", Kind: quotaperiod.BillingCycle, Unit: pace.Percentage, Used: 72,
+			ResetsAt: at(t, time.October, 27, 0, 0)}
+		absent(t, "x*", build(t, in).HasIdealUsed)
+	})
+	t.Run("D-3.29 IU-7 no ideal with the reset passed", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 80)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 80, ResetsAt: at(t, time.October, 20, 9, 0)}
+		absent(t, "x* (rolling hours)", build(t, in).HasIdealUsed)
+		in = scenario(t, at(t, time.November, 2, 9, 0), 80)
+		absent(t, "x* (billing cycle)", build(t, in).HasIdealUsed)
+	})
 	t.Run("D-3.11 G-1 instant pace from the samples", func(t *testing.T) {
 		t.Parallel()
 		now := at(t, time.October, 20, 11, 0)
@@ -584,7 +620,7 @@ func TestRegressionCases(t *testing.T) {
 		today(t, &in, 57.04, time.Time{})
 		shown(t, "B-2 used today", build(t, in).UsedToday, true, 0.00, 2)
 	})
-	t.Run("#64 R-1 the rating tip states the rating's average", func(t *testing.T) {
+	t.Run("#67 R-1 TP-5 symmetric rating; the tip under the ideal states the projection", func(t *testing.T) {
 		t.Parallel()
 		loc := rome(t)
 		in := scenario(t, at(t, time.October, 20, 10, 0), 36)
@@ -598,16 +634,17 @@ func TestRegressionCases(t *testing.T) {
 		if w.Rating == nil {
 			t.Fatal("no rating")
 		}
-		if w.Rating.Stars != 4 {
-			t.Errorf("stars = %d, want 4", w.Rating.Stars)
+		if w.Rating.Stars != 2 {
+			t.Errorf("stars = %d, want 2 (four before #67)", w.Rating.Stars)
 		}
-		shown(t, "avg", w.Rating.Average, true, 1.26, 2)
-		if w.Tip == nil || w.Tip.Key != advice.TipRating {
-			t.Fatalf("tip = %+v, want rating", w.Tip)
+		shown(t, "avg", w.Rating.Average, true, 0.52, 2)
+		if w.Summary == nil || w.Summary.Projection >= 95 {
+			t.Fatalf("summary = %+v, want a projection under 95", w.Summary)
 		}
-		if w.Tip.Params["average"] != w.Rating.Average {
-			t.Errorf("tip avgRatio %v != rating avgRatio %v", w.Tip.Params["average"], w.Rating.Average)
+		if w.Tip == nil || w.Tip.Key != advice.TipUnused {
+			t.Fatalf("tip = %+v, want unused", w.Tip)
 		}
+		exact(t, "unused", w.Tip.Params["unused"], 100-w.Summary.Projection)
 	})
 	t.Run("#72 G-12 the target stays at the even share near the reset", func(t *testing.T) {
 		t.Parallel()
@@ -724,3 +761,103 @@ func TestUnitsToResetWithoutUtilizationCountsHoursWorked(t *testing.T) {
 	// 9:00-14:00 is 5 h of an 8 h day: 3/8 of today left plus 7 working days.
 	exact(t, "R with 5 h worked today", worked.UnitsToReset, 7.375)
 }
+
+// HYP#68: the over-use and under-use the pace notifications read (§3.17).
+func TestPaceNotices(t *testing.T) {
+	t.Parallel()
+	t.Run("D-3.31 D-3.32 over-use of a day-based window with its run-out day", func(t *testing.T) {
+		t.Parallel()
+		loc := rome(t)
+		in := scenario(t, at(t, time.October, 20, 10, 0), 80)
+		today(t, &in, 78, at(t, time.October, 20, 7, 0))
+		w := build(t, in)
+		if w.Summary == nil || w.Summary.Preliminary || w.Summary.Projection < 115 {
+			t.Fatalf("summary = %+v, want a projection of at least 115", w.Summary)
+		}
+		if w.Overuse == nil {
+			t.Fatal("no over-use")
+		}
+		exact(t, "Π", w.Overuse.Projection, w.Summary.Projection)
+		if want := int((w.Summary.Projection - 115) / 10); w.Overuse.Step != want {
+			t.Errorf("step = %d, want %d", w.Overuse.Step, want)
+		}
+		day, ok := w.Period.RunOutDay(in.Now, loc, in.Settings.Schedule, ptr(3.0), w.Summary.Autonomy)
+		if !ok || !w.RunsOutAt.Equal(day) || !w.RunsOutAt.Before(w.Period.End) {
+			t.Errorf("runs out at %v, want %v before the reset %v", w.RunsOutAt, day, w.Period.End)
+		}
+		if w.Underuse != nil {
+			t.Errorf("under-use %+v next to an over-use", w.Underuse)
+		}
+	})
+	t.Run("OU-8 over-use of a rolling-hours window runs out at now + autonomy", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 60)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 60, ResetsAt: at(t, time.October, 20, 13, 0)}
+		in.History["five_hour"] = history.State{RecentSamples: []history.Reading{{At: at(t, time.October, 20, 9, 0), Used: 40}}}
+		w := build(t, in)
+		if w.Overuse == nil || w.Overuse.Step != 0 {
+			t.Fatalf("over-use = %+v, want step 0", w.Overuse)
+		}
+		exact(t, "Π", w.Overuse.Projection, 120)
+		if want := at(t, time.October, 20, 12, 0); !w.RunsOutAt.Equal(want) {
+			t.Errorf("runs out at %v, want %v", w.RunsOutAt, want)
+		}
+	})
+	t.Run("D-3.33 UU-2 under-use three quarters into the period", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 27, 10, 0), 40)
+		today(t, &in, 40, time.Time{})
+		w := build(t, in)
+		if w.Summary == nil || w.Units == nil || w.Units.Elapsed/w.Units.Total < 0.75 {
+			t.Fatalf("units = %+v, want three quarters gone", w.Units)
+		}
+		if w.Underuse == nil {
+			t.Fatalf("no under-use at projection %v", w.Summary.Projection)
+		}
+		exact(t, "unused", w.Underuse.Unused, 100-w.Summary.Projection)
+		exact(t, "left", w.Underuse.Left, 60)
+		if w.Overuse != nil {
+			t.Errorf("over-use %+v", w.Overuse)
+		}
+	})
+	t.Run("UU-4 no under-use while preliminary", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 10)
+		// Only Monday mornings: N = 2, E = 1.5 on Tuesday the 20th.
+		in.Settings.Schedule = quotaperiod.Schedule{Enabled: true, Days: [7]float64{0, 0.5, 0, 0, 0, 0, 0}, HoursPerDay: 4}
+		w := build(t, in)
+		if w.Summary == nil || !w.Summary.Preliminary || w.Units.Elapsed/w.Units.Total < 0.75 {
+			t.Fatalf("summary = %+v, units %+v; want preliminary three quarters in", w.Summary, w.Units)
+		}
+		if w.Underuse != nil {
+			t.Errorf("under-use %+v while preliminary", w.Underuse)
+		}
+	})
+	t.Run("D-3.34 AO-3 almost out on a rolling-hours window, not at 100", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, at(t, time.October, 20, 10, 0), 99.5)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 99.5, ResetsAt: at(t, time.October, 20, 11, 0)}
+		if !build(t, in).AlmostOut {
+			t.Error("not almost out at 99.5")
+		}
+		if build(t, scenario(t, at(t, time.October, 20, 10, 0), 100)).AlmostOut {
+			t.Error("almost out at 100")
+		}
+	})
+	t.Run("UU-5 no under-use on a rolling-hours window", func(t *testing.T) {
+		t.Parallel()
+		now := at(t, time.October, 20, 10, 0)
+		in := scenario(t, now, 10)
+		in.Response.Windows[0] = snapshot.Window{ID: "five_hour", Kind: quotaperiod.RollingHours, Length: 5,
+			Unit: pace.Percentage, Used: 10, ResetsAt: at(t, time.October, 20, 11, 0)}
+		w := build(t, in)
+		if w.Underuse != nil || w.Overuse != nil {
+			t.Errorf("notices %+v %+v on an idle rolling-hours window", w.Underuse, w.Overuse)
+		}
+	})
+}
+
+func ptr(v float64) *float64 { return &v }

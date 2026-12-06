@@ -6,7 +6,7 @@ Instructions for every coding agent (Claude Code, Codex, pi, Copilot). Read it i
 
 ## What this project is
 
-**AIpermiler** is an Electron desktop app that monitors AI token usage (Claude, GitHub Copilot and Codex) and computes an optimal daily budget so the quota lasts until renewal. It shows an always-visible widget with daily consumption against the ideal budget, end-of-period projection, efficiency metrics and tips derived from real data. UI in English and Italian.
+**AIpermiler** is an Electron desktop app that monitors AI token usage (Claude, GitHub Copilot, Codex and the z.ai GLM Coding Plan) and computes an optimal daily budget so the quota lasts until renewal. It shows an always-visible widget with daily consumption against the ideal budget, end-of-period projection, efficiency metrics and tips derived from real data. UI in English and Italian.
 
 **Languages:** the conversation with the user is in **Italian**. All **code** (identifiers, comments, test names, logs, internal error messages) is in **English**. Human-facing **documents** exist in English (`X.md`, primary) and Italian (`X.it.md`, secondary) with a language switcher at the top; this file is English only.
 
@@ -42,7 +42,7 @@ aipermiler/
 ├── LICENSE                      ← MIT
 ├── .editorconfig, .vscode/      ← editor settings and recommended extensions
 ├── .claude/settings.json        ← shared Claude Code project settings
-├── .github/                     ← dependabot.yml (github-actions, gomod, npm) + workflows/ci.yml (lint + tests on PRs, the Windows installer compiled on every PR, #374) and workflows/build.yml (cross-platform packages)
+├── .github/                     ← dependabot.yml (github-actions, gomod, npm) + workflows/ci.yml (lint + tests on PRs, the Windows installer compiled on every PR, #374), workflows/build.yml (cross-platform packages) and workflows/macos-checks.yml (Apple Silicon checks without sign-in, by hand: #174, #193, #212)
 ├── README.md / README.it.md     ← user guide only: what the app does, install, how to read every indicator (EN primary, IT secondary)
 ├── docs/                        ← every other document, EN + .it.md
 │   ├── DEVELOPMENT.md           ← build from source, tests, packaging, CI, project structure and status
@@ -78,6 +78,7 @@ aipermiler/
 │   ├── probe-copilot-shape.js   ← prints the structure (never values) of a Copilot usage response
 │   ├── migrate-legacy/          ← user scripts (sh, PowerShell) that move IA Hypermiler v0.4.x settings to AIpermiler after skipping v0.5.0 (#260, docs/UPGRADE-FROM-0.4.md)
 │   ├── pacing-parity.js         ← `npm run parity:pacing` (#325): budget.ts and the Go pacing packages on the same scenarios, outputs compared, every difference mapped to a §9/§8 item of docs/PACING.md; pacing-parity/scenarios/ = synthetic scenarios
+│   ├── macos-checks/run.sh      ← the Apple Silicon checks of .github/workflows/macos-checks.yml (#174, #193, #212): the .pkg installed, Codex and Claude Code from every source read signed out through the installed core, from the shell and launchd; report read by hand
 │   ├── migrate-core-store/      ← user script (plain JS, Node built-ins only, run by node or the app with ELECTRON_RUN_AS_NODE) that copies Electron's store into the core's store.json for v0.7.0 (#311, docs/UPGRADE-TO-0.7.md); testdata/ = files written by the real conf
 │   └── spikes/                  ← throwaway research code for the Claude/Codex reads: claude-usage-pty.py, claude-usage-pty-go/ (own Go module), codex-rate-limits.js
 ├── build/                       ← electron-builder resources (icons; linux/ core unit and maintainer scripts; windows/installer.nsi, the custom NSIS installer with components, #374) — TRACKED, not an output (packages go to release/)
@@ -85,13 +86,14 @@ aipermiler/
 ├── preload.ts                   ← contextBridge renderer ↔ main
 ├── gocore/                      ← Go core module (#145), strict lint + depguard; CI job `go-checks`
 │   ├── cmd/aipermiler/          ← one binary, subcommand entry point
-│   ├── contract/v1/             ← shared normative JSON fixtures (Go + TypeScript client); service/ = the service's own documents (#248, #284), the usage ones read by main/serviceClient.ts (#182), the settings ones by main/serviceSettings.ts (#337); service-status/service-result (#371) by main/serviceControl.ts (#372)
+│   ├── contract/v1/             ← shared normative JSON fixtures (Go + TypeScript client); service/ = the service's own documents (#248, #284), the usage ones read by main/serviceClient.ts (#182), the settings ones by main/serviceSettings.ts (#337), snapshot (#326) and history (#339) by main/serviceSnapshot.ts (#341), tip-params by its tips (#376); service-status/service-result (#371) by main/serviceControl.ts (#372)
 │   └── internal/
 │       ├── buildinfo/           ← binary name and build-time version
 │       ├── cli/                 ← command dispatch and exit codes
 │       ├── claude/              ← Claude adapter (#147): binary discovery (#219), PTY session to the /usage panel (#220), status line sink, mapping and transcript cleanup (#221), Windows ConPTY and job object (#223)
 │       ├── codex/               ← native binary discovery, one-shot app-server probe and quota mapping
 │       ├── copilot/             ← Copilot usage (port of services/copilot.ts), token set/delete, OAuth PKCE login, raw response
+│       ├── glm/                 ← GLM Coding Plan usage (#390): one z.ai quota read, plan key set/delete in the keyring, raw response
 │       ├── insights/            ← local insights from Claude Code's session JSONL (`aipermiler-core insights claude`, #298): one count per `requestId`, subagents included, drift detection
 │       ├── github/              ← allowed GitHub hosts (github.com, <tenant>.ghe.com) and JSON client with a 10 s timeout
 │       ├── store/               ← the core's state file `store.json`: settings, accounts, history, lastGood; one writer, crash-safe writes (#295)
@@ -104,6 +106,7 @@ aipermiler/
 │       ├── pacingparity/        ← `cmd/pacingparity` logic (#325): the Go side of the parity comparison with budget.ts (scenario JSON in, normalized readings out)
 │       ├── pacingcheck/         ← `cmd/pacingcheck` logic (#276): every id of docs/PACING.md has a test or fixture in internal/pacing, §9 items fixed or intended; allowlist `gocore/pacing-allowlist.txt`
 │       ├── pathlist/            ← PATH splitting for a given OS (shared by the binary discoveries)
+│       ├── nodemanager/         ← npm global prefixes of the Node version managers (nvm, fnm, volta, asdf, mise) for the Codex and Claude discoveries: the service has launchd's/systemd's PATH (#411)
 │       ├── provider/            ← provider interface and per-run registry factories
 │       ├── refresh/             ← the service's refresh loop (#283): reads accounts through the CLI child, records history and lastGood; `policy/` = port of main/refreshPolicy.ts
 │       └── usage/               ← usage model, JSON contract (write and parse), errors and text rendering
@@ -115,7 +118,7 @@ aipermiler/
 │   ├── core.ts                  ← the app's one core client (binary resolved per call) and service client (config folder resolved per call)
 │   ├── coreRequests.ts          ← provider flags of the core commands from an account config (pure, + test)
 │   ├── localInsights.ts         ← which cached Claude local insights may still be shown: only those counted by the core (#299) (+ test)
-│   ├── serviceCopilot.ts        ← Copilot token set/delete and OAuth login (start, status polling, cancel) through the service only, secrets in the request body only (#338) (+ test)
+│   ├── serviceCopilot.ts        ← Copilot and GLM token set/delete, Copilot OAuth login (start, status polling, cancel) through the service only, secrets in the request body only (#338, #391) (+ test)
 │   ├── serviceSnapshot.ts       ← the service's pacing snapshot mapped to the widget types, refresh request, history for the report (#341) (+ test)
 │   ├── usageReader.ts           ← what the widget, tray and notifications show: the snapshot per account, or the raw CLI values with serviceDown without a service (#341) (+ test)
 │   ├── serviceClient.ts         ← reads usage from the core's always-on service when it runs (api.json, /health, contract version), CLI fallback with the reason (#182) (+ test)
@@ -126,7 +129,8 @@ aipermiler/
 │   ├── tray.ts                  ← cross-platform tray; createTray returns { tray, refreshMenu }
 │   ├── traySummary.ts           ← tray tooltip: one usage line per account (+ test)
 │   ├── windowLabel.ts           ← localized quota-window labels for notifications and tray
-│   ├── trayBadge.ts             ← tray usage badge: account choice, tone, icon bitmap (+ test)
+│   ├── trayBadge.ts             ← tray usage badge: account choice, colour on the pace scale (HYP#65), critical alerts on over-use (HYP#68), icon bitmap (+ test)
+│   ├── paceNotices.ts           ← which pace notifications to show now (over-use, under-use) and what was already notified (HYP#68) (+ test)
 │   ├── claude-auth.ts           ← cleanup of claude.ai sessions stored by earlier versions (no Claude sign-in since #140)
 │   ├── providers.ts             ← provider-specific part of the account registry (connection, fetch, disconnect, secret redaction)
 │   ├── *.test.ts                ← unit tests next to the module (coreClient, tray, refreshLifecycle, …)
@@ -145,7 +149,8 @@ aipermiler/
 │   ├── gauge.ts                 ← log-scale position of the instant pace against its target (+ test)
 │   ├── visibility.ts            ← which indicators are shown (autonomy, peak/average, streak) (+ test)
 │   ├── renewal.ts               ← whether the manual renewal day is needed or the provider reports the reset (+ test)
-│   ├── severity.ts              ← warning colour of a percent-of-quota value from the notification threshold (+ test)
+│   ├── severity.ts              ← warning colour of today's used/budget from the notification threshold, severity classes (+ test)
+│   ├── paceScale.ts             ← two-sided pace colour of the main value, window bars and projection by distance from the ideal, ideal marker (HYP#65) (+ test)
 │   ├── dates.ts                 ← local day keys (copy of the budget.ts helpers, the renderer project is isolated) (+ test)
 │   ├── instantFlow.ts           ← the instant bar's arrows from the core's trend (accelerating / slowing down, #304) (+ test)
 │   ├── motion.ts, layoutMotion.ts, odometer.ts ← optional animations: effect state, FLIP layout motion, odometer digits (+ tests)
@@ -184,7 +189,7 @@ aipermiler/
 ### Electron security
 - `nodeIntegration` always `false`, `contextIsolation` always `true`.
 - The renderer never has direct access to Node.js: everything goes through `preload.ts` via `contextBridge`.
-- No provider secret in the app: the Copilot token lives in the OS keyring, owned by the Go core (#179; it reaches the core on stdin, never argv), Codex keeps nothing secret (#178). The Copilot OAuth client secret is typed in Settings and goes to the core's service in the request body (then the core's stdin), never saved; the Copilot account actions go through the service only (#338, `main/serviceCopilot.ts`). Whatever secret is still in the store (a Copilot token of an earlier version, until moved) stays in the main process — never in the renderer, never in localStorage. `settings:get`/`settings:set` redact secrets towards the renderer (`providers.redactSecrets`) and preserve the real values on write (`providers.preserveSecrets`).
+- No provider secret in the app: the Copilot token and the GLM plan key live in the OS keyring, owned by the Go core (#179, #390; they reach the core on stdin, never argv), Codex keeps nothing secret (#178). The Copilot OAuth client secret is typed in Settings and goes to the core's service in the request body (then the core's stdin), never saved; the Copilot and GLM account actions go through the service only (#338, #391, `main/serviceCopilot.ts`); the GLM plan key is typed in Settings the same way and checked by the core with one quota read before it is stored. Whatever secret is still in the store (a Copilot token of an earlier version, until moved) stays in the main process — never in the renderer, never in localStorage. `settings:get`/`settings:set` redact secrets towards the renderer (`providers.redactSecrets`) and preserve the real values on write (`providers.preserveSecrets`).
 - IPC channels and payload types are declared once in `types/ipc.ts`; main registers through `main/ipc.ts` (`handle`/`listen`/`sendToRenderer`), the preload through typed helpers on the same maps. A new channel = one entry there. The renderer tsconfig has `rootDir: "."` so it can import `types/`; those files must stay runtime-free (the renderer build re-emits them as ES modules over the CommonJS ones).
 - Every value coming from the renderer through IPC is `unknown` and is validated in the handler (`requireString`/`requireBoolean`/`requireOneOf` in `main.ts`). `settings:set` accepts only Electron's own renderer-editable sections (`ui`, `diagnostics`, `updates`; the refresh interval and alert threshold in `ui` are kept) and normalizes the patch before writing. Accounts and the core settings go to the core's service (`settings:saveCore`, `main/serviceSettings.ts`, #337): the service is the only writer of `store.json`, Electron never writes it, and without a service Settings shows them read-only (no CLI fallback).
 - URLs opened with `shell.openExternal` come from the main process (store/constants), never from the renderer; update URLs must start with the project repository prefix.
@@ -268,9 +273,11 @@ Implemented in `budget.ts` (do not duplicate it here: update this section only i
 - `generateDailyTip` — `{ key, params }` from explicit conditions on the metrics above, never a generic tip; only tips adding an action or a cause (autonomy shortfall, rating, near reset, consumption cause), none restating a number already on the widget
 - `resolveRenewalDate(renewalRule, referenceDate)` — only `{ type: 'dayOfMonth', day }`; `rrule` throws "not supported". Only a fallback: the period end is the window's `resetsAt`, then the provider's `subscriptionRenewsAt`, then the manual day (`resolvePeriodBounds`, in the Go core's `quotaperiod` and in `core/usage.ts` for the parity); Settings locks the manual field when the provider reports every paced window's reset (`renderer/renewal.ts`)
 
-### Threshold and pace notifications
-- System notification when usage passes the configured threshold (default **80%**) of the most used window, at most once per day per account (flag in `store.meta.notifiedToday`).
-- Pace notification when a window of the service's snapshot has `paceAlert` (today's consumption above `PACE_ALERT_RATIO`, 1.5×, today's budget), at most once per day per account (`<account>:pace:<day>` flag). Only today's flags are kept.
+### Pace notifications (HYP#68, docs/PACING.md §3.17)
+- Level **Off / Excess only / All** (default All), a core setting (`notifications` in `store.json`, through the service like the refresh interval); the old `notificationThresholdPercent` is kept in the core's document only for older apps.
+- Over-use: a window of the service's snapshot has `overuse` (projection ≥ 115, steps of 10, with the run-out day or time): a higher step than the last one notified, at most once a day on day-based windows, every step on rolling-hours ones. Almost out (Excess only and All): `almostOut` (98 ≤ used < 100), once per window and period. Under-use (All only): `underuse` (three quarters of the period gone, projection < 80), once per window and period. `main/paceNotices.ts` decides, with `store.meta.paceNotices` (per account, window and reset).
+- Today's pace: a window has `paceAlert` (today's consumption above `PACE_ALERT_RATIO`, 1.5×, today's budget), at most once per day per account (`<account>:pace:<day>` flag in `store.meta.notifiedToday`, only today's kept); not at level Off.
+- The tray's critical alert follows the over-use; today's used/budget turns orange at a fixed 80% of the budget.
 
 ### Auto-refresh
 - The core's service reads the providers on its own refresh loop (#283: the configured interval, 5 minutes while consumption rises, per-account backoff, 1-minute manual cache; `gocore/internal/refresh/policy`) and keeps the history. Electron has no refresh policy and no history (#341): it reads the service's pacing snapshot once a minute (a loopback read, never a provider read) with one `setTimeout` re-armed after every read, also with the window closed, and sends it to the renderer (`usage:update`).
@@ -399,6 +406,7 @@ Condensed history; the full session-by-session log is in the git history (CLAUDE
 | 2026-11-29 | v0.6.8-beta | Fixes from testing 0.6.7: the core starts at login as a per-user service, `service install/uninstall/start/status/autostart` (systemd user unit, launchd agent, Windows Run key) (#371); Settings → Service section and an actionable not-running banner, the AppImage runs its core only while open (#372); Linux packages split into the app and `aipermiler-core` in `PATH`, so `aipermiler serve` no longer opens the app (#373); tips show their texts instead of raw placeholders and days to reset in whole days (#376) |
 | 2026-11-29 | v0.6.9-beta | Hotfix: one complete Linux `.deb` with the app and the core, which registers the service also over 0.6.7 and the 0.6.8 pair; the core-only `.deb` renamed so the in-app update (0.6.7 included) offers the complete one (#386) |
 | 2026-12-01 | v0.6.10-beta | Windows installer with components (#374): core, app and command line, per user without admin rights; the core in `%LOCALAPPDATA%\Programs\aipermiler-core`, started at logon and stopped before an update; the app no longer bundles it. macOS `.pkg` with the core in `/usr/local/bin` and the app (#375, never run on a real Mac). Fix: Claude on a plan billed through usage credits is read again when the reset falls in another year: the `/usage` panel then carries the year, which the core did not parse, and every such account was a format drift from 1 December (#394) |
+| 2026-12-06 | v0.7.0-beta | Standalone core in Go with the Electron UI as its client (#139): the always-on service is the only reader of the providers, the pacing and the history, the app shows its snapshot (#151, #152); pace-based indicators (#63): two-sided pace colours on the main value, projection and tray badge with an ideal marker (#65), pace percent and symmetric consistency instead of efficiency index and stars (#67), Off / Excess only / All pace notifications and a last warning at 98% (#68, #361); z.ai GLM Coding Plan provider (#393, #390-#392); macOS on Apple Silicon checked on a GitHub runner and a real Mac (#174, #409): menu bar icon at 18 points (#410), Codex and Claude Code found under Node version managers (#411) and Codex inside ChatGPT.app (#417), Terminal install of the unsigned `.pkg` (#418); Codex 30-day window label (#414). Open in v0.8.0: Claude Keychain on a real Mac (#193), update check end to end (#212), Windows code signing (#11) |
 
 ### Lessons learned (still relevant)
 - **Codex login User-Agent** (historical: the chatgpt.com login route was removed in #178): Google refuses embedded login when a rewritten User-Agent contradicts the client hints. Never change the UA of the Codex login window or its partition.
@@ -420,7 +428,7 @@ Condensed history; the full session-by-session log is in the git history (CLAUDE
 ### Open items
 - Claude quotas are read through the Go core's `claude /usage` adapter (#147) since #180, with the user's own Claude Code sign-in; between #140 and #180 they were not read. The standalone core in Go (#139) is milestone v0.7.0.
 - Provider reads, the history and the pace live in the Go core (`gocore/`, CLI and JSON contract in docs/CORE-CLI.md); the app reads the service's snapshot since #341. `core/usage.ts` is only the `budget.ts` side of the pacing parity until #75/#166 close. New pacing logic goes test-first in the Go core, not in `main.ts`.
-- **Milestone v0.7.0** (GitHub): standalone core in Go with the Electron UI as optional client (#139), budget logic in Go (#75), pace-based indicators (#63), and the checks that need an Apple Silicon Mac (#174, #193, #212). **Milestone v1.0.0** (out of beta): signed Windows/macOS installers (#11).
+- **Milestone v0.8.0** (GitHub): Windows code signing (#11, research #421 first), Claude Code's Keychain on a real Mac (#193), the update check end to end from v0.7.0 (#212), pacing constants tuned with real use (#28). macOS signing (#423) waits for a confirmed macOS user. **Milestone v1.0.0**: out of beta.
 - `agents/advisor.ts` is a stub.
 - Copilot tab occasionally not clickable right after login (not reproduced; if it happens, open the widget DevTools and check the console).
 - Verify with real use the pacing constants (`PACE_ALERT_RATIO` 1.5×, 2h minimum of observed work, 50/50 recent-pace blend, preliminary below 2 working units, redistribution verdict bands 0.5× / ±5%, `NEGLIGIBLE_UTILIZATION` 0.1%) and the `consumptionCause` thresholds, and with the next release the packaged icon and the update notification end to end.

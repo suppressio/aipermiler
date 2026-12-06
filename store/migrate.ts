@@ -10,6 +10,7 @@ import type {
   CodexAccountSettings,
   CopilotAccountSettings,
   DayStatus,
+  GlmAccountSettings,
   HistorySettings,
   ProviderId,
   WorkSchedule,
@@ -26,6 +27,7 @@ export const PROVIDER_DISPLAY_NAMES: Record<ProviderId, string> = {
   claude: 'Claude',
   codex: 'Codex (ChatGPT)',
   copilot: 'GitHub Copilot',
+  glm: 'GLM (z.ai)',
 };
 
 export function claudePartitionFor(id: AccountId): string {
@@ -85,6 +87,20 @@ export function defaultCopilotAccount(id: AccountId, label = PROVIDER_DISPLAY_NA
   };
 }
 
+export function defaultGlmAccount(id: AccountId, label = PROVIDER_DISPLAY_NAMES.glm): GlmAccountSettings {
+  return {
+    id,
+    provider: 'glm',
+    label,
+    // Enabled once the API key is saved (#391): a GLM account is read with the key the
+    // core keeps in the OS keyring (#390).
+    enabled: false,
+    subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
+    workSchedule: structuredClone(DEFAULT_WORK_SCHEDULE),
+    planLevel: null,
+  };
+}
+
 const DAY_STATUSES: readonly DayStatus[] = ['full', 'half', 'off'];
 
 /**
@@ -113,6 +129,7 @@ export function defaultAccountFor(provider: ProviderId, id: AccountId, label?: s
     case 'claude': return defaultClaudeAccount(id, label);
     case 'copilot': return defaultCopilotAccount(id, label);
     case 'codex': return defaultCodexAccount(id, label);
+    case 'glm': return defaultGlmAccount(id, label);
   }
 }
 
@@ -296,6 +313,15 @@ export function normalizeAccounts(rawAccounts: unknown[], inheritedSchedule?: un
       // An unsupported host falls back to github.com: the token is never sent elsewhere.
       const host = normalizeGithubHost(cfg.host) ?? DEFAULT_GITHUB_HOST;
       result.push({ ...cfg, id, provider: 'copilot', host, workSchedule: scheduleFor(raw, inheritedSchedule) });
+    } else if (raw.provider === 'glm') {
+      const cfg = mergeWithDefaults(defaultGlmAccount(id), raw) as GlmAccountSettings;
+      result.push({
+        ...cfg,
+        id,
+        provider: 'glm',
+        planLevel: typeof cfg.planLevel === 'string' ? cfg.planLevel : null,
+        workSchedule: scheduleFor(raw, inheritedSchedule),
+      });
     }
   }
   return enforceSingleSignInAccounts(enforceSingleLocalInsights(result));

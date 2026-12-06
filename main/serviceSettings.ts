@@ -12,7 +12,7 @@
 // and the partitions. The UI-only sections (`ui`, `updates`, `diagnostics`) never reach
 // the service.
 
-import type { AccountConfig, DayStatus, ProviderId, WorkScheduleDays } from '../types/index';
+import type { AccountConfig, DayStatus, NotificationLevel, ProviderId, WorkScheduleDays } from '../types/index';
 import type { CoreSettingsFieldError } from '../types/ipc';
 import { defaultAccountFor, normalizeAccounts } from '../store/migrate';
 import { DEFAULT_GITHUB_HOST } from '../services/githubHost';
@@ -42,10 +42,15 @@ export interface ServiceAccount {
   authMethod?: 'pat' | 'oauth';
 }
 
+const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ['off', 'excess', 'all'];
+
 export interface ServiceGlobalSettings {
   refreshIntervalMinutes: number;
   retentionDays: number;
+  // No longer used since HYP#68: sent back as read, for a service older than the level,
+  // which still requires it.
   notificationThresholdPercent: number;
+  notifications: NotificationLevel;
 }
 
 export interface ServiceSettingsDocument {
@@ -56,7 +61,7 @@ export interface ServiceSettingsDocument {
 
 // The store's days are Sunday first; WorkScheduleDays is keyed by name.
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const satisfies readonly (keyof WorkScheduleDays)[];
-const PROVIDERS: readonly ProviderId[] = ['claude', 'codex', 'copilot'];
+const PROVIDERS: readonly ProviderId[] = ['claude', 'codex', 'copilot', 'glm'];
 
 const WEIGHT: Record<DayStatus, number> = { full: 1, half: 0.5, off: 0 };
 
@@ -111,6 +116,10 @@ export function toServiceAccount(account: AccountConfig): ServiceAccount {
     case 'codex':
       if (account.binaryPath) out.binaryPath = account.binaryPath;
       break;
+    // GLM has the common fields only: its key is in the keyring (#390) and the plan
+    // level is Electron's own (#391).
+    case 'glm':
+      break;
   }
   return out;
 }
@@ -119,9 +128,10 @@ export function toServiceAccount(account: AccountConfig): ServiceAccount {
 export interface CoreSettingsInput {
   accounts: AccountConfig[];
   refreshIntervalMinutes: number;
-  notificationThresholdPercent: number;
+  notifications: NotificationLevel;
   // Not in the form: kept as the service holds it.
   retentionDays: number;
+  notificationThresholdPercent: number;
 }
 
 export function toServiceDocument(input: CoreSettingsInput): ServiceSettingsDocument {
@@ -131,6 +141,7 @@ export function toServiceDocument(input: CoreSettingsInput): ServiceSettingsDocu
       refreshIntervalMinutes: input.refreshIntervalMinutes,
       retentionDays: input.retentionDays,
       notificationThresholdPercent: input.notificationThresholdPercent,
+      notifications: input.notifications,
     },
     accounts: input.accounts.map(toServiceAccount),
   };
@@ -168,6 +179,8 @@ export function fromServiceAccount(source: ServiceAccount, local: AccountConfig 
       return { ...base, ...common, binaryPath: source.binaryPath ?? null, localInsights: source.localInsights === true };
     case 'codex':
       return { ...base, ...common, binaryPath: source.binaryPath ?? null };
+    case 'glm':
+      return { ...base, ...common };
   }
 }
 
@@ -309,13 +322,15 @@ export function parseSettingsDocument(body: string): ServiceSettingsDocument {
   if (!isRecord(doc) || doc.schemaVersion !== 1 || !isRecord(doc.settings) || !Array.isArray(doc.accounts)) throw malformed();
   const { refreshIntervalMinutes, retentionDays, notificationThresholdPercent } = doc.settings;
   if (!isNumber(refreshIntervalMinutes) || !isNumber(retentionDays) || !isNumber(notificationThresholdPercent)) throw malformed();
+  // A service older than the level (HYP#68) sends none: All, as the core reads it.
+  const notifications = NOTIFICATION_LEVELS.find((level) => isRecord(doc.settings) && level === doc.settings.notifications) ?? 'all';
   const accounts: ServiceAccount[] = [];
   for (const raw of doc.accounts) {
     const account = parseAccount(raw);
     if (!account) throw malformed();
     accounts.push(account);
   }
-  return { schemaVersion: 1, settings: { refreshIntervalMinutes, retentionDays, notificationThresholdPercent }, accounts };
+  return { schemaVersion: 1, settings: { refreshIntervalMinutes, retentionDays, notificationThresholdPercent, notifications }, accounts };
 }
 
 /** The service refused the settings (400 `invalid_settings`): the message starts with the field's JSON path. */
@@ -357,7 +372,7 @@ const ACCOUNT_FIELDS: Record<string, string> = {
 };
 const GLOBAL_FIELDS: Record<string, string> = {
   'settings.refreshIntervalMinutes': 'ui.refreshIntervalMinutes',
-  'settings.notificationThresholdPercent': 'ui.notificationThresholdPercent',
+  'settings.notifications': 'ui.notifications',
 };
 
 /**

@@ -49,10 +49,25 @@ var ErrNotSynced = errors.New("store change committed but its folder was not syn
 
 // Settings are the global settings the core needs.
 type Settings struct {
-	RefreshIntervalMinutes       int `json:"refreshIntervalMinutes"`
-	RetentionDays                int `json:"retentionDays"`
+	RefreshIntervalMinutes int `json:"refreshIntervalMinutes"`
+	RetentionDays          int `json:"retentionDays"`
+	// NotificationThresholdPercent is no longer used since HYP#68: kept for
+	// apps older than the notification level, which still send and validate it.
 	NotificationThresholdPercent int `json:"notificationThresholdPercent"`
+	// Notifications is the level of the pace notifications (PACING.md §3.17):
+	// off, excess or all. A file written before HYP#68 has none and reads all.
+	Notifications Notifications `json:"notifications"`
 }
+
+// Notifications is the level of the pace notifications (HYP#68).
+type Notifications string
+
+// The levels of the pace notifications.
+const (
+	NotificationsOff    Notifications = "off"
+	NotificationsExcess Notifications = "excess"
+	NotificationsAll    Notifications = "all"
+)
 
 // Schedule is an account's work schedule. Days are Sunday first, with weights
 // 0, 0.5 or 1, as quotaperiod.Schedule.
@@ -180,7 +195,7 @@ func (s State) Account(id string) *Account {
 func Empty() State {
 	return State{
 		SchemaVersion: SchemaVersion,
-		Settings:      Settings{RefreshIntervalMinutes: 30, RetentionDays: 90, NotificationThresholdPercent: 80},
+		Settings:      Settings{RefreshIntervalMinutes: 30, RetentionDays: 90, NotificationThresholdPercent: 80, Notifications: NotificationsAll},
 		Accounts:      []Account{},
 	}
 }

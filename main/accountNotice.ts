@@ -10,9 +10,12 @@ export function accountNoticeKey(err: unknown): MainMessageKey | null {
   if (err.code === 'signed_out') {
     if (err.provider === 'codex') return 'error.codexSignedOut';
     if (err.provider === 'copilot') return 'error.copilotSignedOut';
+    if (err.provider === 'glm') return 'error.glmSignedOut';
     if (err.provider === 'claude') return 'error.claudeSignedOut';
     return null;
   }
+  // Codex (#411): no binary found, also under a Node version manager the service cannot see.
+  if (err.provider === 'codex') return err.code === 'unavailable' && err.reason === 'not_installed' ? 'error.codexNotInstalled' : null;
   if (err.provider !== 'claude') return null;
   // Claude (#180): Claude Code shows a screen of its own, is missing, or is signed in
   // without a subscription or on a usage-credits plan. Reasons from docs/CORE-CLI.md.

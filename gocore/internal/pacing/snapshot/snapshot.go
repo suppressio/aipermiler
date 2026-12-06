@@ -116,6 +116,9 @@ type WindowSnapshot struct {
 	HasUnitsToReset bool
 	Efficiency      float64
 	HasEfficiency   bool
+	// PacePercent is π (D-3.30), shown in place of the efficiency since HYP#67.
+	PacePercent    float64
+	HasPacePercent bool
 	// Baseline is today's x0 (§7).
 	Baseline    float64
 	HasBaseline bool
@@ -141,8 +144,20 @@ type WindowSnapshot struct {
 	Target     float64
 	HasTarget  bool
 	// Gauge is g(v, T) (D-3.14), defined with a target; no measured pace is 0.
-	Gauge     float64
-	HasGauge  bool
+	Gauge    float64
+	HasGauge bool
+	// IdealUsed is x* (D-3.29), defined with a known period and a reset still
+	// ahead: the ideal of the main value's colour and its marker (§3.18).
+	IdealUsed    float64
+	HasIdealUsed bool
+	// Overuse is the over-use of the window (D-3.31) and RunsOutAt its
+	// run-out moment (D-3.32): the start of the local day on a day-based
+	// window, the instant on a rolling-hours one. Underuse is D-3.33.
+	Overuse   *outlook.Overuse
+	RunsOutAt time.Time
+	Underuse  *outlook.Underuse
+	// AlmostOut is D-3.34, on every window with a utilization.
+	AlmostOut bool
 	Judgement outlook.Judgement
 	Chart     []advice.Slot
 	Stats     advice.Stats
@@ -186,6 +201,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 		return snap, history.State{}, false
 	}
 	snap.Used, snap.HasUsed, snap.Remaining = x, true, pace.Remaining(x)
+	snap.AlmostOut = outlook.AlmostOut(x)
 
 	set, loc, now := in.Settings, in.Settings.Location, in.Now
 	period, err := quotaperiod.ResolvePeriod(
@@ -238,12 +254,13 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	if hasUnits {
 		snap.Units, totalUnits = &units, units.Total
 		snap.Efficiency, snap.HasEfficiency = pace.Efficiency(x, units.Total, units.Elapsed)
+		snap.PacePercent, snap.HasPacePercent = pace.PercentOfIdeal(x, units.Total, units.Elapsed)
 	}
 	if resetAhead {
 		snap.UnitsToReset, snap.HasUnitsToReset = unitsToReset(period, units, hasUnits, now, loc, set.Schedule, worked)
 	}
 	if hasUnits && resetAhead {
-		dayBased(&snap, state, units, period, set, now)
+		dayBased(&snap, state, units, period, set, now, worked)
 	}
 	snap.Judgement = outlook.Judge(outlook.VerdictInput{Used: x, Redistribution: snap.Redistribution, Summary: snap.Summary})
 
@@ -358,20 +375,38 @@ func rollingHours(snap *WindowSnapshot, period quotaperiod.Period, length int, n
 	hourly, ok := outlook.HourlyOutlook(snap.Used, snap.InstantPace, snap.HasInstantPace, period.End, !period.End.IsZero(), now)
 	if ok {
 		snap.Hourly = &hourly
+		over, isOver := outlook.OveruseOf(snap.Used, hourly.ProjectedAtReset, !hourly.ResetPassed)
+		if isOver && hourly.HasAutonomy {
+			snap.Overuse = &over
+			snap.RunsOutAt = now.Add(time.Duration(hourly.AutonomyHours * float64(time.Hour)))
+		}
 	}
 	hoursLeft, _ := period.HoursUntilReset(now)
 	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, 0, hoursLeft)
+	if !period.End.IsZero() && period.End.After(now) {
+		snap.IdealUsed, snap.HasIdealUsed = pace.RollingIdealUsed(hoursLeft, length)
+	}
 	ideal, hasIdeal := pace.RollingIdealHourly(length)
 	gauge(snap, ideal, hasIdeal)
 }
 
 // dayBased fills the readings of a day-based window with known bounds and a
 // reset still ahead (§3.2 to §3.8, §3.13).
-func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.WorkingUnits, period quotaperiod.Period, set Settings, now time.Time) {
+func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.WorkingUnits, period quotaperiod.Period, set Settings, now time.Time, worked *float64) {
 	loc := set.Location
 	recent, hasRecent := pace.RecentPace(state.DailyUsage, set.Schedule, period, now, loc)
 	summary := outlook.Summarize(snap.Used, units.Elapsed, units.Remaining, recent, hasRecent)
 	snap.Summary = &summary
+	if !summary.Preliminary {
+		if over, ok := outlook.OveruseOf(snap.Used, summary.Projection, true); ok {
+			if day, ok := period.RunOutDay(now, loc, set.Schedule, worked, summary.Autonomy); ok && summary.HasAutonomy {
+				snap.Overuse, snap.RunsOutAt = &over, day
+			}
+		}
+		if under, ok := outlook.UnderuseOf(snap.Used, summary.Projection, units.Elapsed, units.Total); ok {
+			snap.Underuse = &under
+		}
+	}
 	if r, ok := outlook.Redistribute(snap.Remaining, units.FromToday, units.Total); ok {
 		snap.Redistribution = &r
 	}
@@ -382,6 +417,7 @@ func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.Worki
 
 	hoursLeft, _ := period.HoursUntilReset(now)
 	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, units.RemainingHours, hoursLeft)
+	snap.IdealUsed, snap.HasIdealUsed = pace.IdealUsed(units.Elapsed, units.Total)
 	share, _ := pace.EvenShare(units.Total)
 	ideal, hasIdeal := pace.IdealHourly(share, set.Schedule.HoursPerDay)
 	gauge(snap, ideal, hasIdeal)
@@ -399,9 +435,10 @@ func gauge(snap *WindowSnapshot, ideal float64, hasIdeal bool) {
 }
 
 func tip(snap WindowSnapshot, draw float64) *advice.Tip {
-	in := advice.TipInput{Used: snap.Used, Rating: snap.Rating, DaysToReset: snap.DaysToReset, HasDaysToReset: snap.HasDaysToReset}
+	in := advice.TipInput{Used: snap.Used, DaysToReset: snap.DaysToReset, HasDaysToReset: snap.HasDaysToReset}
 	if s := snap.Summary; s != nil {
 		in.Preliminary, in.Autonomy, in.HasAutonomy, in.WorkingUnitsToReset = s.Preliminary, s.Autonomy, s.HasAutonomy, s.WorkingUnitsToReset
+		in.Projection, in.HasProjection = s.Projection, s.HasPace
 	}
 	if c := snap.Cause; c != nil {
 		in.Cause = &advice.Cause{HighPercent: float64(c.HighDaysHighContextPercent), LowPercent: float64(c.LowDaysHighContextPercent), Days: c.DaysCompared}

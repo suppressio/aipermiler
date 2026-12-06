@@ -4,19 +4,23 @@ import { Tray, Menu, nativeImage, app, BrowserWindow, MenuItem } from 'electron'
 import path from 'path';
 import type Store from 'electron-store';
 import { trayTooltip } from './traySummary';
-import { BADGE_SIZE, badgeText, badgeTone, pickBadge, pickAlerts, renderBadge } from './trayBadge';
+import { ALERT_RGB, BADGE_SIZE, badgeColour, badgeText, pickBadge, pickAlerts, renderBadge } from './trayBadge';
 import { windowLabel } from './windowLabel';
 import type { AppSettings, UsageSnapshot, TrayBadgeChoice, TrayViewState } from '../types/index';
 import { t } from './i18n/index';
 import { APP_DIR } from './appDir';
 
 const ICON_PATH = path.join(APP_DIR, 'renderer', 'assets', 'tray-icon.png');
+// macOS draws a 1x image at its pixel size in points, so the 64 px icon filled more than
+// the menu bar (#410); menu bar icons are about 18 pt. Linux and Windows scale it themselves.
+const MAC_TRAY_POINTS = 18;
 
 export interface CreateTrayDeps {
   getMainWindow: () => BrowserWindow | null;
   openSettings: () => void;
   refreshNow: () => void;
-  store: Store<AppSettings>;
+  /** Only what the tray uses, so tests can pass a plain object instead of a store instance. */
+  store: Pick<Store<AppSettings>, 'get' | 'set'>;
   getViewState: () => TrayViewState;
   selectView: (choice: TrayBadgeChoice) => void;
 }
@@ -38,6 +42,11 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
   try {
     icon = nativeImage.createFromPath(ICON_PATH);
     if (icon.isEmpty()) icon = nativeImage.createEmpty();
+    else if (process.platform === 'darwin') {
+      // The same PNG declared at 64/18x: 18 pt in the menu bar, its 64 px scaled down by
+      // macOS (more than the 36 px a Retina screen needs). Seen on the runner's screenshot.
+      icon = nativeImage.createFromBuffer(icon.toPNG(), { scaleFactor: icon.getSize().width / MAC_TRAY_POINTS });
+    }
   } catch {
     icon = nativeImage.createEmpty();
   }
@@ -60,25 +69,24 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
   let alerts: ReturnType<typeof pickAlerts> = [];
   // Position in the cycle normal → alert 0 → alert 1 → … → normal; -1 = the normal view.
   let alertIndex = -1;
-  let threshold = 80;
   const renderFrame = () => {
     const alert = alerts[alertIndex];
     const badge = alert ?? normal;
     const isAlert = alert !== undefined;
-    const tone = badge ? isAlert ? 'warning' : badgeTone(badge, threshold) : null;
-    const key = badge && tone ? `${badgeText(badge.percent, isAlert)}:${tone}:${String(isAlert)}:${String(badge.stale)}` : '';
+    const colour = badge ? isAlert ? ALERT_RGB : badgeColour(badge) : null;
+    const key = badge && colour ? `${badgeText(badge.percent, isAlert)}:${colour.join(',')}:${String(isAlert)}:${String(badge.stale)}` : '';
     if (key === shownBadge) return;
     shownBadge = key;
     if (process.platform === 'darwin') {
       tray.setTitle(badge ? `${isAlert ? '!' : ''}${badgeText(badge.percent)}%${badge.stale ? '*' : ''}` : '');
       return;
     }
-    if (!badge || !tone) {
+    if (!badge || !colour) {
       tray.setImage(baseIcon);
       return;
     }
     // Electron wants BGRA; the pure renderer draws RGBA.
-    const rgba = renderBadge(badge.percent, tone, isAlert);
+    const rgba = renderBadge(badge.percent, colour, isAlert);
     const bgra = Buffer.alloc(rgba.length);
     for (let i = 0; i < rgba.length; i += 4) {
       bgra[i] = rgba[i + 2] ?? 0;
@@ -90,12 +98,10 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
   };
 
   const applyBadge = () => {
-    const ui = store.get('ui');
     const state = getViewState();
     const accounts = latestSnapshot?.accounts ?? [];
-    threshold = ui.notificationThresholdPercent;
     normal = pickBadge(accounts, state.selection, state.shown?.accountId ?? null);
-    alerts = pickAlerts(accounts, state.selection, normal, threshold);
+    alerts = pickAlerts(accounts, state.selection, normal);
     if (alertIndex >= alerts.length) alertIndex = -1;
     if (alerts.length > 0 && !alertTimer) {
       alertTimer = setInterval(() => {

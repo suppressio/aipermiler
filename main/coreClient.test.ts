@@ -47,8 +47,8 @@ test('every shared fixture is read by this client (none left untested)', () => {
   // service-status and service-result (#371) are read by main/serviceControl.ts (#372,
   // serviceControl.test.ts).
   // The service's own documents (#248), read by main/serviceClient.ts (#182, serviceClient.test.ts);
-  // the settings ones (#284) wait for the Settings window's client (#181), which must read them;
-  // snapshot and history are read by main/serviceSnapshot.ts (#341, serviceSnapshot.test.ts),
+  // the settings ones (#284) by main/serviceSettings.ts (#337, serviceSettings.test.ts);
+  // snapshot (#326) and history (#339) by main/serviceSnapshot.ts (#341, serviceSnapshot.test.ts),
   // tip-params is the snapshot tips' parameter names (#376, serviceSnapshot.test.ts).
   const service = fs.readdirSync(path.join(FIXTURES, 'service')).filter((f) => f.endsWith('.json')).sort();
   assert.deepEqual(service, [

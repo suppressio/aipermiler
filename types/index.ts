@@ -9,11 +9,40 @@
 // the two-slot schema, a generated id for those added later) — no longer the provider
 // name: with N accounts (issue #4) two Claude accounts have different ids.
 export type AccountId = string;
-export type ProviderId = 'claude' | 'copilot' | 'codex';
+export type ProviderId = 'claude' | 'copilot' | 'codex' | 'glm';
 export type AccountScope = 'personal' | 'organization';
 export type DayStatus = 'full' | 'half' | 'off';
 export type WindowStyle = 'filled' | 'filled-dark' | 'transparent-digital';
 export type ChartRange = 'week' | 'month';
+
+/** Level of the pace notifications (docs/PACING.md §3.17, HYP#68), a core setting. */
+export type NotificationLevel = 'off' | 'excess' | 'all';
+
+/**
+ * The quota runs out before the reset at the current pace (D-3.31): the step
+ * (0 from a projection of 115, 1 from 125, …) and when it runs out (D-3.32): the
+ * local day of a day-based window, the instant of a rolling-hours one.
+ */
+export interface PaceOveruse {
+  step: number;
+  projection: number;
+  runsOutDay: string | null;
+  runsOutAt: string | null;
+}
+
+/** What was notified for one window and period (main/paceNotices.ts). */
+export interface PaceNoticeEntry {
+  step?: number;
+  day?: string;
+  underuse?: boolean;
+  almostOut?: boolean;
+}
+
+/** A good part of the quota would go unused (D-3.33): percentages of the quota. */
+export interface PaceUnderuse {
+  unused: number;
+  left: number;
+}
 // 'auto' follows the system language (Italian for it-*, English otherwise).
 export type LanguageSetting = 'auto' | 'en' | 'it';
 
@@ -108,7 +137,11 @@ export interface RecentUsageSample {
   used: number;
 }
 
-/** Star efficiency rating (see budget.efficiencyRating), over a moving window of days. */
+/**
+ * Star rating over a moving window of days. Since HYP#67 (D-3.22, the core's snapshot)
+ * it is the consistency: `avgRatio` carries the mean daily distance from the share
+ * (0 on the ideal every day, 1 at most), not budget.ts's ideal/actual ratio any more.
+ */
 export interface EfficiencyRating {
   stars: number;
   avgRatio: number;
@@ -181,7 +214,8 @@ export interface HourlyOutlook {
  * numbers it states; the renderer renders it in the active language.
  */
 export interface DailyTip {
-  key: 'none' | 'autonomy' | 'rating' | 'nearReset' | 'nearResetToday' | 'cause';
+  // 'unused' replaced 'rating' (HYP#67): the tip under the ideal rests on the projection.
+  key: 'none' | 'autonomy' | 'unused' | 'nearReset' | 'nearResetToday' | 'cause';
   params: Record<string, number>;
 }
 
@@ -199,6 +233,10 @@ export interface QuotaWindowSnapshot {
   deltaStats: DeltaStats;
   verdict: WindowVerdict;
   efficiencyIndex: number | null;
+  // The actual period-average pace as a share of the ideal (π, D-3.30, the core's
+  // snapshot): 100 on the ideal, over 100 faster. Shown in place of the efficiency
+  // index since HYP#67.
+  pacePercent: number | null;
   projectedUsage: number | null;
   daysUntilReset: number | null;
   workingDaysUntilReset: number | null;
@@ -208,6 +246,11 @@ export interface QuotaWindowSnapshot {
   // Today's consumption well above today's budget (PACE_ALERT_RATIO, from the core's
   // snapshot): the pace notification.
   paceAlert: boolean;
+  // The pace notifications (docs/PACING.md §3.17, HYP#68), from the core's snapshot.
+  overuse: PaceOveruse | null;
+  underuse: PaceUnderuse | null;
+  // 98 ≤ used < 100 (D-3.34): the last warning before the quota ends.
+  almostOut: boolean;
   // The remaining quota per working day vs the even share (budget.redistributedQuota),
   // null without pacing or on rolling-hours windows. Drives the verdict.
   redistribution: Redistribution | null;
@@ -227,6 +270,10 @@ export interface QuotaWindowSnapshot {
   // The ceiling C of D-3.12: the fastest pace that does not exhaust the quota before the
   // reset. A limit, not a target: the gauge label shows it apart when it is above T (#72).
   ceiling: number | null;
+  // Where the used quota would be now at the even share (x*, D-3.29, the core's
+  // snapshot): the ideal of the main value's colour and the marker on its bar (#65).
+  // null without a known period or with the reset passed.
+  idealUsed: number | null;
   // The instant trend (D-3.28, the core's snapshot): the gauge arrows (#304). null when
   // it cannot be measured, also while the last read failed.
   trend: 'accelerating' | 'slowing-down' | 'steady' | null;
@@ -302,7 +349,7 @@ export interface AccountSnapshot extends RawAccountUsage {
   // one) — see main.ts/computeLocalInsightsIfNeeded.
   localInsights?: ClaudeLocalInsights | null;
   // Fields derived from the most critical window (budget.pickCriticalWindow), kept for
-  // compatibility (80% threshold notification, default widget view) — see also
+  // compatibility (default widget view) — see also
   // QuotaWindowSnapshot in `windows` for the account's other windows.
   criticalWindow: QuotaWindow | null;
   dailyHistory: DailyUsagePoint[];
@@ -421,7 +468,17 @@ export interface CodexAccountSettings extends AccountConfigBase {
   binaryPath: string | null;
 }
 
-export type AccountConfig = ClaudeAccountSettings | CopilotAccountSettings | CodexAccountSettings;
+export type AccountConfig = ClaudeAccountSettings | CopilotAccountSettings | CodexAccountSettings | GlmAccountSettings;
+
+export interface GlmAccountSettings extends AccountConfigBase {
+  provider: 'glm';
+  // The plan z.ai answered when the key was checked ("lite"), set at connect and the
+  // mark of a connected account (#391): null until connected, an empty string when z.ai
+  // named no plan (connected all the same: the key is stored). The API key itself lives
+  // in the core's OS keyring (entry glm/<id>, #390), never in the store: it goes to the
+  // core's service in the request body of `accounts:connectGlm` and is not read back.
+  planLevel: string | null;
+}
 
 export interface UsageView {
   accountId: AccountId;
@@ -462,7 +519,8 @@ export interface UiSettings {
   bounds: { x?: number; y?: number; width: number; height: number };
   chartRange: ChartRange;
   refreshIntervalMinutes: number;
-  notificationThresholdPercent: number;
+  // The core's notification level (HYP#68), copied like the refresh interval.
+  notifications: NotificationLevel;
   trayBadge: TrayBadgeSettings;
 }
 
@@ -516,6 +574,9 @@ export interface AppSettings {
   advisorCache: { generatedAt: string | null; adviceText: string | null };
   meta: {
     notifiedToday: Record<string, boolean>;
+    // What the pace notifications already said, per account, window and reset
+    // (main/paceNotices.ts, HYP#68).
+    paceNotices: Record<string, PaceNoticeEntry>;
     // One-off removal of the claude.ai sessions stored by earlier versions (#140, see
     // main.ts, purgeStoredClaudeSessions).
     claudeSessionsPurged?: boolean;

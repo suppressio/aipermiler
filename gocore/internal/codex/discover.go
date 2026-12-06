@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/suppressio/aipermiler/gocore/internal/nodemanager"
 	"github.com/suppressio/aipermiler/gocore/internal/pathlist"
 )
 
@@ -115,6 +116,28 @@ func (d discovery) candidate(path string) string {
 	if d.nativeExecutable(path) {
 		return path
 	}
+	if d.GOOS == "darwin" {
+		return d.chatGPTLauncher(path)
+	}
+	return ""
+}
+
+// chatGPTLauncher follows the Codex CLI launcher of ChatGPT.app (#417), a shell script
+// in codex-cli/bin that runs ../CodexCLI.app/Contents/MacOS/codex: the native binary
+// next to it, found by that fixed layout and never by reading or running the script.
+func (d discovery) chatGPTLauncher(path string) string {
+	resolved, err := d.EvalSymlinks(path)
+	if err != nil || filepath.Base(resolved) != "codex" || filepath.Base(filepath.Dir(resolved)) != "bin" {
+		return ""
+	}
+	cli := filepath.Dir(filepath.Dir(resolved))
+	if filepath.Base(cli) != "codex-cli" {
+		return ""
+	}
+	native := filepath.Join(cli, "CodexCLI.app", "Contents", "MacOS", "codex")
+	if d.nativeExecutable(native) {
+		return native
+	}
 	return ""
 }
 
@@ -126,7 +149,11 @@ func (d discovery) discover(explicit string) (string, error) {
 		if found := d.candidate(explicit); found != "" {
 			return found, nil
 		}
-		return "", unavailable("Codex binary not found or not executable at --codex-bin")
+		if d.executable(explicit) {
+			// It exists and runs, so "not found" would mislead (#417).
+			return "", notInstalled("the file at --codex-bin is not a Codex binary (a script or wrapper?); set the codex binary itself")
+		}
+		return "", notInstalled("Codex binary not found or not executable at --codex-bin")
 	}
 	for _, dir := range pathlist.Split(d.Getenv("PATH"), d.GOOS) {
 		// Never execute from an implicit current directory or a relative PATH entry.
@@ -155,7 +182,23 @@ func (d discovery) discover(explicit string) (string, error) {
 			return found, nil
 		}
 	}
-	return "", unavailable("Codex CLI or VS Code extension not found; install it or set --codex-bin")
+	if d.GOOS == "darwin" {
+		// The desktop apps carry their own binary; last, as the CLI and the extension
+		// are what users update. ChatGPT.app first: the Codex app was merged into it
+		// (#417, seen on a real Mac); Codex.app (#411) stays for older installs.
+		apps := []string{filepath.Join(string(filepath.Separator), "Applications")}
+		if home != "" {
+			apps = append(apps, filepath.Join(home, "Applications"))
+		}
+		for _, app := range []string{filepath.Join("ChatGPT.app", "Contents", "Resources", "codex-cli", "bin", "codex"), filepath.Join("Codex.app", "Contents", "Resources", "codex")} {
+			for _, dir := range apps {
+				if found := d.candidate(filepath.Join(dir, app)); found != "" {
+					return found, nil
+				}
+			}
+		}
+	}
+	return "", notInstalled("Codex CLI or VS Code extension not found; install it or set --codex-bin")
 }
 
 func (d discovery) npmRoots(home string) []string {
@@ -182,6 +225,10 @@ func (d discovery) npmRoots(home string) []string {
 		}
 	case "darwin":
 		roots = append(roots, filepath.Join(root, "usr", "local", "lib", "node_modules"), filepath.Join(root, "opt", "homebrew", "lib", "node_modules"))
+	}
+	// npm under a Node version manager: not on the service's PATH (#411).
+	for _, prefix := range nodemanager.Prefixes(home, d.GOOS, d.Getenv, d.ReadDir, "@openai/codex") {
+		roots = append(roots, filepath.Join(prefix, "lib", "node_modules"))
 	}
 	return roots
 }

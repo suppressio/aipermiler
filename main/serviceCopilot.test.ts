@@ -15,7 +15,9 @@ import { ServiceUnusableError } from './serviceClient';
 import {
   AuthorizeUrlRejectedError,
   createCopilotServiceActions,
+  createGlmServiceActions,
   loginThroughService,
+  parseActionAnswer,
   type CopilotLoginStatus,
   type CopilotServiceActions,
 } from './serviceCopilot';
@@ -297,4 +299,34 @@ test('secrets never appear in errors, logs or the diagnostic log buffer, even wh
   for (const entry of [...buffer.list().map((e) => e.message), ...printed]) {
     for (const secret of [PAT, CLIENT_SECRET]) assert.ok(!entry.includes(secret), `secret in log: ${entry}`);
   }
+});
+
+const GLM_KEY = 'synthetic-glm-plan-key-0123456789';
+const GLM_CONNECTED = '{"schemaVersion":1,"provider":"glm","username":"lite"}';
+const GLM_DELETED = '{"schemaVersion":1,"provider":"glm","deleted":true}';
+
+test('GLM (#391): token set sends the plan key in the body only and answers the plan level', async () => {
+  const svc = await fakeService({ 'GET /api/v1/health': HEALTH, [`PUT ${TOKEN_ROUTE}`]: { status: 200, body: GLM_CONNECTED }, [`DELETE ${TOKEN_ROUTE}`]: { status: 200, body: GLM_DELETED } });
+  try {
+    const actions = createGlmServiceActions({ configDir: () => svc.dir });
+    assert.equal(await actions.setToken('acc-1', GLM_KEY), 'lite');
+    const put = svc.requests.find((r) => r.method === 'PUT');
+    assert.ok(put);
+    assert.deepEqual(JSON.parse(put.body), { token: GLM_KEY });
+    assert.ok(!put.url.includes(GLM_KEY));
+    await actions.deleteToken('acc-1');
+    assert.ok(svc.requests.some((r) => r.method === 'DELETE' && r.url === TOKEN_ROUTE && r.body === ''));
+  } finally {
+    await svc.close();
+  }
+});
+
+test('GLM (#391): a rejected key is the provider error with provider glm; a Copilot document is not accepted', async () => {
+  const rejected = errorDoc('signed_out', 'GLM: z.ai rejected the API key (code 401), reconnect the account', 'token_rejected', 'glm');
+  assert.throws(() => parseActionAnswer(502, rejected, GLM_KEY, 'glm'), (err: unknown) =>
+    err instanceof CoreProviderError && err.code === 'signed_out' && err.reason === 'token_rejected' && err.provider === 'glm');
+  assert.throws(() => parseActionAnswer(200, CONNECTED, GLM_KEY, 'glm'), (err: unknown) => err instanceof ServiceUnusableError && err.reason === 'malformed');
+  assert.equal(parseActionAnswer(200, GLM_CONNECTED, GLM_KEY, 'glm').doc.username, 'lite');
+  // An answer that carried the key is refused whatever the provider.
+  assert.throws(() => parseActionAnswer(200, GLM_CONNECTED.replace('lite', GLM_KEY), GLM_KEY, 'glm'), (err: unknown) => err instanceof CoreOutputError);
 });

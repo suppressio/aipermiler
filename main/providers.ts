@@ -7,16 +7,17 @@
 // the OS keyring. No provider secret lives in the app any more, except a Copilot token
 // of an earlier version until main.ts moves it to the keyring. Claude (#180) is read by
 // the core through the user's own Claude Code sign-in (`claude /usage` in a PTY, #147),
-// never a claude.ai session (#140). Usage is read from the core's always-on service when
+// never a claude.ai session (#140). GLM (#390, #391) is read with the plan's API key the
+// core keeps in the keyring, saved from Settings through the service. Usage is read from the core's always-on service when
 // one runs, the CLI being the fallback for that read (#182, main/serviceClient.ts); the
 // source of each account's last read is kept for diagnostics. Adding a provider = a new branch in each function below (the exhaustive
 // `switch` on `provider` makes tsc fail when one is forgotten).
 
-import { copilotService, core, coreService } from './core';
+import { copilotService, core, coreService, glmService } from './core';
 import type { CoreUsageResult } from './coreClient';
 import { oneAtATime } from './oneAtATime';
 import { readUsageWithFallback, type UsageSourceRecord } from './serviceClient';
-import { claudeUsageRequest, codexUsageRequest, copilotAccountFlags, copilotUsageRequest } from './coreRequests';
+import { claudeUsageRequest, codexUsageRequest, copilotAccountFlags, copilotUsageRequest, glmAccountFlags, glmUsageRequest } from './coreRequests';
 import { clearClaudePartition } from './claude-auth';
 import { PROVIDER_DISPLAY_NAMES } from '../store/migrate';
 import type { AccountConfig, AccountId, ProviderId } from '../types/index';
@@ -36,6 +37,9 @@ export function isConnected(cfg: AccountConfig): boolean {
     // Connected once the core holds its token (username set at connect), or while a
     // token of an earlier version waits to be moved to the keyring.
     case 'copilot': return !!cfg.credentials.username || !!cfg.credentials.token;
+    // Connected once the core holds the plan's key (planLevel set at connect, "" when
+    // z.ai named no plan).
+    case 'glm': return cfg.planLevel !== null;
   }
 }
 
@@ -63,6 +67,8 @@ export function cliUsage(cfg: AccountConfig): Promise<CoreUsageResult> {
       return oneClaudeReadAtATime(() => core.usage(claudeUsageRequest(cfg)));
     case 'copilot':
       return core.usage(copilotUsageRequest(cfg));
+    case 'glm':
+      return core.usage(glmUsageRequest(cfg));
   }
 }
 
@@ -106,6 +112,10 @@ export async function fetchRawResponse(cfg: AccountConfig): Promise<{ endpointLa
       // Through the CLI: a GitHub API call, no probe to share with the service.
       // copilot_internal/user, the main source of both scopes, raw (redacted by the report).
       return core.raw({ provider: 'copilot', flags: copilotAccountFlags(cfg) });
+    case 'glm':
+      // Through the CLI too: one z.ai call, no probe. The core already keeps the key out
+      // of the body (#390); the report redacts the values.
+      return core.raw({ provider: 'glm', flags: glmAccountFlags(cfg) });
   }
 }
 
@@ -132,6 +142,11 @@ export async function disconnect(cfg: AccountConfig): Promise<AccountConfig> {
         await copilotService.deleteToken(cfg.id);
       }
       return { ...cfg, enabled: false, credentials: { token: null, username: null } };
+    case 'glm':
+      // The plan's key lives in the core's keyring: removed there, through the service,
+      // as Copilot's token. A never-connected account has nothing to remove.
+      if (cfg.planLevel !== null) await glmService.deleteToken(cfg.id);
+      return { ...cfg, enabled: false, planLevel: null };
   }
 }
 
@@ -143,6 +158,8 @@ export function redactSecrets(cfg: AccountConfig): AccountConfig {
       return { ...cfg, session: { ...cfg.session, sessionKey: cfg.session.sessionKey ? SECRET_PLACEHOLDER : null } };
     case 'copilot':
       return { ...cfg, credentials: { ...cfg.credentials, token: cfg.credentials.token ? SECRET_PLACEHOLDER : null } };
+    // The API key never was in the store: nothing to redact.
+    case 'glm': return cfg;
   }
 }
 
@@ -168,6 +185,11 @@ export function preserveSecrets(incoming: AccountConfig, current: AccountConfig 
     case 'copilot': {
       const cur = current as typeof incoming;
       return { ...incoming, credentials: { ...cur.credentials } };
+    }
+    case 'glm': {
+      // The plan level changes only through connect/disconnect.
+      const cur = current as typeof incoming;
+      return { ...incoming, planLevel: cur.planLevel };
     }
   }
 }

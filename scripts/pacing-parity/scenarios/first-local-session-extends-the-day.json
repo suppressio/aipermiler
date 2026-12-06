@@ -152,6 +152,12 @@
         "windows[0].rating.avgRatio"
       ],
       "ref": "§9.13"
+    },
+    {
+      "paths": [
+        "windows[0].rating.stars"
+      ],
+      "ref": "§9.16"
     }
   ]
 }

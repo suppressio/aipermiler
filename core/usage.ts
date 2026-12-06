@@ -11,6 +11,7 @@ import type {
   AccountId,
   AccountSnapshot,
   ClaudeLocalInsights,
+  DailyTip,
   DailyUsagePoint,
   QuotaWindow,
   QuotaWindowSnapshot,
@@ -247,12 +248,18 @@ export function computeWindowSnapshot(
       window, projectedUsage, workingDaysUntilReset, estimatedAutonomyWorkingDays, redistribution, pacePerUnit, preliminary, hourly,
     }),
     efficiencyIndex,
+    // budget.ts has no pace percent (D-3.30 exists only in the Go core, HYP#67).
+    pacePercent: null,
     projectedUsage,
     daysUntilReset,
     workingDaysUntilReset,
     estimatedAutonomyWorkingDays,
     todayBudget,
     paceAlert: todayBudget !== null && todayBudget.budget > 0 && todayBudget.usedToday > todayBudget.budget * budget.PACE_ALERT_RATIO,
+    // The pace notifications are the core's only (HYP#68): not in the parity.
+    overuse: null,
+    underuse: null,
+    almostOut: false,
     redistribution,
     hourly,
     preliminary,
@@ -261,9 +268,11 @@ export function computeWindowSnapshot(
     trend: null,
     sustainableRate,
     ceiling: null,
+    // budget.ts has no ideal used now (D-3.29 exists only in the Go core).
+    idealUsed: null,
     efficiencyRating,
     tokenYield: localDaily ? budget.tokenYield(localDaily, dailyDeltasForWindow) : null,
-    dailyTip: budget.generateDailyTip({
+    dailyTip: widgetTip(budget.generateDailyTip({
       window,
       daysUntilReset,
       workingDaysUntilReset,
@@ -271,8 +280,13 @@ export function computeWindowSnapshot(
       efficiencyRating,
       consumptionCause: localDaily ? budget.consumptionCause(localDaily, dailyDeltasForWindow) : null,
       preliminary,
-    }),
+    })),
   };
+}
+
+// budget.ts still gives the `rating` tip the widget dropped in HYP#67: none here.
+function widgetTip(tip: budget.BudgetTip): DailyTip {
+  return tip.key === 'rating' ? { key: 'none', params: {} } : { key: tip.key, params: tip.params };
 }
 
 export function computeAccountSnapshot(

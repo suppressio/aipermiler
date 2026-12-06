@@ -53,10 +53,10 @@ let serviceControl: ServiceControl | null = null;
 let serviceBusy = false;
 
 // Fields saved through the service besides the accounts (the rest of `ui` stays in Electron).
-const CORE_UI_FIELDS = ['ui.refreshIntervalMinutes', 'ui.notificationThresholdPercent'];
+const CORE_UI_FIELDS = ['ui.refreshIntervalMinutes', 'ui.notifications'];
 
 // Provider names are proper names: not translated.
-const PROVIDER_LABELS: Record<ProviderId, string> = { claude: 'Claude', copilot: 'GitHub Copilot', codex: 'Codex (ChatGPT)' };
+const PROVIDER_LABELS: Record<ProviderId, string> = { claude: 'Claude', copilot: 'GitHub Copilot', codex: 'Codex (ChatGPT)', glm: 'GLM (z.ai)' };
 
 type PlainRecord = Record<string, unknown>;
 
@@ -154,14 +154,26 @@ function accounts(): AccountConfig[] {
 }
 
 // Claude (#180) and Codex (#178) have nothing to connect: both are read through the
-// Claude Code / Codex sign-in of this computer.
+// Claude Code / Codex sign-in of this computer. Copilot is connected once the core
+// holds its token, GLM (#391) once it holds the plan's API key.
 function isAccountConnected(account: AccountConfig): boolean {
-  return account.provider === 'copilot' && !!account.credentials.username;
+  if (account.provider === 'copilot') return !!account.credentials.username;
+  if (account.provider === 'glm') return account.planLevel !== null;
+  return false;
+}
+
+// Copilot and GLM connect and disconnect through the core's service (#338, #391).
+function connectsThroughService(account: AccountConfig): boolean {
+  return account.provider === 'copilot' || account.provider === 'glm';
 }
 
 function connectionLabel(account: AccountConfig): string {
   if (account.provider === 'claude') return t('settings.accounts.statusClaudeSignIn');
   if (account.provider === 'codex') return t('settings.accounts.statusCodexSignIn');
+  if (account.provider === 'glm') {
+    if (account.planLevel === null) return t('settings.accounts.statusNotConnected');
+    return account.planLevel ? t('settings.accounts.statusConnectedAs', { user: account.planLevel }) : t('settings.accounts.statusConnected');
+  }
   if (!isAccountConnected(account)) return t('settings.accounts.statusNotConnected');
   return account.credentials.username
     ? t('settings.accounts.statusConnectedAs', { user: account.credentials.username })
@@ -256,23 +268,25 @@ function renderAccountsTable(): void {
   applyServiceState();
 }
 
-const SERVICE_ACTIONS = ['connect-copilot-pat', 'connect-copilot-oauth', 'disconnect'];
+const SERVICE_ACTIONS = ['connect-copilot-pat', 'connect-copilot-oauth', 'connect-glm', 'disconnect'];
 
-// Without the service the Copilot account actions are disabled and the detail says why
-// (owner decision D1 on #181: a message, no CLI fallback, no start button).
+// Without the service the Copilot and GLM account actions are disabled and the detail
+// says why (owner decision D1 on #181: a message, no CLI fallback, no start button).
 function applyServiceState(): void {
   const blocked = serviceRunning === false;
+  const serviceRequired = (account: AccountConfig): MessageKey => (account.provider === 'glm' ? 'settings.glm.serviceRequired' : 'settings.copilot.serviceRequired');
   for (const account of accounts()) {
-    if (account.provider !== 'copilot') continue;
+    if (!connectsThroughService(account)) continue;
     const selector = `[data-account-id="${CSS.escape(account.id)}"]`;
     for (const action of SERVICE_ACTIONS) {
       document.querySelectorAll<HTMLButtonElement>(`button[data-action="${action}"]${selector}`).forEach((btn) => {
         btn.disabled = blocked;
-        btn.title = blocked ? t('settings.copilot.serviceRequired') : '';
+        btn.title = blocked ? t(serviceRequired(account)) : '';
       });
     }
     const notice = detailElement(account.id)?.querySelector<HTMLElement>('[data-role="service-notice"]');
     if (notice) notice.hidden = !blocked;
+    if (account.provider !== 'copilot') continue;
     const pending = pendingOAuth.has(account.id);
     const cancel = detailElement(account.id)?.querySelector<HTMLButtonElement>('[data-action="cancel-copilot-oauth"]');
     if (cancel) cancel.hidden = !pending;
@@ -331,7 +345,7 @@ function populateForm(): void {
 // are disabled. The details can still be opened to read them. The account rows are
 // rebuilt on every populateForm, so only the fields outside them are re-enabled when the
 // service is back.
-const ACCOUNT_ACTIONS = ['remove', 'disconnect', 'connect-copilot-pat', 'connect-copilot-oauth'];
+const ACCOUNT_ACTIONS = ['remove', 'disconnect', 'connect-copilot-pat', 'connect-copilot-oauth', 'connect-glm'];
 
 function lockCoreFields(): void {
   const locked = !serviceAvailable;
@@ -654,7 +668,7 @@ async function runAccountAction(action: string, id: AccountId, button: HTMLButto
     captureDraftFromForm();
     populateForm();
     // A service started or stopped since Settings opened is seen when a detail opens.
-    if (account.provider === 'copilot') runGuarded(refreshServiceState());
+    if (connectsThroughService(account)) runGuarded(refreshServiceState());
     return;
   }
 
@@ -669,6 +683,18 @@ async function runAccountAction(action: string, id: AccountId, button: HTMLButto
       }
       setDetailStatus(id, t('settings.accounts.checkingToken'));
       const result = await window.aipermiler.connectCopilot(id, token, githubHostInput(id));
+      await reloadAfterAccountAction(id);
+      showSaveStatus(t('settings.accounts.connectedAs', { name, user: result.username }));
+    } else if (action === 'connect-glm') {
+      // The plan's API key (#391): to the core's service in the request body, never saved here.
+      const input = detailElement(id)?.querySelector<HTMLInputElement>('[data-role="api-key-input"]');
+      const key = input?.value.trim() ?? '';
+      if (!key) {
+        setDetailStatus(id, t('settings.accounts.pasteKey'));
+        return;
+      }
+      setDetailStatus(id, t('settings.accounts.checkingKey'));
+      const result = await window.aipermiler.connectGlm(id, key);
       await reloadAfterAccountAction(id);
       showSaveStatus(t('settings.accounts.connectedAs', { name, user: result.username }));
     } else if (action === 'connect-copilot-oauth') {
@@ -717,8 +743,8 @@ async function runAccountAction(action: string, id: AccountId, button: HTMLButto
     if (button.isConnected) button.disabled = false;
     applyServiceState();
   }
-  // A Copilot action may have failed because the service stopped meanwhile.
-  if (account.provider === 'copilot') await refreshServiceState();
+  // A Copilot or GLM action may have failed because the service stopped meanwhile.
+  if (connectsThroughService(account)) await refreshServiceState();
 }
 
 // Reads every field currently in the DOM back into the draft: needed before
@@ -891,7 +917,7 @@ function bindEvents(): void {
       const result = await window.aipermiler.saveCoreSettings({
         accounts: settings.accounts,
         refreshIntervalMinutes: settings.ui.refreshIntervalMinutes,
-        notificationThresholdPercent: settings.ui.notificationThresholdPercent,
+        notifications: settings.ui.notifications,
       });
       if (!result.ok) {
         showFieldError(result);

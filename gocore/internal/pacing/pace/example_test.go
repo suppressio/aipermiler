@@ -47,10 +47,10 @@ func ExampleTarget() {
 }
 
 func ExampleInstantPace() {
-	// G-5: across a reset the negative delta counts as 0.
+	// G-5: across a reset the pace restarts from the first sample after it.
 	at := func(h, m int) time.Time { return time.Date(2026, time.October, 20, h, m, 0, 0, time.UTC) }
 	samples := []history.Reading{{At: at(10, 0), Used: 40}, {At: at(10, 50), Used: 3}, {At: at(11, 0), Used: 3.5}}
 	v, ok := pace.InstantPace(samples, at(11, 0))
 	fmt.Println(v, ok)
-	// Output: 0 true
+	// Output: 3 true
 }

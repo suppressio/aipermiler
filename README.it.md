@@ -4,7 +4,7 @@
 
 **Vai più lontano con meno token.** L'hypermiling, per la tua quota AI.
 
-Un piccolo widget sempre in primo piano, per Windows, macOS e Linux, che ti dice a che ritmo stai usando le quote di **Claude**, **GitHub Copilot** e **Codex** (abbonamento ChatGPT) e quanto puoi ancora usare oggi perché la quota arrivi al rinnovo.
+Un piccolo widget sempre in primo piano, per Windows, macOS e Linux, che ti dice a che ritmo stai usando le quote di **Claude**, **GitHub Copilot**, **Codex** (abbonamento ChatGPT) e **GLM** (GLM Coding Plan di z.ai) e quanto puoi ancora usare oggi perché la quota arrivi al rinnovo.
 
 > **Le quote di Claude richiedono Claude Code.** Anthropic non consente alle app di terzi di accedere a claude.ai né di salvarne la sessione ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Dalla v0.6.0 l'app legge le quote di Claude tramite [Claude Code](https://code.claude.com/docs/en/setup) installato e con accesso su questo computer, con il tuo accesso.
 
@@ -12,10 +12,10 @@ Un piccolo widget sempre in primo piano, per Windows, macOS e Linux, che ti dice
 
 <sub>Dati di esempio, non un account reale.</sub>
 
-- **Più account**, Copilot e Codex in qualsiasi combinazione (per esempio un account Codex personale e una licenza Copilot aziendale); un account Claude porta gli insight locali.
+- **Più account**, Copilot, Codex e GLM in qualsiasi combinazione (per esempio un account Codex personale e una licenza Copilot aziendale); un account Claude porta gli insight locali.
 - **I tuoi giorni lavorativi**: ogni account può seguire un suo orario (giornata intera, mezza o libera per ogni giorno della settimana), così i weekend non contano come tempo in cui avresti potuto usare la quota.
 - **Un budget per oggi**, ricalcolato ogni mattina da quanto resta.
-- **Notifiche** quando una quota supera la tua soglia di allarme, o quando il consumo di oggi va molto oltre il budget di oggi.
+- **Notifiche** quando al ritmo attuale un limite si esaurisce prima del suo reset, quando il consumo di oggi va molto oltre il budget di oggi, e quando una buona parte di un limite settimanale o mensile resterebbe inutilizzata.
 - Interfaccia in italiano e inglese.
 
 > Progetto personale in sviluppo attivo (`v0.x-beta`). Cosa è previsto e cosa è in corso: [roadmap](https://github.com/users/suppressio/projects/5).
@@ -39,7 +39,13 @@ Le altre versioni, comprese le pre-release di test, sono nella pagina [Releases]
 
 **Windows.** L'installer ha tre componenti: il core di AIpermiler (sempre installato: legge i tuoi account in background e parte quando accedi, solo per il tuo utente, senza diritti di amministratore), l'app e la riga di comando (`aipermiler-core` nel tuo `PATH`). Togli la spunta all'app per avere solo il core. La disinstallazione da Impostazioni → App offre la stessa scelta: togli la spunta al core per rimuovere solo l'app e lasciare acceso il servizio (rimuovere il core rimuove anche l'app); i tuoi dati restano in entrambi i casi. Venendo dalla 0.6.x, esegui il nuovo installer sopra: la vecchia app e il suo servizio vengono sostituiti. Per installazioni automatiche: `/S`, con `--no-app` o `--no-path`; il programma di disinstallazione accetta `/S --keep-core`.
 
-**macOS.** L'installer ha due componenti, come su Windows: il core di AIpermiler (sempre installato, come `aipermiler-core` in `/usr/local/bin`; parte quando accedi, solo per il tuo utente) e l'app, in Applicazioni. Chiede la password di amministratore, come ogni installer che scrive lì. Togli la spunta all'app per avere solo il core. Spostare l'app nel Cestino lascia il core e i tuoi dati; per togliere anche il core: `aipermiler-core service uninstall`, poi `sudo rm /usr/local/bin/aipermiler-core`. Venendo dalla 0.6.x, esegui l'installer: l'app viene sostituita e il suo servizio con lei. L'installer non è firmato: le versioni recenti di macOS lo bloccano quando lo apri; apri allora Impostazioni di Sistema → Privacy e sicurezza e scegli *Apri comunque*. L'app che installa si apre senza questo passaggio. Non ancora provato su un Mac vero.
+**macOS.** L'installer ha due componenti, come su Windows: il core di AIpermiler (sempre installato, come `aipermiler-core` in `/usr/local/bin`; parte quando accedi, solo per il tuo utente) e l'app, in Applicazioni. Chiede la password di amministratore, come ogni installer che scrive lì. Togli la spunta all'app per avere solo il core. Spostare l'app nel Cestino lascia il core e i tuoi dati; per togliere anche il core: `aipermiler-core service uninstall`, poi `sudo rm /usr/local/bin/aipermiler-core`. Venendo dalla 0.6.x, esegui l'installer: l'app viene sostituita e il suo servizio con lei. L'installer non è firmato: le versioni recenti di macOS lo bloccano quando lo apri. Impostazioni di Sistema → Privacy e sicurezza può allora offrire *Apri comunque*; su macOS 26 l'avviso può mostrare solo *Sposta nel Cestino* e *Fine*. In quel caso scegli *Fine* e installalo dal Terminale (Gatekeeper controlla ciò che apri dal Finder, non `installer`):
+
+```
+sudo installer -pkg ~/Downloads/AIpermiler-<versione>-arm64.pkg -target /
+```
+
+Chiede la password e finisce con `The install was successful.` L'app che installa si apre senza nessuno dei due passaggi. Provato su un Mac Apple Silicon con macOS 26.
 
 **Linux.** Su Debian e Ubuntu un solo file contiene tutto: `aipermiler_<versione>_amd64.deb`. Installalo dalla cartella in cui l'hai scaricato:
 
@@ -63,9 +69,10 @@ I pacchetti non sono firmati: Windows SmartScreen e macOS Gatekeeper mostrano un
 2. **Claude**: serve [Claude Code](https://code.claude.com/docs/en/setup) installato e con accesso su questo computer con il tuo abbonamento Claude (esegui `claude` una volta e accedi). Aggiungi un account con questo provider: legge i limiti di 5 ore e 7 giorni tramite il tuo accesso a Claude Code, senza finestre di login e senza sessioni claude.ai salvate dall'app. Ogni lettura apre una breve sessione di Claude Code che chiede solo `/usage` (nessuna richiesta al modello, quindi non consuma la tua quota), a ogni aggiornamento (ogni 30 minuti come impostazione predefinita). Se Claude Code è installato in un posto insolito, indica il percorso nell'account (*Programma Claude Code*). Senza accesso, senza Claude Code installato, con un accesso tramite API key, o quando Claude Code aspetta una risposta sua (primo avvio, una API key nell'ambiente), l'account lo dice e indica cosa fare. Un solo account Claude può essere attivo, perché c'è un solo accesso a Claude Code per computer.
    **Codex (ChatGPT)**: serve Codex con accesso su questo computer, la [Codex CLI](https://developers.openai.com/codex/cli) (`codex login`) o l'estensione Codex di VS Code. Aggiungi un account con questo provider: legge subito l'utilizzo, tramite il tuo accesso a Codex, senza finestre di login e senza sessioni ChatGPT salvate dall'app. Se Codex è installato in un posto insolito, indica il percorso nell'account (*Programma Codex*). Senza accesso, l'account lo dice e ti indica dove accedere. Un solo account Codex può essere attivo, perché c'è un solo accesso a Codex per computer (#188 segue un accesso per account).
    **GitHub Copilot**: incolla un Personal Access Token (fine-grained con *Plan* in sola lettura, o classic senza scope), oppure accedi con una GitHub OAuth App. Per una licenza aziendale su un tenant `<nome>.ghe.com`, imposta prima il dominio GitHub. Il token si conserva nel portachiavi di sistema (Gestione credenziali di Windows, Portachiavi di macOS, GNOME Keyring o KWallet su Linux), non nei file dell'app; un token salvato da una versione precedente viene spostato lì al primo avvio. Il collegamento e lo scollegamento di un account Copilot passano dal servizio di AIpermiler: finché non è avviato quei pulsanti sono disattivati e le Impostazioni lo dicono.
+   **GLM (z.ai)**: crea una chiave API di tipo *Personal Coding Plan* nella console di z.ai (API Keys → Personal Coding Plan; una chiave Standard non legge il piano) e incollala nell'account. La chiave si conserva nel portachiavi di sistema, come il token di Copilot, mai nei file dell'app; l'app legge con quella i crediti di 5 ore e settimanali del piano. Il collegamento e lo scollegamento passano dal servizio di AIpermiler, come per Copilot.
 3. Facoltativo, per ogni account: il **calendario di lavoro** (ultima sezione dell'account) e, solo se il provider non lo comunica, il **giorno di rinnovo**.
 
-Il badge nel tray mostra un account e una finestra di limite come numero colorato (verde, arancione, rosso come nel widget, grigio se non aggiornato; su macOS, testo accanto all'icona). Scegli **Disattivato**, **Auto** o un **account · finestra** dal menu del tray o da Impostazioni → Aspetto. Auto segue la finestra critica dell'ultimo account il cui utilizzo è aumentato, resta fermo durante l'inattività e parte dall'utilizzo più alto. Il pannello resta sulla vista che stai leggendo. Un clic su un account o una finestra del pannello cambia solo il pannello, in ogni modalità; in Manuale, scegliere una vista dal tray o dalle Impostazioni porta il pannello su quella vista. Se l'account manuale è disabilitato o la finestra scompare, la voce selezionata è disabilitata e compare temporaneamente il valore Auto; la preferenza ritorna quando disponibile. Con **Avvisi critici** attivo (predefinito), ogni altra vista alla soglia di notifica o sopra compare a turno, dalla più alta, tra un badge normale e l'altro ogni 2 secondi in rosso (`!95`, oppure `100`; macOS `!95%`), indipendentemente dalle animazioni della finestra. Disattivare il badge disattiva anche gli avvisi. Il tooltip elenca tutti gli account. Chiudendo il widget l'app resta nel tray; *Esci* è nel suo menu.
+Il badge nel tray mostra un account e una finestra di limite come numero colorato (sulla stessa scala del ritmo del widget: verde quando sei in linea o senza un periodo noto, arancione e poi rosso quando sei avanti, blu e poi viola quando sei indietro; grigio se non aggiornato; su macOS, testo accanto all'icona). Scegli **Disattivato**, **Auto** o un **account · finestra** dal menu del tray o da Impostazioni → Aspetto. Auto segue la finestra critica dell'ultimo account il cui utilizzo è aumentato, resta fermo durante l'inattività e parte dall'utilizzo più alto. Il pannello resta sulla vista che stai leggendo. Un clic su un account o una finestra del pannello cambia solo il pannello, in ogni modalità; in Manuale, scegliere una vista dal tray o dalle Impostazioni porta il pannello su quella vista. Se l'account manuale è disabilitato o la finestra scompare, la voce selezionata è disabilitata e compare temporaneamente il valore Auto; la preferenza ritorna quando disponibile. Con **Avvisi critici** attivo (predefinito), ogni altra vista che al ritmo attuale si esaurisce prima del suo reset (la stessa della notifica di eccesso) compare a turno con il suo uso, dalla più alta, tra un badge normale e l'altro ogni 2 secondi in rosso (`!95`, oppure `100`; macOS `!95%`), indipendentemente dalle animazioni della finestra. Disattivare il badge disattiva anche gli avvisi. Il tooltip elenca tutti gli account. Chiudendo il widget l'app resta nel tray; *Esci* è nel suo menu.
 
 ---
 
@@ -74,6 +81,8 @@ Il badge nel tray mostra un account e una finestra di limite come numero colorat
 Tutti i valori qui sotto riguardano la finestra di quota mostrata, di solito quella che richiede più attenzione. Con più account c'è una scheda per account; con più finestre di quota (per esempio il limite di 5 ore e quello settimanale di Claude) una lista sopra il valore principale le mostra tutte con un breve verdetto. Clicca una riga per vedere quella finestra.
 
 Codex mostra il **Limite 5 ore** e il **Limite settimanale**, entrambi rolling. Come per le altre finestre rolling, il limite di 5 ore si legge in ore: tempo al reset, previsionale al reset e autonomia al ritmo attuale, con gli indicatori giornalieri nascosti. Il limite settimanale si legge per giorno lavorativo.
+
+GLM (z.ai) mostra i **Crediti 5 ore** e i **Crediti settimanali** del Coding Plan, due finestre di durata fissa (nessun mese di calendario), lette come quelle di Codex: la finestra di 5 ore in ore, la settimanale per giorno lavorativo, con i crediti usati sul totale del piano sotto la percentuale. I crediti di 5 ore si azzerano 5 ore dopo il primo uso nella finestra; quelli settimanali ogni 7 giorni dall'abbonamento, qualunque sia l'uso.
 
 ### Vista compatta
 
@@ -92,7 +101,7 @@ Si basa sulla quota che resta **adesso**, ripartita sui giorni lavorativi fino a
 
 ### Valore principale
 
-La percentuale di quota usata e, sotto, il valore assoluto quando il provider lo fornisce (per esempio i crediti AI di Copilot, il credito extra di Claude in USD) e la data di rinnovo.
+La percentuale di quota usata e, sotto, il valore assoluto quando il provider lo fornisce (per esempio i crediti AI di Copilot, i crediti GLM, il credito extra di Claude in USD) e la data di rinnovo.
 
 Quando l'ultima lettura di un account non è riuscita, il suo valore è in grigio, la sua tab mostra ⚠ e la riga sotto dice "dato non aggiornato", con l'ora dell'ultimo aggiornamento riuscito e il motivo. L'app tiene gli ultimi valori e riprova al prossimo aggiornamento. Subito dopo un riavvio del servizio di AIpermiler la riga dice invece "aggiornamento in corso": nulla è andato storto, il servizio non ha ancora riletto l'account. Quando il servizio di AIpermiler non è attivo, il widget mostra solo i valori delle quote, letti direttamente, e la riga dice che il servizio non è attivo: ritmo, budget, grafico e consigli vengono dal servizio.
 
@@ -100,7 +109,7 @@ Quando l'ultima lettura di un account non è riuscita, il suo valore è in grigi
 
 A che velocità stai usando la quota in questo momento, in % della quota all'ora.
 
-- **Come si calcola**: quanto è salito il consumo nell'ultima ora circa di letture. Mentre il consumo sale il servizio di AIpermiler interroga il provider ogni 5 minuti, altrimenti all'intervallo scelto nelle Impostazioni (30 minuti di default).
+- **Come si calcola**: quanto è salito il consumo nell'ultima ora circa di letture; dopo il reset di una finestra, dalla prima lettura successiva al reset. Mentre il consumo sale il servizio di AIpermiler interroga il provider ogni 5 minuti, altrimenti all'intervallo scelto nelle Impostazioni (30 minuti di default).
 - **Target** (la tacca bianca): la quota oraria uniforme sulle ore lavorative del periodo; quando sei indietro, il ritmo più basso che ti porta esattamente al 100% al reset. Non sale mai perché il reset è vicino.
 - **Limite** (mostrato dopo il target quando è più alto, per esempio `0,57%/h · target 0,57%/h · limite 331%/h`): il ritmo più veloce che non esaurisce la quota prima del reset. È un tetto, non un ritmo da seguire: vicino al reset diventa molto grande mentre il target resta uguale.
 - **Come leggerlo**: la tacca è sempre a metà. Le tacche leggere segnano metà del target (a sinistra) e il doppio (a destra), e l'estremità destra vale quattro volte il target o più. La barra diventa rossa sopra il target. Un picco breve va bene; una barra rossa per ore è il segnale da tenere d'occhio.
@@ -126,10 +135,10 @@ Quanto hai usato oggi rispetto al **budget di oggi**: quello che restava stamatt
 
 Sotto: la quota che resta per giorno lavorativo da ora in poi, accanto a quella ideale, e quanto ti resta oggi o di quanto sei oltre.
 
-### Indice di efficienza e rating
+### Ritmo e costanza
 
-- **Indice di efficienza**: il ritmo ideale diviso per il tuo ritmo reale dall'inizio del periodo, sui giorni lavorativi. Sopra 1 stai usando meno del ritmo ideale, sotto 1 di più.
-- **Stelle** (sull'intervallo del grafico): quanto ogni giorno è rimasto vicino alla sua quota ideale. 5 stelle: in media hai usato due terzi della quota o meno; 3 stelle: circa la quota; 1 stella: molto oltre.
+- **Ritmo**: il tuo ritmo medio dall'inizio del periodo, sui giorni lavorativi, rispetto al ritmo costante che usa tutta la quota entro il reset. 100% è in linea, 120% è il 20% più veloce, 80% più lento. Colorato come il valore principale, attorno al 100%.
+- **Costanza** (stelle, sull'intervallo del grafico): quanto ogni giorno lavorativo è rimasto vicino alla sua quota, nelle due direzioni. Per ogni giorno la distanza dalla quota conta fino al 100% (un giorno senza uso è lontano quanto un giorno al doppio della quota), poi la media: 5 stelle fino al 10%, 4 fino al 25%, 3 fino al 50%, 2 fino al 75%, 1 oltre. Passando il mouse sulle stelle leggi la distanza media.
 
 ### Previsionale
 
@@ -153,12 +162,14 @@ Giorni completi consecutivi, fino a ieri, rimasti entro il loro budget: gli stes
 
 ### Consigli
 
-Compaiono solo quando aggiungono qualcosa che i numeri sopra non dicono: finiresti prima del reset (e di quanto rallentare), un buon rating che lascia spazio a una sessione più lunga, una quota quasi esaurita vicino al reset, oppure (con gli insight locali) un legame tra i tuoi giorni più pesanti e i contesti molto lunghi.
+Compaiono solo quando aggiungono qualcosa che i numeri sopra non dicono: finiresti prima del reset (e di quanto rallentare), a questo ritmo parte della quota resterebbe inutilizzata (previsionale sotto il 95%), una quota quasi esaurita vicino al reset, oppure (con gli insight locali) un legame tra i tuoi giorni più pesanti e i contesti molto lunghi.
 
 ### Colori
 
-- **Valore principale e previsionale** diventano **arancioni** 5 punti sotto la tua soglia di allarme e **rossi** dalla soglia in su (Impostazioni → Notifiche, 80% di default).
-- **Oggi: usato / budget** diventa **arancione** quando hai usato la soglia di allarme del budget di oggi (l'80% di default) e **rosso** solo quando lo superi.
+- **Valore principale e barre delle finestre** dicono se sei in linea con il ritmo, non quanto hai usato: restano neutri quando sei dove dovresti essere oggi, diventano **arancioni** e poi **rossi** quando sei avanti (stai usando la quota troppo in fretta), **blu** e poi **viola** quando sei indietro (parte della quota resterebbe inutilizzata). Il colore è pieno a 5 punti da dove dovresti essere. Una tacca sottile su ogni barra segna quel punto, e passando il mouse sulla barra o sul valore principale lo leggi ("Ideale oggi: 46%"): la parte del tempo di lavoro del periodo già trascorsa. Una finestra senza periodo noto (senza inizio o senza reset) non è colorata.
+- **Previsionale** e **Ritmo** seguono la stessa scala attorno al 100%: neutro quando useresti esattamente tutta la quota entro il reset, rosso sopra, viola sotto. Nessun colore finché è una stima preliminare.
+- La barra di una finestra a rischio o esaurita resta rossa qualunque sia il ritmo.
+- **Oggi: usato / budget** diventa **arancione** quando hai usato l'80% del budget di oggi e **rosso** solo quando lo superi.
 - **Le barre del grafico** sono rosse quando quel giorno ha superato il suo budget (la linea tratteggiata).
 
 ### Insight locali (Claude Code, facoltativi)
@@ -173,7 +184,7 @@ Se li attivi su un account Claude, l'app legge le sessioni di Claude Code su que
 |---|---|
 | **Account** | aggiungere, connettere, disconnettere (cancella la sessione salvata), attivare/disattivare; per account: nome, calendario di lavoro, giorno di rinnovo se il provider non lo comunica, insight locali di Claude, dominio e autenticazione Copilot |
 | **Aspetto** | lingua, stile della finestra (chiaro, scuro, trasparente), intervallo del grafico (7 o 30 giorni), intervallo di aggiornamento, colore d'accento, animazioni della finestra (attive di default) |
-| **Notifiche** | soglia di allarme (%), usata anche per i colori |
+| **Notifiche** | notifiche sul ritmo: **Off**, **Solo eccesso** o **Tutte** (predefinito) |
 | **Servizio** | il servizio di AIpermiler, che legge i tuoi account in background: installarlo (poi parte quando accedi, solo per il tuo utente, senza diritti di amministratore), avviarlo, fermarlo, disinstallarlo, avvio all'accesso sì o no. Finché non è avviato, un avviso in alto offre Installa o Avvia, e gli account diventano modificabili appena parte. L'AppImage non può installarlo (gira da una cartella temporanea): il suo Avvia fa girare il servizio solo finché l'app è aperta; per averlo all'accesso installa il pacchetto `.deb` o l'archivio del core |
 | **Aggiornamenti** | versione installata, controllo manuale e automatico; **Guida** apre questa pagina |
 | **Diagnostica** | segnalazione automatica di un cambio di formato del provider; file di report di diagnosi |
@@ -182,15 +193,19 @@ Le animazioni della finestra fanno risplendere e lampeggiare ogni 10 secondi i v
 
 ## Notifiche
 
-- **Soglia**: quando una quota supera la tua soglia di allarme, una volta al giorno per account.
-- **Ritmo**: quando il consumo di oggi supera 1,5 volte il budget di oggi, una volta al giorno per account. Ti avvisa il giorno in cui le cose si mettono male, quando c'è ancora tempo per correggere.
+Seguono il ritmo, non una percentuale fissa. Scegli quante in Impostazioni → Notifiche: **Off**, **Solo eccesso** (le prime tre qui sotto) o **Tutte** (predefinito).
+
+- **Si esaurisce prima del reset**: quando il previsionale arriva al 115%, "al ritmo attuale Claude · 7 giorni si esaurisce gio 6 nov, prima del reset di sab 8 nov"; sulla finestra a 5 ore con l'ora ("si esaurisce alle 12:40, prima del reset delle 14:00"). Di nuovo a 125%, 135%… su un limite settimanale o mensile al massimo una volta al giorno, sulla finestra a 5 ore a ogni scalino; quando il previsionale scende sotto il 115% si riparte da capo. Non finché il previsionale è preliminare.
+- **Quasi esaurita**: una volta per limite e periodo, quando arriva al 98%, finestra a 5 ore compresa: "la quota è quasi finita. Fermati a un buon punto e, se serve, fatti preparare un prompt per continuare la sessione in un altro modo."
+- **Ritmo di oggi**: quando il consumo di oggi supera 1,5 volte il budget di oggi, una volta al giorno per account. Ti avvisa il giorno in cui le cose si mettono male, quando c'è ancora tempo per correggere.
+- **Quota inutilizzata** (solo Tutte): una volta per periodo, quando sono passati tre quarti dei giorni lavorativi di un limite settimanale o mensile e il previsionale è sotto l'80%: "ancora 50% disponibile; a questo ritmo circa il 21% resterà inutilizzato al reset". Mai sulla finestra a 5 ore, che avviserebbe ogni poche ore, anche di notte.
 
 ## Privacy e sicurezza
 
-- Il token di Copilot è salvato solo sul tuo computer, nel portachiavi di sistema, e non viene mai mostrato all'interfaccia né scritto nei log. Le sessioni di claude.ai salvate dalle versioni precedenti vengono cancellate al primo avvio, e così i cookie chatgpt.com del vecchio login Codex: Codex ora si legge tramite il tuo accesso a Codex, di cui l'app non salva nulla.
-- L'app parla solo con l'API GitHub del tuo dominio, con Codex su questo computer (che parla da sé con ChatGPT) e con GitHub Releases per il controllo aggiornamenti. Nient'altro viene inviato altrove.
+- Il token di Copilot e la chiave API di GLM sono salvati solo sul tuo computer, nel portachiavi di sistema, e non vengono mai mostrati all'interfaccia né scritti nei log. Le sessioni di claude.ai salvate dalle versioni precedenti vengono cancellate al primo avvio, e così i cookie chatgpt.com del vecchio login Codex: Codex ora si legge tramite il tuo accesso a Codex, di cui l'app non salva nulla.
+- L'app parla solo con l'API GitHub del tuo dominio, con Codex su questo computer (che parla da sé con ChatGPT), con l'API di utilizzo di z.ai per GLM e con GitHub Releases per il controllo aggiornamenti. Nient'altro viene inviato altrove.
 - **Segnalare un problema**: Impostazioni → Diagnostica → *Crea report di diagnosi* salva un file di testo in Download e apre una bozza di issue su GitHub. Il file **contiene** i tuoi valori di consumo (percentuali, importi, date di reset) ma nessun nome, id o credenziale. Le issue di questo repository sono **pubbliche**: leggi il file prima di allegarlo, oppure descrivi il problema senza.
-- Codex si legge tramite `codex app-server`, un comando che Codex segna come sperimentale, quindi può cambiare. Se un provider cambia il formato delle risposte, si apre una bozza di issue precompilata con la sola struttura (nomi e tipi dei campi, mai i valori). Puoi disattivarla nelle Impostazioni.
+- Codex si legge tramite `codex app-server`, un comando che Codex segna come sperimentale, quindi può cambiare. GLM si legge tramite l'endpoint di utilizzo di z.ai, quello che legge il plugin ufficiale di z.ai, che non è nella sua reference delle API: può cambiare anche lui. Se un provider cambia il formato delle risposte, si apre una bozza di issue precompilata con la sola struttura (nomi e tipi dei campi, mai i valori). Puoi disattivarla nelle Impostazioni.
 
 ---
 

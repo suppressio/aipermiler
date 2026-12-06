@@ -136,6 +136,9 @@ func TestUsageArgs(t *testing.T) {
 		{store.Account{ID: "g", Provider: "copilot", Host: "acme.ghe.com", Scope: "organization"}, "usage copilot --json --timeout 2m0s --account g --host acme.ghe.com --scope organization"},
 		{store.Account{ID: "g", Provider: "copilot", Host: "github.com", Scope: "personal", ManualQuota: 300}, "usage copilot --json --timeout 2m0s --account g --host github.com --scope personal --manual-quota 300"},
 		{store.Account{ID: "g", Provider: "copilot"}, "usage copilot --json --timeout 2m0s --account g --manual-quota 0"},
+		{store.Account{ID: "z", Provider: "glm"}, "usage glm --json --timeout 2m0s --account z"},
+		// Host and scope are Copilot's: a GLM account carries none, even if the store has them.
+		{store.Account{ID: "z", Provider: "glm", Host: "github.com", Scope: "organization"}, "usage glm --json --timeout 2m0s --account z"},
 	}
 	for _, c := range cases {
 		args, err := refresh.UsageArgs(c.acc, 2*time.Minute)
@@ -310,6 +313,7 @@ func TestRawArgs(t *testing.T) {
 	}{
 		{store.Account{ID: "c", Provider: "claude"}, "raw claude --json --timeout 25s"},
 		{store.Account{ID: "g", Provider: "copilot"}, "raw copilot --json --timeout 25s --account g"},
+		{store.Account{ID: "z", Provider: "glm", Host: "github.com"}, "raw glm --json --timeout 25s --account z"},
 	}
 	for _, c := range cases {
 		args, err := refresh.RawArgs(c.acc, 25*time.Second)

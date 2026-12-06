@@ -102,10 +102,23 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 **D-3.4 Even share** `s = 100 / N` (pp/unit); the share of a day is `s × u(day)`. Domain: `N > 0`, otherwise undefined (no pacing).
 **D-3.5 Ideal hourly pace** `s_h = s / hoursPerDay` for day-based windows; `100 / periodLength` for rolling hours (5 h → 20 pp/h).
+**D-3.29 Ideal used now** `x* = 100 × E / N` (pp) for day-based windows: where the used quota would be now at the even share (HYP#65); `100 × (1 − hoursLeft / periodLength)` for rolling hours. `0` at the period start (`E = 0`), `100` at the reset. Undefined (no marker, no ideal-based colour) when `N ≤ 0`, the period start is unknown, or the reset is missing or already past (I-6). It is the ideal of the main value's colour and the marker on its bar (§3.18).
+
+| # | Input | Expected |
+|---|---|---|
+| IU-1 | S | x* = 100 × 13.375 / 22 = **60.80** |
+| IU-2 | S on Thu 10-01 09:00, no activity (E = 0) | x* = 0 |
+| IU-3 | S, Fri 10-30 17:00, 7.9 h worked (R = 0.0125) | x* = 100 × 21.9875 / 22 = 99.94 |
+| IU-4 | 5-hour window, 2 h left | x* = 60 |
+| IU-5 | 5-hour window, 5 h left (just reset) | x* = 0 |
+| IU-6 | E9, unknown period start | — |
+| IU-7 | E5, reset passed | — |
 
 ### 3.3 Efficiency index
 
-**D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours.
+**D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours. Not shown since HYP#67, which replaced it with D-3.30 (the service still sends it, for older apps).
+
+**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. Coloured on the pace scale with ideal 100 (§3.18).
 
 ### 3.4 Recent pace and blended pace
 
@@ -125,7 +138,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.6 Instant pace and trend, ceiling, target (the gauge)
 
-**D-3.11 Instant pace** `v` (pp/h): from the last sample at or before `now − 1 h` (but not older than `now − 2 h`; otherwise the oldest sample inside the last hour) to the newest, `(x_new − x_old) / hours`. Null with fewer than 2 samples or less than 5 minutes between them; a drop (reset) counts as 0.
+**D-3.11 Instant pace** `v` (pp/h): from the last sample at or before `now − 1 h` (but not older than `now − 2 h`; otherwise the oldest sample inside the last hour) to the newest, `(x_new − x_old) / hours`. When `used` goes down inside that span (a reset), the pace starts again from the first sample after the last drop: the samples before it are not compared (until #361 the negative delta was clamped to 0, so the gauge read 0 for about an hour after every reset while consumption went on). Null with fewer than 2 samples in the span or less than 5 minutes between them.
 **D-3.12 Ceiling** `C = rem / H` (pp/h) — the fastest pace that does not exhaust the quota before the reset, over the hours that can actually be worked (D-2.7; calendar hours for rolling hours, and when no working time is left). `0` when `rem = 0`.
 **D-3.13 Target** `T = min(C, s_h)` — what the gauge compares `v` with. It is the ceiling when the user is behind (`C < s_h`: slow down) and the even hourly share otherwise: **the target never exceeds the ceiling and never rises because the reset is near** (I-1, I-2). Undefined (the gauge shows `v` without a target) when the period start is unknown (`s_h` unknown, I-6) or the reset is missing or already past.
 **D-3.14 Gauge position** `g(v, T)`: `0` if `v ≤ 0`; `1` if `T ≤ 0`; else `0.5 + log₂(v / T) / 4` clamped to `[0.02, 1]` (target in the middle, ½× at a quarter, 2× at three quarters, ≥ 4× at the end).
@@ -136,7 +149,11 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | G-2 | samples 10:50 40.0, 11:00 40.2; now 11:00 | v = 1.2 pp/h (no anchor, oldest in the hour) |
 | G-3 | samples 10:56 40.0, 11:00 40.2 | v = null (< 5 min) |
 | G-4 | samples 08:30 40.0 (2.5 h old), 10:50 41.0, 11:00 41.2 | anchor too old: v from 10:50 → 1.2 pp/h |
-| G-5 | samples 10:00 40.0, 10:50 3.0 (reset), 11:00 3.5 | v = 0 (negative delta across the reset clamped to 0) |
+| G-5 | samples 10:00 40.0, 10:50 3.0 (reset), 11:00 3.5 | v = 3 pp/h (anchor 10:50, the first sample after the reset: 0.5 in 10 min; 40.0 is not compared) |
+| G-14 | samples 10:00 40.0, 10:56 3.0 (reset), 11:00 3.5 | v = null (less than 5 minutes since the reset) |
+| G-15 | samples 10:00 40.0, 11:00 3.0 (reset) | v = null (no second sample after the reset; 0 before #361) |
+| G-16 | samples 17:56 97.0, 18:06 2.0 (reset), 18:56 15.0; now 18:56 | v = 15.6 pp/h (anchor 18:06; 97.0 would give 0 until 19:06: #361) |
+| G-17 | samples 10:00 40.0, 10:20 3.0 (reset), 10:40 30.0, 10:45 1.0 (reset), 11:00 6.0 | v = 20 pp/h (anchor 10:45, after the last reset) |
 | G-6 | S, x = 60 | rem = 40, H = 69 h, C = 0.580, s_h = 0.568, **T = 0.57** |
 | G-7 | S, x = 40 (ahead) | C = 0.870, T = s_h = 0.57 (never above the even share) |
 | G-8 | S, x = 80 (behind) | C = 0.290, T = 0.29 |
@@ -146,7 +163,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | G-12 | S, x = 66.9, Friday 10-30 17:00 (H = 0.1 h) | C = 331, **T = 0.57** (see §8, #72) |
 | G-13 | g(5, 10) / g(10, 10) / g(20, 10) / g(40, 10) / g(0, 10) / g(0.1, 10) / g(5, 0) | 0.25 / 0.5 / 0.75 / 1 / 0 / 0.02 / 1 |
 
-**D-3.28 Instant trend** (the gauge arrows, #132, approach on #302): `Δ = v(now) − v(now − 30 min)` (pp/h), both instant paces by D-3.11 from the samples as they were at that moment (samples after it are ignored). Each pace spans `h` hours, from its anchor to its newest sample; integer values make each pace uncertain by up to 1 point over its span, so the noise threshold is `θ = 2 × (1/h₁ + 1/h₂)` pp/h (about 4 pp/h with two full hours, one rule for every window). **Accelerating** when `Δ > θ`, **slowing down** when `Δ < −θ`, **steady** otherwise (no arrows), however fast or slow the consumption. **No trend** (null) when either pace is null (fewer than 2 samples or less than 5 minutes: the first 30 minutes after the app starts, or no sample for the last two hours), when the current read is not fresh (a failed refresh shows the last known values), or when a reset falls inside either span (`used` goes down between two of its samples). No day-off rule: the trend is measured from consumption alone. On a slow window (rolling 7 days, monthly) one-point steps stay under `θ`: its hourly trend cannot be measured, and the arrows stay still.
+**D-3.28 Instant trend** (the gauge arrows, #132, approach on #302): `Δ = v(now) − v(now − 30 min)` (pp/h), both instant paces by D-3.11 from the samples as they were at that moment (samples after it are ignored). Each pace spans `h` hours, from its anchor to its newest sample; integer values make each pace uncertain by up to 1 point over its span, so the noise threshold is `θ = 2 × (1/h₁ + 1/h₂)` pp/h (about 4 pp/h with two full hours, one rule for every window). **Accelerating** when `Δ > θ`, **slowing down** when `Δ < −θ`, **steady** otherwise (no arrows), however fast or slow the consumption. **No trend** (null) when either pace is null (fewer than 2 samples or less than 5 minutes: the first 30 minutes after the app starts, or no sample for the last two hours), when the current read is not fresh (a failed refresh shows the last known values), or when a reset falls inside either span (`used` goes down between two of its samples; the span as anchored before D-3.11 restarts after the reset). No day-off rule: the trend is measured from consumption alone. On a slow window (rolling 7 days, monthly) one-point steps stay under `θ`: its hourly trend cannot be measured, and the arrows stay still.
 
 | # | Input (now 11:00) | Expected |
 |---|---|---|
@@ -239,18 +256,18 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 ### 3.11 Rating (consistency)
 
 **D-3.21 Daily delta** of a completed day: `x_end − x₀` of that day (pp), null when negative (reset in between, not attributable); the day's baseline when recorded, otherwise the previous day's last value. **Ideal share of the day** `s × u(day)`.
-**D-3.22 Rating**: over the last 7 or 30 completed days with an ideal share > 0 and a delta: per day `r = min(3, share / delta)` (3 when `delta = 0`), `avg = mean(r)`, stars `5` if `avg ≥ 1.5`, `4` if `≥ 1.1`, `3` if `≥ 0.9`, `2` if `≥ 0.6`, else `1`. Days off are excluded. **No rating** (null) when there is no usable day, **no consumption at all** on the rated days, or the window is rolling hours or without pacing. Today is never rated.
+**D-3.22 Rating (consistency)**: over the last 7 or 30 completed days with an ideal share > 0 and a delta: per day the deviation from the share `e = min(1, |delta − share| / share)` (so a day without use and a day at twice the share both give 1: the rating is **symmetric**, it no longer rewards saving, HYP#67), `avg = mean(e)`, stars `5` if `avg ≤ 0.10`, `4` if `≤ 0.25`, `3` if `≤ 0.50`, `2` if `≤ 0.75`, else `1`. Days off are excluded. **No rating** (null) when there is no usable day, **no consumption at all** on the rated days, or the window is rolling hours or without pacing. Today is never rated.
 
 | # | Input | Expected |
 |---|---|---|
-| R-1 | share 4.55; deltas 2.0, 4.55, 9.1 | ratios 2.275, 1, 0.5; avg 1.26 → **4 stars** |
+| R-1 | share 4.55; deltas 2.0, 4.55, 9.1 | deviations 0.56, 0, 1; avg 0.52 → **2 stars** (4 before HYP#67, which rewarded the saving) |
 | R-2 | deltas 0, 0 | no rating (nothing consumed) |
-| R-3 | deltas 0, 1.0 (share 4.55) | ratios 3, 3 (capped) → avg 3, 5 stars |
-| R-4 | a reset day (delta null) among two normal days | the reset day is ignored |
-| R-5 | avg 1.5 / 1.1 / 0.9 / 0.6 / 0.59 | 5 / 4 / 3 / 2 / 1 stars |
+| R-3 | deltas 0, 1.0 (share 4.55) | deviations 1, 0.78 → avg 0.89, 1 star |
+| R-4 | a reset day (delta null) among two days on the share | the reset day is ignored: avg 0, 5 stars |
+| R-5 | avg 0.10 / 0.25 / 0.50 / 0.75 / 0.76 | 5 / 4 / 3 / 2 / 1 stars |
 | R-6 | a Saturday with use 3.0 | excluded (share 0) |
-
-(#67 replaces the efficiency index and the stars with a new reading of consistency; this table describes what is shown today and is the place to put the new definition's cases.)
+| R-10 | share 10; deltas 9, 11, 10, 12, 8 | deviations 0.1, 0.1, 0, 0.2, 0.2; avg 0.12 → **4 stars** |
+| R-11 | share 4.55; deltas 0 and 13.65 (three times the share) | both deviations capped at 1: as far from the ideal under as over |
 
 ### 3.12 Chart, peak/average, streak
 
@@ -285,7 +302,7 @@ Projection and autonomy rest on `E` working units; below **2** they are flagged 
 | P-3 | S on 10-01 09:00, x = 0 | E = 0, p null, proj = 0, a = ∞ (hidden), preliminary |
 | P-4 | S, x = 100 | a = 0 |
 | P-5 | S, x = 0.05 | efficiency index null (< 0.1) |
-| P-6 | S, x = 60 | efficiency index = 4.545 / 4.486 = **1.01** |
+| P-6 | S, x = 60 | efficiency index = 4.545 / 4.486 = **1.01**; pace percent π = 100 × 60 / 60.80 = **98.7** |
 | P-7 | S, x = 103 | p = 7.70, proj = 169.4 (uncapped); verdict exhausted wins |
 
 ### 3.14 Tips
@@ -295,7 +312,7 @@ A tip is **data** (`{ key, params }`); the candidates are those whose condition 
 | Key | Condition | Params |
 |---|---|---|
 | `autonomy` | not preliminary, `x < 100`, `0 < a < R` (finite), and the displayed reduction is **between 1 % and 99 %** | `a`, `R`, `reduction = (1 − a / R) × 100` |
-| `rating` | stars ≥ 4 | stars, avg |
+| `unused` | not preliminary, `x < 100`, a projection (§3.5, not rolling hours) under **95** | `unused = 100 − proj` (HYP#67: replaces the `rating` tip, which praised saving next to a red projection) |
 | `nearReset` / `nearResetToday` | days to reset ≤ 2 (< 1 → *today*, matching the text "less than a day"; the TypeScript code uses calendar days = 0) and `x ≥ 70` | days, `x` |
 | `cause` | consumption cause is clear (§3.15) | percentages, days |
 
@@ -305,7 +322,10 @@ A tip is **data** (`{ key, params }`); the candidates are those whose condition 
 | TP-2 | a = 0 (x = 100) | no `autonomy` tip (§8, #73) |
 | TP-3 | a = 0.04, R = 8.6 (reduction 99.5 → 100) | no `autonomy` tip |
 | TP-4 | a = 8.58, R = 8.6 (reduction 0.23 → 0) | no `autonomy` tip |
-| TP-5 | stars 3 | no `rating` tip |
+| TP-5 | proj 94 | `unused`, 6 % |
+| TP-10 | proj 95 | no `unused` tip |
+| TP-11 | preliminary, proj 50 | no `unused` tip |
+| TP-12 | proj 109.8, 5 stars (the case of HYP#67) | no `unused` tip, no praise of the rating |
 | TP-6 | x = 72, 2 days / 0 days to reset | `nearReset` / `nearResetToday` |
 | TP-7 | x = 69, 1 day to reset | no tip |
 | TP-8 | preliminary | no `autonomy` tip |
@@ -343,14 +363,66 @@ The period end is, in order: the window's `resetsAt`, the provider's `subscripti
 
 ### 3.17 Notifications
 
+Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notification (`x ≥ 80`): they warn when the pace leads past the quota before the reset, and when a good part of it would go unused. The thresholds are fixed constants, not settings.
+
+**D-3.31 Over-use**: `Π` is the projection of a day-based window (D-3.9), **not preliminary** (§3.13), or the projection at reset of a rolling-hours window (D-3.20) with its reset still ahead. Defined when `x < 100` and `Π ≥ 115`; its **step** is `k = ⌊(Π − 115) / 10⌋` (0 from 115, 1 from 125, 2 from 135…). Without it (under 115, exhausted, preliminary, no reset ahead) there is no over-use.
+**D-3.32 Run-out moment** of an over-use: on a rolling-hours window `now + autonomyHours` (D-3.20); on a day-based window the **local day** on which the working units from now, counted day by day (what is left of today, then each day's unit, D-2.2), first reach the autonomy `a` (D-3.10). `Π > 100` gives `a < R`, so that day comes before the reset.
+**D-3.33 Under-use**: a day-based window, not preliminary, with `E / N ≥ 0.75` (three quarters of the working units of the period gone, D-2.2) and `Π < 80`: `unused = 100 − Π`, `left = 100 − x`. Never on a rolling-hours window: without a working-hours filter it would fire every few hours, at night too.
+**D-3.34 Almost out**: any window with `98 ≤ x < 100`, rolling hours included, preliminary or not: the last warning before the quota ends, with time to stop at a good point. At 100 it would say nothing new.
+
+| # | Input | Expected |
+|---|---|---|
+| OU-1 | day-based, x = 60, Π = 114.99 | no over-use |
+| OU-2 | day-based, x = 60, Π = 115 | step **0** |
+| OU-3 | day-based, x = 60, Π = 124.99 | step 0 |
+| OU-4 | day-based, x = 60, Π = 125 | step **1** |
+| OU-5 | day-based, x = 60, Π = 137 | step 2 |
+| OU-6 | day-based, x = 30, Π = 130, preliminary | no over-use |
+| OU-7 | day-based, x = 100, Π = 140 | no over-use (exhausted) |
+| OU-8 | rolling hours, x = 60, v = 20 pp/h, 3 h to the reset | projectedAtReset = 120, step 0, runs out in **2 h** |
+| OU-9 | rolling hours, reset passed | no over-use |
+| RO-1 | Mon–Fri 1, Sat–Sun 0; Tuesday, 0.5 of today left; a = 1.2 | runs out **Wednesday** (0.5 + 1 = 1.5 ≥ 1.2) |
+| RO-2 | as RO-1, a = 0.3 | runs out **today** |
+| RO-3 | Mon–Fri 1; Friday, 0.4 left; a = 0.9 | runs out **Monday** (the weekend counts 0) |
+| RO-4 | as RO-1, a = 0.5 | runs out **today** (reaching `a` exactly counts) |
+| UU-1 | day-based, E/N = 0.74, Π = 60 | no under-use |
+| UU-2 | day-based, E/N = 0.75, x = 50, Π = 79 | under-use: unused **21**, left **50** |
+| UU-3 | day-based, E/N = 0.80, Π = 80 | no under-use |
+| UU-4 | day-based, E/N = 0.90, Π = 60, preliminary | no under-use |
+| UU-5 | rolling hours, 80 % of the window gone, projectedAtReset 40 | no under-use |
+| AO-1 | x = 97.99 | not almost out |
+| AO-2 | x = 98 | almost out |
+| AO-3 | rolling hours, x = 99.5 | almost out |
+| AO-4 | x = 100 | not almost out (exhausted) |
+
+**Level** (Settings, saved by the core): **Off** (none), **Excess only** (over-use, almost out and today's pace), **All** (default: also under-use). A store without the level, as the threshold left it, reads **All**.
+
 | Notification | Condition | Frequency |
 |---|---|---|
-| Threshold | any window of the account has `x ≥ threshold` (default 80; 79.99 no) | once per day per account |
-| Pace | any paced window has `used_today > 1.5 × B`, `B > 0` | once per day per account |
+| Over-use | a window has an over-use (D-3.31): "at the current pace {account} · {window} runs out on {run-out}, before the reset on {reset}" | a step higher than the last one notified for the same window and period; on a day-based window at most once a day, on a rolling-hours window every step; under 115 the window starts over |
+| Under-use | a window has an under-use (D-3.33), level All: "{account} · {window}: {left}% still available, at this pace about {unused}% will go unused" | once per window and period |
+| Almost out | a window is almost out (D-3.34), level Excess only or All: "{account} · {window} is at {used}%: the quota is almost over. Stop at a good point and, if needed, have a prompt prepared to carry on the session another way." | once per window and period |
+| Today's pace | any paced window has `used_today > 1.5 × B`, `B > 0` (D-3.17) | once per day per account |
+
+| # | Sequence (one window, one period) | Notified |
+|---|---|---|
+| NF-1 | day 1: step 0 | step 0 |
+| NF-2 | day 1: step 0, later step 0 again | step 0 once |
+| NF-3 | day 1: step 0, later step 1 | step 0 only (once a day); day 2 step 1: yes |
+| NF-4 | day 1: step 1 notified; day 2: under 115; day 3: step 0 | day 1 step 1, day 3 step 0 (starts over) |
+| NF-5 | rolling hours: step 0 at 10:00, step 1 at 10:30, step 1 at 11:00 | 10:00, 10:30 |
+| NF-6 | rolling hours: step 0 notified, then a new window (another reset), step 0 | both |
+| NF-7 | under-use on day 22, again on day 23 | day 22 only |
+| NF-8 | level Excess only: under-use | none |
+| NF-9 | level Off: over-use, under-use, today's pace | none |
+| NF-10 | almost out at 98, again at 99 | at 98 only |
+| NF-11 | almost out, then a new period (another reset), almost out | both |
 
 ### 3.18 Colours
 
-Main value and projection: orange 5 pp below the threshold, red from the threshold (no colour while preliminary). Today's used/budget: orange from `threshold %` of the budget, red above 100 % of it. Chart bar: red when `overBudget`. All from the same quantities as above, never from separately rounded copies.
+**Pace scale** (HYP#65, epic HYP#63): the main value and the projection are coloured by their distance from the ideal, `d = value − ideal` (pp), in both directions: white (the neutral text colour) at `d = 0`, then gradually orange and red over the ideal, full red at `d ≥ 5`; blue and violet under it, full violet at `d ≤ −5` (for example `d = 2.5` is half way to red, `d = −2.5` half way to violet, `d = 7` full red). The ideal is `x*` (D-3.29) for the main value, 100 for the projection (D-3.9; no colour while preliminary) and for the projection at reset of a rolling-hours window (D-3.20). Without an ideal the value is not coloured. A subtle marker on the main bar shows `x*`, with its value in the tooltip. Colour is never the only signal: values and texts stay.
+
+Today's used/budget: orange from 80 % of the budget (a fixed constant since HYP#68, no longer the notification threshold), red above 100 % of it. Chart bar: red when `overBudget`. All from the same quantities as above, never from separately rounded copies.
 
 ---
 
@@ -412,7 +484,8 @@ What is persisted, who writes it, when, at what precision. Everything else in th
 | `dayStartUsed` rule | previous day's last value if inside the period and not dropped by more than 1 pp; 0 if the period started after it or a reset happened; with no history 0 when the period started today, else the current value | `updateDailyPoint` (pure) through the same writer | at creation of the day's point | full precision (exact) | B, used_today, activity span |
 | `history.recentSamples` | timestamped `used` per account and window | the refresh (`recordRecentSample`) | only a **freshly fetched** value | full precision (exact) | instant pace and trend, activity span |
 | `history.lastGood` | last successful raw response per account | the fetch path | on a successful fetch | exact | shown as stale when a fetch fails |
-| `meta.notifiedToday` | `<account>:threshold:<day>`, `<account>:pace:<day>` flags | the notification step | when a notification fires | — | the same step; only today's flags are kept |
+| `meta.notifiedToday` | `<account>:pace:<day>` flags | the notification step | when a notification fires | — | the same step; only today's flags are kept |
+| `meta.paceNotices` | per account, window and reset: the last over-use step notified and its day, whether the under-use and the almost-out warning were notified (HYP#68) | the notification step | when an over-use or under-use notification fires; a window under 115 loses its step | — | the same step; an entry is dropped once its reset has passed |
 | Account settings | schedule, manual renewal day, host, … | Settings, through the service (`PUT /api/v1/settings`, #337) | on user save | — | every computation |
 | Local insights cache | tokens per day, first session of the day | the Go core (`aipermiler-core insights claude`) | at most every few minutes | — | yield, cause, activity span |
 
@@ -431,7 +504,9 @@ Rules: a computation **reads** state and never writes it; the snapshot sent to t
 | #72 | the gauge target reached 331 %/h near the reset (remaining quota over a handful of working hours) | **G-12**, E2 | T = 0.57 (the even share), not 331; C = 331 is the ceiling only |
 | #73 | the advice asked for "a pace 100 % lower" on an exhausted quota | **TP-2**, TP-3, E3 | no tip |
 | HYP#78 | a rolling 7-day window was shifted to midnight: the first hour counted as a whole day and the last 23 hours were dropped | **T-15**: Wed 14/10 23:00 → Wed 21/10 23:00 local; now Sat 17/10 18:38, schedule disabled | elapsed **2.82** days, remaining **4.18**, replacing 3.78 / 3.22; full precision 4058/1440 and 6022/1440 |
-| #67 | efficiency index and stars replaced shortly after being introduced | R-1…R-6, P-6 | redefined by #67 against this table |
+| #67 | efficiency index read backwards, stars rewarding saving, a rating tip next to a red projection | R-1…R-11, P-6, TP-5, TP-12 | pace percent (D-3.30), symmetric consistency (D-3.22), `unused` tip |
+| HYP#68 | the fixed 80 % notification warned late or never (31 % of the week after one 18 % day, the 5-hour window exhausted unnoticed) and never said a quota would go unused | OU-1…OU-9, RO-1…RO-4, UU-1…UU-5, AO-1…AO-4, NF-1…NF-11 | over-use from projection 115 in steps of 10, with the run-out moment; a last warning at 98 %; under-use once per period |
+| #361 | after a 5-hour window reset the instant pace read 0 for about an hour while consumption went on (anchor before the reset, negative delta clamped to 0) | **G-5**, G-14…G-17 | the pace restarts from the first sample after the reset; null until it has a second sample 5 minutes away |
 
 ---
 
@@ -453,6 +528,8 @@ Found while writing the model; each becomes a failing case and an item of the re
 12. **Peak and average with one completed day**: `deltaStats` shows them from a single day, C-8 hides them (one day says nothing more than its own value). Found by the parity comparison (#325). — fixed (#165): the Go `advice.Summarize` follows C-8; The app shows the Go value since #341; `budget.ts` stays only for the parity script.
 13. **Rating from rounded values**: `efficiencyRating` takes the daily deltas and shares rounded to 0.01 (`dailyDeltas`), then averages their ratios (I-4): `avgRatio` differs in the second decimal and a star can flip at an edge. Found by the parity comparison (#325). — fixed (#165): the Go `advice.Rate` works on exact values; The app shows the Go value since #341; `budget.ts` stays only for the parity script.
 14. **Recent pace over whole local days on rolling windows**: `recentPacePerUnit` gives the day a rolling window started a whole unit and also counts days before its start, so one hour of the first day with no use pulls the recent pace down (HYP#78: RP-1 gives 7 instead of 10.29, RP-2 4.67 instead of 8.64). Implemented in the Go `pace` package (D-3.7); The app shows the Go value since #341; `budget.ts` stays only for the parity script. The other side, intended: right after a rolling reset the previous window's days no longer damp the pace, so until two days inside the window are complete projection and autonomy rest on the period average alone (the verdict and tips are preliminary meanwhile, E < 2). — fixed (#78)
+15. **Instant pace after a reset**: `instantaneousRate` clamps the negative delta to 0, so the pace reads 0 for about an hour after every reset of a 5-hour window (G-5 gives 0 instead of 3). Implemented in the Go `pace` package (D-3.11); The app shows the Go value since #341; `budget.ts` stays only for the parity script. — fixed (#361)
+16. **Pace percent, consistency, `unused` tip** (HYP#67): `budget.ts` keeps the efficiency index, the old rating that rewarded saving and the `rating` tip; the parity scenarios list their rating difference. The app shows the Go values; `budget.ts` stays only for the parity script. — intended (#67)
 
 ---
 

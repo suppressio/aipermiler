@@ -18,7 +18,8 @@ import type { AipermilerBridge } from '../types/ipc';
 import { windowLabel } from './windowLabel.js';
 import { accountStatusLabel } from './accountStatus.js';
 import { byId } from './dom.js';
-import { applySeverity, severityLevel, todaySeverity } from './severity.js';
+import { applySeverity, todaySeverity } from './severity.js';
+import { applyPaceTone, markerPosition, paceTone } from './paceScale.js';
 import { GAUGE_TARGET_POSITION, GAUGE_TICK_RATIOS, gaugeLabelParts, gaugePosition } from './gauge.js';
 import { localDateKey, parseDateKey } from './dates.js';
 import { showAutonomy, showPeakAvg, showStreak } from './visibility.js';
@@ -196,11 +197,9 @@ function budgetNormalizedUtilization(win: QuotaWindow): number | null {
   return null;
 }
 
-// Red threshold of percent-of-quota values (issue #13): the notification threshold, so
-// colour and notification agree; the default before settings are loaded.
-function warningThreshold(): number {
-  return state.settings?.ui.notificationThresholdPercent ?? 80;
-}
+// Orange threshold of today's used/budget (issue #13): a fixed 80% of the budget since
+// the notifications follow the pace (HYP#68, docs/PACING.md §3.18).
+const WARNING_THRESHOLD = 80;
 
 function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return '--%';
@@ -210,18 +209,6 @@ function formatPercent(value: number | null | undefined): string {
 // Same as budget.NEGLIGIBLE_UTILIZATION (the renderer tsconfig is isolated).
 const NEGLIGIBLE_UTILIZATION = 0.1;
 
-function formatEfficiency(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '--';
-  return formatNumber(value, 2);
-}
-
-// The raw efficiencyIndex value (e.g. "1.75") is not self-explanatory (user
-// feedback). >= 1 = consuming less than the ideal pace (good), < 1 = more than
-// sustainable (risk) — see budget.efficiencyIndex.
-function formatEfficiencyHint(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '';
-  return value >= 1 ? t('widget.metric.efficiencyBelow') : t('widget.metric.efficiencyAbove');
-}
 
 // Hours and minutes ("1 h 36 min"), for windows of a few hours (budget.hourlyOutlook).
 function formatHours(hours: number): string {
@@ -259,7 +246,7 @@ function formatTip(tip: DailyTip, win: QuotaWindow, provider: ProviderId): strin
   switch (tip.key) {
     case 'none': return '';
     case 'autonomy': return t('tips.autonomy', params);
-    case 'rating': return t('tips.rating', params);
+    case 'unused': return t('tips.unused', params);
     case 'nearReset': return t('tips.nearReset', params);
     case 'nearResetToday': return t('tips.nearResetToday', params);
     case 'cause': return t('tips.cause', params);
@@ -312,7 +299,7 @@ function renderTodayBudget(winSnap: QuotaWindowSnapshot | undefined): void {
   }
   valueEl.textContent = `${formatPercent(today.usedToday)} / ${formatPercent(today.budget)}`;
   // Red only over budget, orange from the alert threshold of it (renderer/severity.ts).
-  applySeverity(valueEl, todaySeverity(today.usedToday, today.budget, warningThreshold()));
+  applySeverity(valueEl, todaySeverity(today.usedToday, today.budget, WARNING_THRESHOLD));
   const diff = today.budget - today.usedToday;
   if (diff < 0) {
     hints.push(t('widget.metric.todayOver', { value: formatPercent(-diff) }));
@@ -572,13 +559,13 @@ function starIcon(filled: boolean): SVGSVGElement {
   return svg;
 }
 
-// Star rating (winSnap.efficiencyRating): how consistently usage stayed close to
-// the ideal pace over `chartDays` (7 or 30, the same view as the chart — see
-// budget.efficiencyRating). Kept next to "Efficiency index" in index.html: same
-// concept on a different horizon (user feedback).
-function renderEfficiencyRating(winSnap: QuotaWindowSnapshot | undefined, chartDays: number): void {
-  const starsContainer = byId('efficiency-rating-stars', HTMLDivElement);
-  const labelEl = byId('efficiency-rating-label', HTMLSpanElement);
+// Consistency stars (winSnap.efficiencyRating, D-3.22, HYP#67): how close each working
+// day stayed to its share over `chartDays` (7 or 30, the same view as the chart),
+// symmetric: fewer stars both over and under. Next to the pace (index.html): the same
+// concept on a different horizon.
+function renderConsistency(winSnap: QuotaWindowSnapshot | undefined, chartDays: number): void {
+  const starsContainer = byId('consistency-stars', HTMLDivElement);
+  const labelEl = byId('consistency-label', HTMLSpanElement);
   starsContainer.innerHTML = '';
   starsContainer.removeAttribute('title');
 
@@ -595,7 +582,7 @@ function renderEfficiencyRating(winSnap: QuotaWindowSnapshot | undefined, chartD
   }
 
   labelEl.textContent = t('widget.rating.label', { days: chartDays });
-  starsContainer.title = t('widget.rating.avgRatio', { ratio: formatNumber(rating.avgRatio, 2) });
+  starsContainer.title = t('widget.rating.deviation', { percent: formatPercent(rating.avgRatio * 100) });
   for (let i = 1; i <= 5; i++) starsContainer.appendChild(starIcon(i <= rating.stars));
 }
 
@@ -783,10 +770,20 @@ function renderWindowList(account: AccountSnapshot): void {
     bar.className = 'window-row-bar';
     const fill = document.createElement('span');
     fill.style.width = `${Math.max(0, Math.min(100, utilization ?? 0))}%`;
-    // An at-risk/exhausted verdict keeps its red bar even below the threshold.
+    // An at-risk/exhausted verdict keeps its red bar whatever the pace; otherwise the bar
+    // is coloured by its distance from the ideal, marked by a tick (HYP#65).
     const alarmed = winSnap.verdict.kind === 'at-risk' || winSnap.verdict.kind === 'exhausted';
-    applySeverity(fill, alarmed ? 'warning' : severityLevel(utilization, warningThreshold()));
+    applyPaceTone(fill, alarmed ? null : paceTone(utilization, winSnap.idealUsed));
+    if (alarmed) applySeverity(fill, 'warning');
     bar.appendChild(fill);
+    const ideal = markerPosition(winSnap.idealUsed);
+    if (ideal !== null) {
+      const tick = document.createElement('i');
+      tick.className = 'window-row-ideal';
+      tick.style.left = `${String(ideal)}%`;
+      bar.appendChild(tick);
+      bar.title = t('widget.idealToday', { value: formatPercent(winSnap.idealUsed) });
+    }
     const pct = document.createElement('span');
     pct.className = 'window-row-pct';
     pct.textContent = formatPercent(utilization);
@@ -834,7 +831,7 @@ function setMetricVisible(id: string, visible: boolean): void {
 
 function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
   const hourly = winSnap?.hourly ?? null;
-  for (const id of ['metric-today', 'metric-efficiency']) setMetricVisible(id, hourly === null);
+  for (const id of ['metric-today', 'metric-pace', 'consistency-stars']) setMetricVisible(id, hourly === null);
   // Peak/average and streak only once they say something (renderer/visibility.ts).
   const stats = winSnap?.deltaStats;
   const todayKey = localDateKey(new Date());
@@ -855,7 +852,7 @@ function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
     setLabel('metric-projected-label', 'widget.metric.projectedAtReset');
     setLabel('metric-days-left-label', 'widget.metric.resetIn');
     projected.textContent = formatPercent(hourly.projectedAtReset);
-    applySeverity(projected, severityLevel(hourly.projectedAtReset, warningThreshold()));
+    applyPaceTone(projected, paceTone(hourly.projectedAtReset, 100));
     byId('metric-days-left').textContent = formatHours(hourly.hoursLeft);
     // Autonomy only when it runs out before the reset (renderer/visibility.ts).
     setMetricVisible('metric-autonomy', showAutonomy(hourly.autonomyHours, hourly.hoursLeft));
@@ -867,9 +864,10 @@ function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
   setLabel('metric-projected-label', 'widget.metric.projected');
   setLabel('metric-days-left-label', 'widget.metric.daysLeft');
   projected.textContent = formatPercent(winSnap?.projectedUsage ?? null);
-  // No warning colour on a preliminary projection: it extrapolates the first day(s) to
-  // the whole period and would outshout the verdict (the value stays visible).
-  applySeverity(projected, winSnap?.preliminary ? 'none' : severityLevel(winSnap?.projectedUsage, warningThreshold()));
+  // No colour on a preliminary projection: it extrapolates the first day(s) to the
+  // whole period and would outshout the verdict (the value stays visible). The ideal is
+  // 100%: the whole quota used by the reset (HYP#65).
+  applyPaceTone(projected, winSnap?.preliminary ? null : paceTone(winSnap?.projectedUsage, 100));
   // Projection and autonomy extrapolated from less than two working days.
   const preliminaryHint = winSnap?.preliminary ? t('widget.metric.preliminary') : '';
   byId('metric-projected-hint').textContent = preliminaryHint;
@@ -910,7 +908,7 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
     byId('current-label').textContent = t('widget.noAccount');
     delete byId('current-label').dataset.account;
     renderInstantGauge(undefined);
-    renderEfficiencyRating(undefined, chartDays);
+    renderConsistency(undefined, chartDays);
     renderLocalInsights(undefined);
     setTipsVisible(true);
     byId('tips-text').textContent = t('widget.tips.waiting');
@@ -930,7 +928,10 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
   byId('current-value').classList.toggle('stale', account.stale === true);
   alarmed = account.windows.some((entry) => entry.verdict.kind === 'at-risk' || entry.verdict.kind === 'exhausted');
   syncMotion();
-  applySeverity(byId('current-value'), severityLevel(utilization, warningThreshold()));
+  // Coloured by the distance from where the used quota would be now (HYP#65).
+  const currentValue = byId('current-value');
+  applyPaceTone(currentValue, paceTone(utilization, winSnap?.idealUsed));
+  currentValue.title = winSnap?.idealUsed == null ? '' : t('widget.idealToday', { value: formatPercent(winSnap.idealUsed) });
   const countLabel = byId('current-count', HTMLDivElement);
   const absoluteCount = absoluteCountLabel(win, account.provider);
   countLabel.textContent = absoluteCount ?? '';
@@ -949,16 +950,20 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
   byId('current-label').dataset.account = account.label;
 
   renderInstantGauge(winSnap);
-  renderEfficiencyRating(winSnap, chartDays);
+  renderConsistency(winSnap, chartDays);
   renderLocalInsights(account);
   renderTokenYield(winSnap);
 
-  byId('metric-efficiency').textContent = formatEfficiency(winSnap?.efficiencyIndex ?? null);
-  // budget.efficiencyIndex is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
+  // The pace percent (D-3.30, HYP#67): 100 on the ideal, on the pace scale around it.
+  const pacePercent = winSnap?.pacePercent ?? null;
+  const paceEl = byId('metric-pace');
+  paceEl.textContent = pacePercent === null ? '--' : `${formatNumber(pacePercent, 0)}%`;
+  applyPaceTone(paceEl, paceTone(pacePercent, 100));
+  // The pace is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
   const negligible = winSnap?.redistribution != null && utilization !== null && utilization < NEGLIGIBLE_UTILIZATION;
-  byId('metric-efficiency-hint').textContent = negligible
-    ? t('widget.metric.efficiencyNegligible')
-    : formatEfficiencyHint(winSnap?.efficiencyIndex ?? null);
+  byId('metric-pace-hint').textContent = negligible
+    ? t('widget.metric.paceNegligible')
+    : pacePercent === null ? '' : t('widget.metric.paceHint');
   renderTodayBudget(winSnap);
   renderPeriodMetrics(winSnap);
 
@@ -1043,7 +1048,6 @@ async function init(): Promise<void> {
   // on top from Settings/tray, language) — see preload.ts/main.ts, settings:update.
   window.aipermiler.onSettingsUpdate((updated) => {
     const languageChanged = updated.ui.language !== state.settings?.ui.language;
-    const thresholdChanged = updated.ui.notificationThresholdPercent !== state.settings?.ui.notificationThresholdPercent;
     state.settings = updated;
     syncMotion();
     const account = state.latestSnapshot ? selectAccount(state.latestSnapshot) : undefined;
@@ -1054,8 +1058,6 @@ async function init(): Promise<void> {
       applyLanguage(updated);
       updateCompactButton(document.body.classList.contains('compact'));
     }
-    // The warning colours follow the notification threshold (renderer/severity.ts).
-    else if (thresholdChanged && state.latestSnapshot) renderSnapshot(state.latestSnapshot);
   });
   requestRefresh();
 }

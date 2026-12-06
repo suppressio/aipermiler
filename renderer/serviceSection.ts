@@ -81,7 +81,7 @@ export function serviceBanner(reason: UsageSourceReason, control: ServiceControl
 // The core's part of the settings: the accounts and two fields inside `ui` (#337).
 interface CoreShaped {
   accounts: unknown;
-  ui: { refreshIntervalMinutes: number; notificationThresholdPercent: number };
+  ui: { refreshIntervalMinutes: number; notifications: string };
 }
 
 /**
@@ -91,7 +91,7 @@ interface CoreShaped {
  */
 export function mergeAfterServiceChange<T extends CoreShaped>(draft: T, fresh: T): T {
   const merged = { ...draft, accounts: fresh.accounts };
-  merged.ui = { ...draft.ui, refreshIntervalMinutes: fresh.ui.refreshIntervalMinutes, notificationThresholdPercent: fresh.ui.notificationThresholdPercent };
+  merged.ui = { ...draft.ui, refreshIntervalMinutes: fresh.ui.refreshIntervalMinutes, notifications: fresh.ui.notifications };
   return merged;
 }
 
@@ -99,5 +99,5 @@ export function mergeAfterServiceChange<T extends CoreShaped>(draft: T, fresh: T
 export function coreDraftDirty<T extends CoreShaped>(draft: T, saved: T): boolean {
   return JSON.stringify(draft.accounts) !== JSON.stringify(saved.accounts)
     || draft.ui.refreshIntervalMinutes !== saved.ui.refreshIntervalMinutes
-    || draft.ui.notificationThresholdPercent !== saved.ui.notificationThresholdPercent;
+    || draft.ui.notifications !== saved.ui.notifications;
 }

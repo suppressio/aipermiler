@@ -13,9 +13,10 @@ import (
 
 // The account commands of the CLI (`token set|delete`, `login`), run for the
 // service's account endpoints (#285) like the reads: as a child of the same
-// binary. Secrets (the token, the OAuth client secret) go to the child's
-// stdin, never its arguments; the child alone talks to GitHub and the keyring
-// (#179), so the token GitHub hands out at login never reaches this process.
+// binary. Secrets (the token, the GLM key, the OAuth client secret) go to the
+// child's stdin, never its arguments; the child alone talks to GitHub, z.ai and
+// the keyring (#179, #390), so the token GitHub hands out at login never reaches
+// this process.
 
 const (
 	// DefaultTokenTimeout is the CLI's own default for `token`.
@@ -97,14 +98,16 @@ func (f CLIFetcher) Login(ctx context.Context, account store.Account, req LoginR
 	return accountDocument(out, result, "username")
 }
 
-// accountArgs are the CLI arguments of an account command: the account and
-// its host, the only flags the keyring entry and GitHub's address depend on.
+// accountArgs are the CLI arguments of an account command: the account, the
+// flag the keyring entry depends on, and Copilot's host. Tokens are Copilot's
+// and GLM's (#390); the login is Copilot's only.
 func accountArgs(account store.Account, timeout time.Duration, command ...string) ([]string, error) {
-	if account.Provider != "copilot" {
-		return nil, fmt.Errorf("provider %q has no account commands", account.Provider)
+	copilot := account.Provider == "copilot"
+	if !copilot && (account.Provider != "glm" || command[0] != "token") {
+		return nil, fmt.Errorf("provider %q has no %s command", account.Provider, command[0])
 	}
 	args := append(append([]string{}, command...), account.Provider, "--json", "--timeout", timeout.String(), "--account", account.ID)
-	if account.Host != "" {
+	if copilot && account.Host != "" {
 		args = append(args, "--host", account.Host)
 	}
 	return args, nil

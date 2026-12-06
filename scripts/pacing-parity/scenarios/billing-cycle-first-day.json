@@ -48,6 +48,13 @@
         "windows[0].stats.avg"
       ],
       "ref": "§9.12"
+    },
+    {
+      "paths": [
+        "windows[0].rating.stars",
+        "windows[0].rating.avgRatio"
+      ],
+      "ref": "§9.16"
     }
   ]
 }

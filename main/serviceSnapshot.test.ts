@@ -74,6 +74,8 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.equal(fiveHour.sustainableRate, 20);
   // The ceiling stays apart as a limit (#72).
   assert.equal(fiveHour.ceiling, 35);
+  // Where the used quota would be now (D-3.29): the ideal of the main value's colour (#65).
+  assert.equal(fiveHour.idealUsed, 60);
   assert.deepEqual(fiveHour.verdict, { kind: 'on-track' });
   // The instant trend (D-3.28) drives the gauge arrows (#304).
   assert.equal(fiveHour.trend, 'accelerating');
@@ -83,6 +85,7 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.deepEqual(weekly.redistribution, { perUnit: 13.714285714285714, idealPerUnit: 14.285714285714286, unitsLeft: 4.375 });
   assert.deepEqual(weekly.todayBudget, { budget: 16, usedToday: 10 });
   assert.equal(weekly.efficiencyIndex, 1.1607142857142858);
+  assert.equal(weekly.idealUsed, 46.42857142857143);
   assert.equal(weekly.estimatedAutonomyWorkingDays, 5.055555555555555);
   // Whole calendar days to the reset, as budget.daysUntilReset showed them (#376): the
   // core's 3.75 is in 24-hour days on a rolling window; R keeps its decimal.
@@ -92,9 +95,13 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.equal(account.daysUntilReset, weeklyDays);
   assert.equal(weekly.preliminary, false);
   assert.deepEqual(weekly.deltaStats, { peak: 15, avg: 10, streakUnderBudget: 3 });
-  assert.deepEqual(weekly.efficiencyRating, { stars: 5, avgRatio: 1.746031746031746 });
+  // The consistency (D-3.22, #67): the mean distance from the daily share, 0 on the ideal.
+  assert.deepEqual(weekly.efficiencyRating, { stars: 3, avgRatio: 0.3333333333333333 });
+  // The pace percent (D-3.30, #67): 100 / the efficiency index.
+  assert.equal(weekly.pacePercent, 86.15384615384615);
+  assert.equal(fiveHour.pacePercent, null);
   // The tip as the texts name its numbers, rounded as budget.ts did (#376).
-  assert.deepEqual(weekly.dailyTip, { key: 'rating', params: { avgRatio: 1.75, stars: 5 } });
+  assert.deepEqual(weekly.dailyTip, { key: 'unused', params: { unusedPercent: 15 } });
   assert.equal(weekly.chart.length, 9);
   assert.deepEqual(at(weekly.chart, 4), { date: '2026-11-02', delta: 10, fullShare: 14.285714285714286, dayUnit: 1, budget: 15.833333333333334, upcoming: false, overBudget: false });
   assert.equal(weekly.tokenYield, null);
@@ -104,6 +111,7 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   assert.deepEqual(premium.verdict, { kind: 'no-pacing' });
   assert.deepEqual(premium.dailyTip, { key: 'none', params: {} });
   assert.equal(premium.todayBudget, null);
+  assert.equal(premium.idealUsed, null);
   assert.equal(premium.daysUntilReset, daysUntilReset('2026-11-30T00:00:00Z', FIXTURE_NOW));
   assert.equal(extra.efficiencyRating, null);
 });
@@ -163,7 +171,7 @@ function tipOfWeekly(tip: unknown, resetsAt?: string): { key: string; params: Re
 test('#376: every tip the core sends fills every placeholder of its text, in EN and IT', () => {
   // The core's parameter names per tip, the contract its Go test checks.
   const contract = (JSON.parse(fixture('service/tip-params')) as { tips: Record<string, string[]> }).tips;
-  assert.deepEqual(Object.keys(contract).sort(), ['autonomy', 'cause', 'nearReset', 'nearResetToday', 'rating']);
+  assert.deepEqual(Object.keys(contract).sort(), ['autonomy', 'cause', 'nearReset', 'nearResetToday', 'unused']);
   for (const locale of ['en', 'it'] as const) {
     const texts = tipTexts(locale);
     for (const [key, names] of Object.entries(contract)) {
@@ -183,8 +191,10 @@ test('#376: every tip the core sends fills every placeholder of its text, in EN 
 test('#376: tip numbers are rounded as budget.ts did; days to reset are whole calendar days', () => {
   assert.deepEqual(tipOfWeekly({ key: 'autonomy', params: { autonomy: 2.4444, workingUnitsToReset: 3.75, reduction: 34.8148 } }),
     { key: 'autonomy', params: { autonomyDays: 2.4, daysToReset: 3.8, reductionPercent: 35 } });
-  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 4, average: 1.1234 } }),
-    { key: 'rating', params: { stars: 4, avgRatio: 1.12 } });
+  assert.deepEqual(tipOfWeekly({ key: 'unused', params: { unused: 15.4945 } }),
+    { key: 'unused', params: { unusedPercent: 15 } });
+  // A v0.6.10 service still sends the rating tip it gave before #67: no text, no tip.
+  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 4, average: 1.1234 } }), { key: 'none', params: {} });
   // The core's days are 24-hour days on a rolling window; the text says calendar days,
   // as the window's "days to reset" (counted in the local time zone, as budget.ts did).
   const in175 = '2026-11-06T08:55:00Z';
@@ -199,7 +209,7 @@ test('#376: tip numbers are rounded as budget.ts did; days to reset are whole ca
 
 test('#376: a tip without the numbers its text needs is no tip, never a raw placeholder', () => {
   assert.deepEqual(tipOfWeekly({ key: 'autonomy', params: { autonomyDays: 2, daysToReset: 3, reductionPercent: 30 } }), { key: 'none', params: {} });
-  assert.deepEqual(tipOfWeekly({ key: 'rating', params: { stars: 5 } }), { key: 'none', params: {} });
+  assert.deepEqual(tipOfWeekly({ key: 'unused', params: {} }), { key: 'none', params: {} });
 });
 
 test('#73 / E3: an exhausted window has no tip and the verdict says exhausted', () => {
@@ -266,6 +276,31 @@ test('Settings reads each account\'s last values from the last snapshot (renewal
 test('unknown fields of the snapshot are ignored (additive v1)', () => {
   const body = withWeekly((w) => { w.futureField = { a: 1 }; });
   assert.equal(parseServiceSnapshot(200, body, 'fake').pacing.windows.length, 4);
+});
+
+test('fields added after v0.6.10 may be missing: a service of that version still serves the snapshot', () => {
+  // The service runs on its own and can be older than the app (an update not yet
+  // restarted, a core installed apart): idealUsed (#65), pacePercent (#67), overuse
+  // and underuse (HYP#68) are then absent, read as unknown or none.
+  const body = withWeekly((w) => { delete w.idealUsed; delete w.pacePercent; delete w.overuse; delete w.underuse; delete w.almostOut; });
+  const w = at(parseServiceSnapshot(200, body, 'fake').pacing.windows, 1);
+  assert.equal(w.idealUsed, null);
+  assert.equal(w.pacePercent, null);
+  assert.equal(w.overuse, null);
+  assert.equal(w.underuse, null);
+  assert.equal(w.almostOut, false);
+});
+
+test('HYP#68: over-use and under-use reach the widget snapshot as the service sends them', () => {
+  const overuse = { step: 1, projection: 128.5, runsOutDay: '2026-11-06', runsOutAt: null };
+  const underuse = { unused: 21, left: 50 };
+  const body = withWeekly((w) => { w.overuse = overuse; w.underuse = underuse; w.almostOut = true; });
+  const parsed = at(parseServiceSnapshot(200, body, 'fake').pacing.windows, 1);
+  assert.deepEqual(parsed.overuse, overuse);
+  assert.deepEqual(parsed.underuse, underuse);
+  const mapped = at(accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, body, 'fake')).windows, 1);
+  assert.deepEqual([mapped.overuse, mapped.underuse, mapped.almostOut], [overuse, underuse, true]);
+  assert.throws(() => parseServiceSnapshot(200, withWeekly((w) => { w.overuse = { ...overuse, step: 'one' }; }), 'fake'));
 });
 
 test('without a service: raw values, no pacing, most used window first, serviceDown', () => {

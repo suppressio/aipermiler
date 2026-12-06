@@ -26,6 +26,8 @@ import type {
   ChartDay,
   DailyTip,
   HistorySettings,
+  PaceOveruse,
+  PaceUnderuse,
   ProviderId,
   QuotaWindow,
   QuotaWindowSnapshot,
@@ -48,9 +50,13 @@ export interface SnapshotWindow {
   daysToReset: number | null;
   workingUnitsToReset: number | null;
   efficiency: number | null;
+  pacePercent: number | null;
   usedToday: number | null;
   todayBudget: number | null;
   paceAlert: boolean;
+  overuse: PaceOveruse | null;
+  underuse: PaceUnderuse | null;
+  almostOut: boolean;
   redistribution: { perUnit: number; evenShare: number; units: number } | null;
   summary: { pace: number | null; projection: number | null; autonomy: number | null; preliminary: boolean } | null;
   hourly: { hoursLeft: number; projectedAtReset: number; autonomyHours: number | null } | null;
@@ -58,6 +64,7 @@ export interface SnapshotWindow {
   trend: SnapshotTrend;
   ceiling: number | null;
   target: number | null;
+  idealUsed: number | null;
   judgement: { verdict: SnapshotVerdict; reason: SnapshotReason; autonomyHours: number | null };
   chart: ChartDay[];
   stats: { peak: number | null; average: number | null; streak: number | null };
@@ -126,7 +133,7 @@ function list(value: unknown, what: string): unknown[] {
 const VERDICTS: readonly SnapshotVerdict[] = ['exhausted', 'at-risk', 'behind', 'on-track', 'ahead', 'no-pacing'];
 const REASONS = ['hourly', 'pace', 'ratio', 'autonomy', 'projection'] as const;
 const TRENDS = ['accelerating', 'slowing-down', 'steady'] as const;
-const TIP_KEYS: readonly DailyTip['key'][] = ['none', 'autonomy', 'rating', 'nearReset', 'nearResetToday', 'cause'];
+const TIP_KEYS: readonly DailyTip['key'][] = ['none', 'autonomy', 'unused', 'nearReset', 'nearResetToday', 'cause'];
 
 function parseChartDay(value: unknown, at: string): ChartDay {
   const d = record(value, at);
@@ -163,9 +170,23 @@ function parseWindow(value: unknown, at: string): SnapshotWindow {
     daysToReset: numOrNull(w.daysToReset, `${at}.daysToReset`),
     workingUnitsToReset: numOrNull(w.workingUnitsToReset, `${at}.workingUnitsToReset`),
     efficiency: numOrNull(w.efficiency, `${at}.efficiency`),
+    // Added after v0.6.10 (#67): absent from an older service, read as unknown.
+    pacePercent: w.pacePercent === undefined ? null : numOrNull(w.pacePercent, `${at}.pacePercent`),
     usedToday: numOrNull(w.usedToday, `${at}.usedToday`),
     todayBudget: numOrNull(w.todayBudget, `${at}.todayBudget`),
     paceAlert: bool(w.paceAlert, `${at}.paceAlert`),
+    // Added after v0.6.10 (HYP#68): absent from an older service, read as none.
+    overuse: w.overuse === undefined ? null : nullable(w.overuse, (o) => ({
+      step: num(o.step, `${at}.overuse.step`),
+      projection: num(o.projection, `${at}.overuse.projection`),
+      runsOutDay: o.runsOutDay === null ? null : str(o.runsOutDay, `${at}.overuse.runsOutDay`),
+      runsOutAt: o.runsOutAt === null ? null : str(o.runsOutAt, `${at}.overuse.runsOutAt`),
+    }), `${at}.overuse`),
+    underuse: w.underuse === undefined ? null : nullable(w.underuse, (u) => ({
+      unused: num(u.unused, `${at}.underuse.unused`),
+      left: num(u.left, `${at}.underuse.left`),
+    }), `${at}.underuse`),
+    almostOut: w.almostOut === undefined ? false : bool(w.almostOut, `${at}.almostOut`),
     redistribution: nullable(w.redistribution, (r) => ({
       perUnit: num(r.perUnit, `${at}.redistribution.perUnit`),
       evenShare: num(r.evenShare, `${at}.redistribution.evenShare`),
@@ -186,6 +207,9 @@ function parseWindow(value: unknown, at: string): SnapshotWindow {
     trend: w.trend === null ? null : oneOfOr(w.trend, TRENDS, null, `${at}.trend`),
     ceiling: numOrNull(w.ceiling, `${at}.ceiling`),
     target: numOrNull(w.target, `${at}.target`),
+    // Added after v0.6.10 (#65): a service of that version, still running or installed
+    // apart from the app, does not send it; absent reads as unknown, like a null.
+    idealUsed: w.idealUsed === undefined ? null : numOrNull(w.idealUsed, `${at}.idealUsed`),
     judgement: {
       verdict: oneOfOr(judgement.verdict, VERDICTS, 'no-pacing' as const, `${at}.judgement.verdict`),
       reason: judgement.reason === null ? null : oneOfOr(judgement.reason, REASONS, null, `${at}.judgement.reason`),
@@ -277,8 +301,8 @@ function tipOf(tip: DailyTip | null, wholeDays: number | null): DailyTip {
       return have('autonomy', 'workingUnitsToReset', 'reduction')
         ? { key: tip.key, params: { autonomyDays: round1(n('autonomy')), daysToReset: round1(n('workingUnitsToReset')), reductionPercent: Math.round(n('reduction')) } }
         : none;
-    case 'rating':
-      return have('stars', 'average') ? { key: tip.key, params: { stars: n('stars'), avgRatio: Math.round(n('average') * 100) / 100 } } : none;
+    case 'unused':
+      return have('unused') ? { key: tip.key, params: { unusedPercent: Math.round(n('unused')) } } : none;
     case 'nearReset':
     case 'nearResetToday':
       return have('days', 'used') && wholeDays !== null ? { key: tip.key, params: { days: wholeDays, utilization: round1(n('used')) } } : none;
@@ -310,6 +334,7 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
     deltaStats: { peak: w.stats.peak, avg: w.stats.average, streakUnderBudget: w.stats.streak },
     verdict: verdictOf(w),
     efficiencyIndex: w.efficiency,
+    pacePercent: w.pacePercent,
     projectedUsage: rollingHours ? w.hourly?.projectedAtReset ?? null : w.summary?.projection ?? null,
     // Rolling-hours windows are read in hours (`hourly`), not days.
     daysUntilReset: wholeDays,
@@ -317,6 +342,9 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
     estimatedAutonomyWorkingDays: w.summary?.autonomy ?? null,
     todayBudget: w.todayBudget !== null && w.usedToday !== null ? { budget: w.todayBudget, usedToday: w.usedToday } : null,
     paceAlert: w.paceAlert,
+    overuse: w.overuse,
+    underuse: w.underuse,
+    almostOut: w.almostOut,
     redistribution: w.redistribution ? { perUnit: w.redistribution.perUnit, idealPerUnit: w.redistribution.evenShare, unitsLeft: w.redistribution.units } : null,
     hourly: w.hourly ? { hoursLeft: w.hourly.hoursLeft, projectedAtReset: w.hourly.projectedAtReset, autonomyHours: w.hourly.autonomyHours } : null,
     preliminary: w.summary?.preliminary ?? false,
@@ -325,6 +353,7 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
     // The gauge's reference is the target T of D-3.13 (never above the ceiling).
     sustainableRate: w.target,
     ceiling: w.ceiling,
+    idealUsed: w.idealUsed,
     efficiencyRating: w.rating ? { stars: w.rating.stars, avgRatio: w.rating.average } : null,
     dailyTip: tipOf(w.tip, wholeDays),
     tokenYield: w.tokenYield,
@@ -394,12 +423,16 @@ export function accountWithoutPacing(identity: AccountIdentity, result: CoreUsag
     deltaStats: { peak: null, avg: null, streakUnderBudget: null },
     verdict: { kind: window.total !== null && window.used >= window.total ? 'exhausted' : 'no-pacing' },
     efficiencyIndex: null,
+    pacePercent: null,
     projectedUsage: null,
     daysUntilReset: null,
     workingDaysUntilReset: null,
     estimatedAutonomyWorkingDays: null,
     todayBudget: null,
     paceAlert: false,
+    overuse: null,
+    underuse: null,
+    almostOut: false,
     redistribution: null,
     hourly: null,
     preliminary: false,
@@ -407,6 +440,7 @@ export function accountWithoutPacing(identity: AccountIdentity, result: CoreUsag
     trend: null,
     sustainableRate: null,
     ceiling: null,
+    idealUsed: null,
     efficiencyRating: null,
     dailyTip: { key: 'none', params: {} },
     tokenYield: null,

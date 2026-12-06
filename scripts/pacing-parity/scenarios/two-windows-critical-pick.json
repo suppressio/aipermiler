@@ -75,6 +75,13 @@
         "windows[1].sustainableRate"
       ],
       "ref": "§9.8"
+    },
+    {
+      "paths": [
+        "windows[1].rating.stars",
+        "windows[1].rating.avgRatio"
+      ],
+      "ref": "§9.16"
     }
   ]
 }

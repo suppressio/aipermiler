@@ -50,15 +50,18 @@ export const en = {
   'widget.chart.today': 'Today',
 
   // --- Widget: metrics -------------------------------------------------------
-  'widget.metric.efficiency': 'Efficiency index',
-  'widget.metric.efficiencyBelow': 'below the ideal pace',
-  'widget.metric.efficiencyAbove': 'above the ideal pace',
-  'widget.metric.efficiencyNegligible': 'usage negligible so far',
+  'widget.metric.pace': 'Pace',
+  'widget.metric.paceHint': 'of the ideal pace',
+  'widget.metric.paceNegligible': 'usage negligible so far',
+  'widget.metric.paceHelp': 'Your average pace since the period started, as a share of the even pace that uses the whole quota by the reset: 100% is on pace, more is faster, less is slower.',
+  'widget.metric.consistency': 'Consistency',
+  'widget.metric.consistencyHelp': 'How close each recent working day stayed to its share of the quota: five stars near it every day, fewer both when over and when under.',
   'widget.metric.today': 'Today: used / budget',
   'widget.metric.todayHelp': "Today's consumption against today's budget: what was left this morning spread over the working days until renewal. Below: what is left now per working day, next to the even share of the period.",
   'widget.metric.todayLeft': '{value} left today',
   'widget.metric.todayOver': '{value} over budget',
   'widget.metric.todayQuota': '{perUnit}/working day redistributed (ideal {ideal})',
+  'widget.idealToday': 'Ideal today: {value}',
   'widget.metric.preliminary': 'preliminary estimate',
   'widget.metric.projected': 'Projection',
   'widget.metric.projectedAtReset': 'Projection at reset',
@@ -68,11 +71,11 @@ export const en = {
   'widget.metric.autonomy': 'Estimated autonomy',
   'widget.metric.peakAvg': 'Daily peak / average',
   'widget.metric.streak': 'Streak under budget',
-  'widget.rating.aria': 'Efficiency rating',
-  'widget.rating.label': 'Rating ({days}d)',
+  'widget.rating.aria': 'Consistency rating',
+  'widget.rating.label': 'last {days}d',
   'widget.rating.notApplicable': 'not applicable to such short windows',
   'widget.rating.insufficient': 'not enough data',
-  'widget.rating.avgRatio': 'Average ideal/actual ratio: {ratio}',
+  'widget.rating.deviation': 'Average distance from the daily share: {percent}',
 
   // --- Widget: tip of the day + local insights -------------------------------
   'widget.tips.title': 'Tip of the day',
@@ -91,7 +94,7 @@ export const en = {
 
   // --- Tips (budget.generateDailyTip keys) -----------------------------------
   'tips.autonomy': 'At the current pace {window} would last about {autonomyDays} working days, but {daysToReset} are left until renewal: you need a pace about {reductionPercent}% lower to make it.',
-  'tips.rating': 'Rating {stars}/5 on {window} over the last days (average ideal/actual ratio {avgRatio}): there is room for a longer session today.',
+  'tips.unused': 'At this pace about {unusedPercent}% of {window} will go unused by the reset: there is room for longer sessions.',
   'tips.nearReset': '{days} days left until {window} renews and you are already at {utilization}%: consider consolidating the remaining requests before the reset.',
   'tips.nearResetToday': 'Less than a day until {window} renews and you are already at {utilization}%: consider consolidating the remaining requests before the reset.',
   'tips.cause': 'On days when you use more {window} quota, {highPercent}% of tokens are produced with context over 150k (vs {lowPercent}% on other days, over {days} days): reducing context (/clear between tasks, /compact) lowers the cost of each turn.',
@@ -129,11 +132,14 @@ export const en = {
   'windows.claude-7d': 'Weekly limit',
   'windows.codex-5h': '5-hour limit',
   'windows.codex-7d': 'Weekly limit',
+  'windows.codex-30d': '30-day limit',
   'windows.codexHours': '{n}-hour limit',
   'windows.codexDays': '{n}-day limit',
   'windows.codexReview': 'Code review: {limit}',
   'windows.codexAdditional': 'Additional #{i}',
   'windows.codexNamed': '{name}: {limit}',
+  'windows.glm-5h': '5-hour credits',
+  'windows.glm-7d': 'Weekly credits',
   'windows.copilotSnapshot': 'Copilot — {name}',
 
   // --- Units -----------------------------------------------------------------
@@ -209,6 +215,8 @@ export const en = {
   'settings.accounts.removed': '{name} removed',
   'settings.accounts.pasteToken': 'Paste a token before saving',
   'settings.accounts.checkingToken': 'Checking token…',
+  'settings.accounts.pasteKey': 'Paste the API key before saving',
+  'settings.accounts.checkingKey': 'Checking the API key…',
   'settings.accounts.oauthMissing': 'Enter Client ID and Client Secret before connecting',
   'settings.accounts.oauthAuthorize': 'Open the browser and authorize access…',
 
@@ -222,7 +230,7 @@ export const en = {
   // --- Settings: Claude detail ------------------------------------------------
   'settings.claude.signInHint': 'Usage is read through Claude Code signed in on this computer (the claude CLI or the VS Code extension): each read opens a short Claude Code session that only asks for /usage, without any model request. Sign in there with your Claude subscription; the app stores no claude.ai session. Only one Claude account can be active, since there is one Claude Code sign-in per computer.',
   'settings.claude.binaryPath': 'Claude Code binary (optional)',
-  'settings.claude.binaryPathHint': 'Leave empty: the app finds Claude Code by itself (on the PATH, ~/.local/bin, npm global install, VS Code extension). Fill it only if Claude Code is installed somewhere else: the full path of the claude program.',
+  'settings.claude.binaryPathHint': 'Leave empty: the app finds Claude Code by itself (on the PATH, ~/.local/bin, npm global install, also under nvm, fnm, volta, asdf or mise, VS Code extension). Fill it only if Claude Code is installed somewhere else: the full path of the claude program.',
   'settings.claude.binaryPathPlaceholder': 'Found automatically',
   'settings.claude.localInsights': 'Attribute this machine’s Claude Code sessions to this account (local insights, experimental)',
   'settings.claude.localInsightsHint': 'Reads local Claude Code sessions (CLI and VS Code extension — same source) to show how much of your usage happens with a very large context or in very long sessions, which tools/MCP servers you use most and how many tokens you produce per point of quota. It only reads token counts and tool names — never message content. Local sessions do not say which account they belong to: enable it on one Claude account only, the one you use with Claude Code. Sessions older than about 30 days are no longer available.',
@@ -230,8 +238,16 @@ export const en = {
   // --- Settings: Copilot detail -------------------------------------------------
   'settings.codex.signInHint': 'Usage is read through Codex signed in on this computer (Codex CLI or the VS Code extension). Sign in there; the app stores no ChatGPT session. Only one Codex account can be active, since there is one Codex sign-in per computer.',
   'settings.codex.binaryPath': 'Codex binary (optional)',
-  'settings.codex.binaryPathHint': 'Leave empty: the app finds Codex by itself (CLI on the PATH, npm global install, VS Code extension). Fill it only if Codex is installed somewhere else: the full path of the codex program.',
+  'settings.codex.binaryPathHint': 'Leave empty: the app finds Codex by itself (CLI on the PATH, npm global install, also under nvm, fnm, volta, asdf or mise, VS Code extension, the ChatGPT or Codex app on macOS). Fill it only if Codex is installed somewhere else: the full path of the codex program.',
   'settings.codex.binaryPathPlaceholder': 'Found automatically',
+  // GLM (#391): the GLM Coding Plan of z.ai, read with its Personal Coding Plan API key.
+  'settings.glm.keyHint': 'Usage is read from z.ai with the API key of your GLM Coding Plan: create it in the z.ai console under API Keys → Personal Coding Plan. The key is kept in the system keyring by the AIpermiler core, never in this app\'s settings.',
+  'settings.glm.apiKey': 'API key',
+  'settings.glm.keyHelpAria': 'How to get the API key',
+  'settings.glm.keyHelp': 'In the z.ai console open API Keys and create a key of type Personal Coding Plan: a Standard key does not read the plan quota. Paste it here: the core checks it with one read and keeps it in the system keyring.',
+  'settings.glm.apiKeyPlaceholder': 'Personal Coding Plan key',
+  'settings.glm.saveKey': 'Save API key',
+  'settings.glm.serviceRequired': 'The AIpermiler service is not running: connecting and disconnecting GLM accounts goes through it. Start it in the Service section.',
   'settings.copilot.orgWarning': 'Company seat: usage is read from the unofficial endpoint VS Code uses, and it may change without notice. If your company has its own GitHub domain (<name>.ghe.com), set it below and connect with an account of that domain: a github.com account linked to an enterprise has no usage data.',
   'settings.copilot.host': 'GitHub domain',
   'settings.copilot.hostHint': 'github.com, or your company domain (e.g. acme.ghe.com) if you sign in to GitHub on a different address.',
@@ -307,7 +323,11 @@ export const en = {
 
   // --- Settings: notifications ----------------------------------------------------
   'settings.notifications.title': 'Notifications',
-  'settings.notifications.threshold': 'Alert threshold (%)',
+  'settings.notifications.level': 'Pace notifications',
+  'settings.notifications.off': 'Off',
+  'settings.notifications.excess': 'Excess only',
+  'settings.notifications.all': 'All',
+  'settings.notifications.hint': "Excess: when at the current pace a limit runs out before its reset, when it reaches 98%, and when today's use is well over today's budget. All: also when a good part of a weekly or monthly limit would go unused.",
 
   // --- Settings: updates ------------------------------------------------------------
   'settings.updates.title': 'Updates',

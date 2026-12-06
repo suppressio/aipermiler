@@ -206,6 +206,7 @@ type windowDoc struct {
 	// defined without a period start (E9) or a utilization (E14).
 	WorkingUnitsToReset *float64           `json:"workingUnitsToReset"`
 	Efficiency          *float64           `json:"efficiency"`
+	PacePercent         *float64           `json:"pacePercent"`
 	Baseline            *float64           `json:"baseline"`
 	UsedToday           *float64           `json:"usedToday"`
 	TodayBudget         *float64           `json:"todayBudget"`
@@ -218,11 +219,17 @@ type windowDoc struct {
 	Ceiling             *float64           `json:"ceiling"`
 	Target              *float64           `json:"target"`
 	Gauge               *float64           `json:"gauge"`
-	Judgement           judgementDoc       `json:"judgement"`
-	Chart               []slotDoc          `json:"chart"`
-	Stats               statsDoc           `json:"stats"`
-	Rating              *ratingDoc         `json:"rating"`
-	Tip                 *tipDoc            `json:"tip"`
+	IdealUsed           *float64           `json:"idealUsed"`
+	// Overuse and Underuse feed the pace notifications (§3.17, HYP#68).
+	Overuse  *overuseDoc  `json:"overuse"`
+	Underuse *underuseDoc `json:"underuse"`
+	// AlmostOut is D-3.34: the last warning before the quota ends.
+	AlmostOut bool         `json:"almostOut"`
+	Judgement judgementDoc `json:"judgement"`
+	Chart     []slotDoc    `json:"chart"`
+	Stats     statsDoc     `json:"stats"`
+	Rating    *ratingDoc   `json:"rating"`
+	Tip       *tipDoc      `json:"tip"`
 	// TokenYield and ConsumptionCause are the local insights (§3.15, #340),
 	// named as Electron's snapshot names them.
 	TokenYield       *tokenYieldDoc       `json:"tokenYield"`
@@ -302,6 +309,20 @@ type statsDoc struct {
 	Streak  *int     `json:"streak"`
 }
 
+// overuseDoc has the run-out day of a day-based window (local, as the chart
+// days) or the run-out instant of a rolling-hours window (D-3.32).
+type overuseDoc struct {
+	Step       int        `json:"step"`
+	Projection float64    `json:"projection"`
+	RunsOutDay *string    `json:"runsOutDay"`
+	RunsOutAt  *time.Time `json:"runsOutAt"`
+}
+
+type underuseDoc struct {
+	Unused float64 `json:"unused"`
+	Left   float64 `json:"left"`
+}
+
 type ratingDoc struct {
 	Stars   int     `json:"stars"`
 	Average float64 `json:"average"`
@@ -330,15 +351,18 @@ func newWindowDoc(w snapshot.WindowSnapshot, loc *time.Location) windowDoc {
 		// guards the documented null there.
 		WorkingUnitsToReset: opt(w.UnitsToReset, w.HasUnitsToReset && w.Hourly == nil),
 		Efficiency:          opt(w.Efficiency, w.HasEfficiency),
+		PacePercent:         opt(w.PacePercent, w.HasPacePercent),
 		Baseline:            opt(w.Baseline, w.HasBaseline),
 		UsedToday:           opt(w.UsedToday, w.HasUsedToday),
 		TodayBudget:         opt(w.TodayBudget, w.HasTodayBudget),
 		PaceAlert:           w.PaceAlert,
+		AlmostOut:           w.AlmostOut,
 		InstantPace:         opt(w.InstantPace, w.HasInstantPace),
 		Trend:               opt(w.Trend, w.HasTrend),
 		Ceiling:             opt(w.Ceiling, w.HasCeiling),
 		Target:              opt(w.Target, w.HasTarget),
 		Gauge:               opt(w.Gauge, w.HasGauge),
+		IdealUsed:           opt(w.IdealUsed, w.HasIdealUsed),
 		Judgement: judgementDoc{
 			Verdict:       w.Judgement.Verdict,
 			Reason:        opt(w.Judgement.Reason, w.Judgement.Reason != outlook.ReasonNone),
@@ -374,6 +398,17 @@ func newWindowDoc(w snapshot.WindowSnapshot, loc *time.Location) windowDoc {
 			DayUnit: slot.DayUnit, Budget: opt(slot.Budget, slot.HasBudget),
 			Upcoming: slot.Upcoming, OverBudget: slot.OverBudget,
 		})
+	}
+	if o := w.Overuse; o != nil {
+		d.Overuse = &overuseDoc{Step: o.Step, Projection: o.Projection}
+		if w.Hourly != nil {
+			d.Overuse.RunsOutAt = opt(w.RunsOutAt.UTC(), true)
+		} else {
+			d.Overuse.RunsOutDay = opt(w.RunsOutAt.In(loc).Format(time.DateOnly), true)
+		}
+	}
+	if u := w.Underuse; u != nil {
+		d.Underuse = &underuseDoc{u.Unused, u.Left}
 	}
 	if r := w.Rating; r != nil {
 		d.Rating = &ratingDoc{r.Stars, r.Average}
