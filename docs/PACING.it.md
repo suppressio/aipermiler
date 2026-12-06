@@ -2,7 +2,7 @@
 
 # PACING.md — Il modello di pacing
 
-> Il modello dietro ogni numero che widget, grafico, notifiche e consigli mostrano: definizioni, casi limite, invarianti, stato e tabelle di esempi. È **indipendente dal codice**: quando codice e documento non concordano, il documento è l'intento e il codice è il bug (i disallineamenti noti sono al §9 e sono l'input del refactoring, #75). Le tabelle di esempi diventano i test a tabella della issue successiva.
+> Il modello dietro ogni numero che widget, grafico, notifiche e consigli mostrano: definizioni, casi limite, invarianti, stato e tabelle di esempi. È **indipendente dal codice**: quando codice e documento non concordano, il documento è l'intento e il codice è il bug (i disallineamenti trovati prima del refactoring, #75, sono al §9, ognuno corretto o tenuto come voluto). Le tabelle di esempi diventano i test a tabella della issue successiva.
 >
 > Stato: **bozza da rivedere** (#74). Con questo documento il codice non cambia.
 
@@ -510,9 +510,9 @@ Regole: un calcolo **legge** lo stato e non lo scrive mai; lo snapshot inviato a
 
 ---
 
-## 9. Disallineamenti noti del codice attuale (input di #75)
+## 9. Disallineamenti noti del codice TypeScript (input di #75)
 
-Emersi scrivendo il modello; ognuno diventa un caso che fallisce e una voce del refactoring. **Nessuna correzione prima di #75** (vedi la regola della issue).
+Emersi scrivendo il modello, quando il pacing era ancora `budget.ts`; sono stati l'input del refactoring nel core Go (#75, concluso). Ogni voce dice se è stata corretta o tenuta come voluta; `cmd/pacingcheck` fallisce su una voce che non dice né l'una né l'altra.
 
 1. **Target = tetto** (`sustainableHourlyRate` restituisce `C`): G-7 dà 0,87 invece di 0,57, G-12 dà 331 invece di 0,57. Solo il ripiego sul calendario evita il caso a zero ore. — risolto (#275): in Go `pace.Target` è `min(C, s_h)`, composto dallo snapshot (#322; G-12 ed E2 da capo a fondo).
 2. **Target con inizio periodo ignoto** è il tetto di calendario (crediti una tantum); il modello non ne ha (I-6). — risolto (#322): senza inizio periodo lo snapshot non ha target (E9, I-6).

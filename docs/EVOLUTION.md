@@ -154,3 +154,10 @@ This is the baseline to compare every later step against: adapters #148/#149 wil
 **With the Codex adapter (#148)**, same machine, real signed-in `codex-cli 0.163.0` (native binary found from the npm shim on `PATH`): one `hypermiler usage codex --json` takes **~0.53 s wall** and **~0.3 s CPU** (user + system of the whole process tree), over 3 runs with `busybox time -v`. Its max RSS is **~490 MB**, and that is the spawned `codex app-server`, not the core (which stays at the ~6 MB above): `ru_maxrss` of the children is the largest single descendant. It lasts half a second per refresh and nothing stays resident (no `codex` process left after the run), but it is the number to watch if the refresh pace gets faster.
 
 **With the Copilot adapter (#149)** the binary carries `net/http`, TLS and the keyring (D-Bus on Linux): stripped sizes grow to **8.3 MB** linux/amd64, 7.7 linux/arm64, 8.2 windows/amd64, 7.5 darwin/arm64, 8.1 darwin/amd64 (from 2.6-2.9). One `usage copilot` that stops at the keyring lookup (no token stored) takes **~12.6 MB** max RSS (`busybox time -v`, 5 runs), with a negligible wall time; a real read adds the GitHub calls (each bounded at 10 s).
+
+## Update (2026-12-06): where the directions stand at v0.7.0
+
+- **1 and 4** (away from the provider's view, value per token): the efficiency index and the stars gave way to the pace percent and a symmetric consistency (HYP#67); value per token stays for Claude accounts with local insights.
+- **2** (data separated from the UI, internal API): done. The Go core's always-on service reads the providers, keeps the history and computes the pacing; the Electron app shows its snapshot over the loopback API (#139, docs/CORE-CLI.md).
+- **3** (more providers): Codex (`codex app-server`) and the z.ai GLM Coding Plan (#390) are read by the core next to Claude and Copilot.
+- **5** (Electron's resource cost): the work moved to the core, which runs without Electron; the app's own footprint has not been measured again since #99.

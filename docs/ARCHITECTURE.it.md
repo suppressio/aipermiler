@@ -2,7 +2,7 @@
 
 # ARCHITECTURE.md — Struttura dell'applicazione (Giorno 1, Sessione 2 — Plan Mode)
 
-> Documento di design prodotto in **plan mode**, come da flusso di lavoro in `CLAUDE.md`: descrive cosa viene costruito ed è stato aggiornato man mano che le funzionalità sono state implementate (sezioni marcate *implementato* / *aggiornato*).
+> Documento di design prodotto in **plan mode**, come da flusso di lavoro in `AGENTS.md`: descrive cosa viene costruito ed è stato aggiornato man mano che le funzionalità sono state implementate (sezioni marcate *implementato* / *aggiornato*).
 > Si basa sui vincoli reali emersi in `RESEARCH.md` (v3): Claude espone soprattutto **percentuali di utilizzo** su finestre multiple e concorrenti (5 ore + settimanale), non un pool di token con un unico totale; Copilot espone invece contatori discreti (premium requests / crediti) su un ciclo di fatturazione mensile.
 
 ---
@@ -153,7 +153,7 @@ Sezioni del pannello impostazioni (finestra separata `renderer/settings.html`, a
 2. **Rinnovo** — giorno di rinnovo abbonamento *(tipo piano e ambito dell'account Claude rimossi a 2026-10: inseriti a mano e non usati da nessun calcolo; gli account si distinguono dal nome)* (selettore semplice "giorno del mese"; dietro le quinte salvato come RRULE minimale `FREQ=MONTHLY;BYMONTHDAY=n` così in futuro si possono aggiungere ricorrenze diverse senza cambiare schema). *(Da 2026-10:)* il giorno manuale è solo un ripiego — la fine periodo di una finestra è il suo `resetsAt`, poi il `subscriptionRenewsAt` del provider (Copilot `quota_reset_date`; il report di fatturazione riparte per definizione il 1° del mese UTC successivo), poi il giorno manuale. Le Impostazioni bloccano il campo e mostrano la data del provider quando ogni finestra con pacing ne ha una (`renderer/renewal.ts`); oggi serve solo per il limite di spesa Claude aziendale.
 3. **Calendario di lavoro** — *(per account dalla 0.4.6: ultima sezione del dettaglio di ogni account, compressa con un riassunto di una riga)* 7 selettori giorno con 3 stati (pieno/mezza/riposo), un interruttore "attivo" (spento = ogni giorno conta come giornata piena, es. account personale) e ore/giorno (riservato). Usato per calcolare budget e proiezioni su "giorni lavorativi rimanenti", non su giorni di calendario.
 4. **Aspetto** — lingua (Automatica / English / Italiano), stile finestra (le tre skin descritte sotto), always-on-top, colore accento, intervallo grafico (settimana/mese) di default.
-5. **Notifiche** — soglia percentuale di allarme (default 80%, come da `CLAUDE.md`, ma ora configurabile), eventualmente per-finestra (es. avviso separato per il limite 5h di Claude).
+5. **Notifiche** — soglia percentuale di allarme (default 80%, come da `CLAUDE.md`, ma ora configurabile), eventualmente per-finestra (es. avviso separato per il limite 5h di Claude). *(Aggiornato, HYP#68:)* sostituita dalle notifiche di ritmo Off / Solo eccesso / Tutte, un'impostazione del core (docs/PACING.it.md §3.17).
 6. **Avanzate** — placeholder per le evoluzioni future (vedi §5): abilitazione futura server locale, export dati.
 
 ---
@@ -196,7 +196,7 @@ Sotto, un grafico a barre/linea dei **picchi giornalieri**, selezionabile settim
 
 **Valore per token** *(EVOLUTION.md punto 4, solo account Claude con insight locali)*: "Resa" = token di output delle sessioni Claude Code locali per 1% di quota consumata (`budget.tokenYield`, con trend), e un consiglio causale su contesto ampio (`budget.consumptionCause`) mostrato **solo** se il segnale è netto. I token contano nel giorno locale di ogni risposta, subagent compresi (core Go, #298; fino a #299 l'SDK attribuiva ogni sessione al giorno di ultima modifica).
 
-Riquadro metriche:
+Riquadro metriche *(dalla v0.6.7 ogni metrica è calcolata dal core Go, `gocore/internal/pacing`; i nomi `budget.*` qui sotto sono le funzioni TypeScript originali, le definizioni sono in docs/PACING.it.md)*:
 
 - **Token (o % quota)/giorno lavorativo corrente** — richiesto. *(Implementato come "Oggi: usato / budget", `budget.todayBudget`:)* budget di oggi = quanto restava a inizio giornata diviso sulle unità lavorative da oggi in poi, fisso per la giornata; il consumo di oggi è misurato dalla base del giorno (`DailyUsagePoint.dayStartUsed`, esatta anche nel giorno di un reset). Oltre `PACE_ALERT_RATIO` (1,5×) parte una notifica di sistema, al massimo una al giorno per account — la sola soglia dell'80% arrivava troppo tardi (un consumo forte il primo giorno del mese passava inosservato).
 - **Andamento settimanale** — richiesto (il grafico sopra)
@@ -208,7 +208,7 @@ Riquadro metriche:
 - **Picco massimo vs media giornaliera** *(aggiunta; calcolato sui delta giornalieri, `budget.deltaStats`)* — per capire se i problemi sono concentrati in giornate anomale o distribuiti. *(Aggiornato:)* mostrato da due giorni completi in poi.
 - **Streak sotto budget** *(aggiunta)* — giorni lavorativi consecutivi entro il budget ideale, per rinforzo positivo leggero (in linea con "sobria", quindi solo un numero, non badge/gamification vistosa). *(Aggiornato:)* nascosto finché è 0; un giorno lo interrompe se ha superato il suo budget mobile — gli stessi giorni rossi nel grafico.
 - **Vista combinata multi-servizio** *(aggiunta, se entrambi Claude e Copilot attivi)* — un indicatore di "salute generale" che aggrega le percentuali delle finestre più critiche dei due servizi, utile per uno sguardo d'insieme prima di aprire il dettaglio.
-- **Tips/consigli del giorno** — richiesto. *(Implementato:)* ricavati dai dati reali da `budget.generateDailyTip` (condizioni esplicite sulle metriche calcolate, mai una frase generica); *(aggiornato:)* solo consigli che aggiungono un'azione o una causa — tolti quelli che ripetevano gauge, previsionale o quota ridistribuita, e senza consiglio la sezione è nascosta; `agents/advisor.ts` (Claude Sonnet, cache 24h come da `CLAUDE.md`) è ancora uno stub.
+- **Tips/consigli del giorno** — richiesto. *(Implementato:)* ricavati dai dati reali da `budget.generateDailyTip` (ora `pacing/advice` del core) (condizioni esplicite sulle metriche calcolate, mai una frase generica); *(aggiornato:)* solo consigli che aggiungono un'azione o una causa — tolti quelli che ripetevano gauge, previsionale o quota ridistribuita, e senza consiglio la sezione è nascosta; `agents/advisor.ts` (Claude Sonnet, cache 24h come da `CLAUDE.md`) è ancora uno stub.
 
 ---
 
@@ -236,14 +236,14 @@ Riquadro metriche:
 - **Lingue:** inglese (primaria) e italiano. `ui.language`: `'auto'` (italiano se la lingua del sistema è `it*`, altrimenti inglese) oppure una scelta esplicita; applicata subito a widget, Impostazioni e tray, senza riavvio.
 - **Nessuna libreria:** dizionari piatti tipizzati + `Intl` per numeri e date. Il renderer non ha bundler, quindi non può importare da `node_modules`; per due lingue un dizionario per processo basta. `en.ts` è il riferimento, `it.ts` è tipizzato sulle stesse chiavi: una chiave mancante o in più non compila.
 - **Ogni processo possiede i propri testi** (due progetti TypeScript separati): `renderer/i18n/` per l'interfaccia (compresi consigli del giorno e verdetti), `main/i18n/` per tray, notifiche, finestre di dialogo, finestra di login e pagina di callback OAuth.
-- **Dati, non frasi:** `budget.generateDailyTip` restituisce `{ key, params }` e la frase la compone il renderer; le etichette delle finestre di quota si traducono per `id`. I messaggi d'errore tecnici dei service restano in inglese (sono codice); il main li incornicia nella lingua dell'utente nei casi noti (sessione scaduta).
+- **Dati, non frasi:** i tip del core (`pacing/advice`) sono `{ key, params }` e la frase la compone il renderer; le etichette delle finestre di quota si traducono per `id`. I messaggi d'errore tecnici dei service restano in inglese (sono codice); il main li incornicia nella lingua dell'utente nei casi noti (sessione scaduta).
 - **Testo nell'HTML:** inglese di default + attributi `data-i18n`, `data-i18n-title`, `data-i18n-aria-label`, `data-i18n-placeholder`.
 - **Codice e documenti:** il codice è tutto in inglese; i documenti per umani esistono in inglese (`X.md`) e italiano (`X.it.md`).
 
 ## 5. Evoluzioni future (non implementate ora, solo predisposte)
 
 **Integrazione con strumenti grafici esterni (Rainmeter, KDE Plasma, ecc.):**
-Per non doppiare la logica, `budget.js` e il calcolo delle metriche restano moduli puri nel main process, richiamabili sia dal canale IPC verso il renderer sia — in futuro — da un piccolo **server HTTP locale in loopback** (`127.0.0.1`, porta configurabile, token di accesso locale generato all'avvio) che espone un endpoint read-only tipo `GET /api/status` con lo stesso JSON usato internamente. Rainmeter può leggerlo con un plugin WebParser/JSON; un Plasmoid KDE con una piccola QML che fa fetch periodico. Nessuna implementazione ora: solo il vincolo architetturale "tieni la logica di calcolo separata dalla UI" già rispettato dalla struttura in `CLAUDE.md`.
+Per non doppiare la logica, `budget.js` e il calcolo delle metriche restano moduli puri nel main process, richiamabili sia dal canale IPC verso il renderer sia — in futuro — da un piccolo **server HTTP locale in loopback** *(aggiornato: esiste, è il servizio sempre attivo del core, docs/CORE-CLI.it.md)* (`127.0.0.1`, porta configurabile, token di accesso locale generato all'avvio) che espone un endpoint read-only tipo `GET /api/status` con lo stesso JSON usato internamente. Rainmeter può leggerlo con un plugin WebParser/JSON; un Plasmoid KDE con una piccola QML che fa fetch periodico. Nessuna implementazione ora: solo il vincolo architetturale "tieni la logica di calcolo separata dalla UI" già rispettato dalla struttura in `CLAUDE.md`.
 
 **Analisi di utilizzo avanzata (modello usato, numero di agenti, attività parallele):**
 Per Claude Code questi dati sono già presenti nei JSONL locali (modello, conteggio token per tipo, id di sessione) — quindi è la fonte più ricca e a costo quasi zero da cui partire per questa funzionalità. Per l'uso via webapp claude.ai e per Copilot i dati disponibili sono più poveri (solo utilizzo aggregato). Predisponiamo lo schema `history.dailyUsage` con un campo opzionale `meta` (ignorato dall'aggregazione v1) per non dover fare migrazioni quando arriverà questa funzione:
@@ -270,7 +270,7 @@ Aggiunte ulteriori in Giorno 2, Sessione 1 (services layer reale):
 - Migrazione a TypeScript (feedback utente, dopo Giorno 2 Sessione 1): tutti i file convertiti a `.ts`, tipi condivisi in `types/index.ts`, test con `node:test` (`budget.test.ts`, `services/*.test.ts`, `tests/integration/*`). Dettagli in CLAUDE.md §"Build e test".
 - `store.history.lastGood.<accountId>` — cache dell'ultimo snapshot riuscito per servizio, usata come fallback quando una fetch fallisce (mostrato in UI con timestamp e indicazione "dato non aggiornato").
 
-Le aggiunte successive sono elencate nella struttura dei file di `CLAUDE.md` (registro account e provider, normalizzazione dello store, i18n, controllo aggiornamenti).
+Le aggiunte successive sono elencate nella struttura del progetto di `AGENTS.md` (registro account e provider, normalizzazione dello store, i18n, controllo aggiornamenti).
 
 ---
 

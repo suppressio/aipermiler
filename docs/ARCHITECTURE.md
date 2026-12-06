@@ -2,7 +2,7 @@
 
 # ARCHITECTURE.md — Application structure (Day 1, Session 2 — Plan Mode)
 
-> Design document produced in **plan mode**, following the workflow in `CLAUDE.md`: it describes what is built, and has been updated as features were implemented (sections marked *implemented* / *updated*).
+> Design document produced in **plan mode**, following the workflow in `AGENTS.md`: it describes what is built, and has been updated as features were implemented (sections marked *implemented* / *updated*).
 > It is based on the real constraints found in `RESEARCH.md` (v3): Claude mostly exposes **usage percentages** over multiple concurrent windows (5 hours + weekly), not a token pool with a single total; Copilot instead exposes discrete counters (premium requests / credits) over a monthly billing cycle.
 
 ---
@@ -153,7 +153,7 @@ Sections of the Settings panel (separate window `renderer/settings.html`, opened
 2. **Renewal** — subscription renewal day *(the plan type and the Claude account scope were removed in 2026-10: entered by hand and used by no computation; the account name tells accounts apart)* (a simple "day of month" picker; stored as a minimal rule so different recurrences can be added later without changing the schema). *(Since 2026-10:)* the manual day is only a fallback — a window's period end is its own `resetsAt`, then the provider's `subscriptionRenewsAt` (Copilot `quota_reset_date`; the billing report restarts on the 1st of the next UTC month by definition), then the manual day. Settings locks the field and shows the provider's date when every paced window has one (`renderer/renewal.ts`); today only the Claude company `spend` limit needs it.
 3. **Work schedule** — *(per account since 0.4.6: last section of each account detail, collapsed with a one-line summary)* 7 day selectors with 3 states (full/half/off), an "enabled" switch (off = every day counts as a full day, e.g. a personal account) and hours/day (reserved). Used to compute budget and projections on "remaining working days", not calendar days.
 4. **Appearance** — language (Automatic / English / Italiano), window style (the three skins below), always-on-top, accent color, default chart range (week/month).
-5. **Notifications** — alert percentage threshold (default 80%, as in `CLAUDE.md`, now configurable), possibly per window (e.g. a separate alert for Claude's 5h limit).
+5. **Notifications** — alert percentage threshold (default 80%, as in `CLAUDE.md`, now configurable), possibly per window (e.g. a separate alert for Claude's 5h limit). *(Updated, HYP#68:)* replaced by the pace notifications Off / Excess only / All, a setting of the core (docs/PACING.md §3.17).
 6. **Advanced** — placeholder for future evolutions (see §5): future local server, data export.
 
 ---
@@ -196,7 +196,7 @@ Below it, a chart, selectable week/month, with the ideal budget line (linear pac
 
 **Value per token** *(EVOLUTION.md point 4, Claude accounts with local insights only)*: "Yield" = output tokens of local Claude Code sessions per 1% of quota used (`budget.tokenYield`, with trend), and a causal tip about large context (`budget.consumptionCause`) shown **only** when the signal is clear. Tokens count on the local day of each response, subagents included (Go core, #298; until #299 the SDK attributed each session to the day it was last modified).
 
-Metrics panel:
+Metrics panel *(since v0.6.7 every metric is computed by the Go core, `gocore/internal/pacing`; the `budget.*` names below are the original TypeScript functions, the definitions are in docs/PACING.md)*:
 
 - **Tokens (or % of quota) per current working day** — requested. *(Implemented as "Today: used / budget", `budget.todayBudget`:)* today's budget = what was left at the start of the day spread over the working units from today on, fixed for the day; today's consumption is measured from the day's own baseline (`DailyUsagePoint.dayStartUsed`, exact also on a reset day). Above `PACE_ALERT_RATIO` (1.5×) a system notification fires, at most once a day per account — the 80% threshold alone came too late (heavy use on day one of the month went unnoticed).
 - **Weekly trend** — requested (the chart above)
@@ -208,7 +208,7 @@ Metrics panel:
 - **Peak vs daily average** *(added; computed on daily deltas, `budget.deltaStats`)* — to tell whether problems are concentrated on unusual days or spread out. *(Updated:)* shown from two completed days on.
 - **Streak under budget** *(added)* — consecutive working days within the ideal budget, as light positive reinforcement (consistent with "plain": just a number, no badges/flashy gamification). *(Updated:)* hidden while it is 0; a day breaks it when it went over its moving budget — the same days drawn red in the chart.
 - **Combined multi-service view** *(added, when both Claude and Copilot are active)* — an "overall health" indicator aggregating the most critical windows of the two services, for an overview before opening the details.
-- **Tip of the day** — requested. *(Implemented:)* derived from real data by `budget.generateDailyTip` (explicit conditions on the computed metrics, never a generic sentence); *(updated:)* only tips that add an action or a cause — those restating the gauge, the projection or the redistributed quota were removed, and with no tip the section is hidden; `agents/advisor.ts` (Claude Sonnet, 24h cache as in `CLAUDE.md`) is still a stub.
+- **Tip of the day** — requested. *(Implemented:)* derived from real data by `budget.generateDailyTip` (now the core's `pacing/advice`) (explicit conditions on the computed metrics, never a generic sentence); *(updated:)* only tips that add an action or a cause — those restating the gauge, the projection or the redistributed quota were removed, and with no tip the section is hidden; `agents/advisor.ts` (Claude Sonnet, 24h cache as in `CLAUDE.md`) is still a stub.
 
 ---
 
@@ -236,14 +236,14 @@ Native Electron `Tray` with a per-platform icon (`.ico`/`.png`/`.icns` assets ha
 - **Languages:** English (primary) and Italian. `ui.language`: `'auto'` (Italian when the system language is `it*`, English otherwise) or an explicit choice; applied immediately to widget, Settings and tray, without a restart.
 - **No library:** typed flat dictionaries + `Intl` for numbers and dates. The renderer has no bundler, so it cannot import from `node_modules`; for two languages a dictionary per process is enough. `en.ts` is the reference, `it.ts` is typed on the same keys: a missing or extra key does not compile.
 - **Each process owns its texts** (two separate TypeScript projects): `renderer/i18n/` for the UI (including tips and verdicts), `main/i18n/` for tray, notifications, dialogs, login window and OAuth callback page.
-- **Data, not sentences:** `budget.generateDailyTip` returns `{ key, params }` and the renderer composes the sentence; quota window labels are translated by `id`. Technical error messages from services stay in English (they are code); the main process frames them in the user's language for known cases (session expired).
+- **Data, not sentences:** the core's tips (`pacing/advice`) are `{ key, params }` and the renderer composes the sentence; quota window labels are translated by `id`. Technical error messages from services stay in English (they are code); the main process frames them in the user's language for known cases (session expired).
 - **Text in HTML:** English by default + `data-i18n`, `data-i18n-title`, `data-i18n-aria-label`, `data-i18n-placeholder` attributes.
 - **Code and documents:** all code is in English; human-facing documents exist in English (`X.md`) and Italian (`X.it.md`).
 
 ## 5. Future evolutions (not implemented, only prepared for)
 
 **Integration with external desktop tools (Rainmeter, KDE Plasma, etc.):**
-To avoid duplicating logic, `budget.ts` and the metric computation stay pure modules in the main process, callable both from the IPC channel to the renderer and — in the future — from a small **local loopback HTTP server** (`127.0.0.1`, configurable port, local access token generated at startup) exposing a read-only endpoint such as `GET /api/status` with the same JSON used internally. Rainmeter could read it with a WebParser/JSON plugin; a KDE Plasmoid with a small QML doing periodic fetches. No implementation now: only the architectural constraint "keep the computation logic separate from the UI", already respected by the structure in `CLAUDE.md`.
+To avoid duplicating logic, `budget.ts` and the metric computation stay pure modules in the main process, callable both from the IPC channel to the renderer and — in the future — from a small **local loopback HTTP server** *(updated: it exists, the core's always-on service, docs/CORE-CLI.md)* (`127.0.0.1`, configurable port, local access token generated at startup) exposing a read-only endpoint such as `GET /api/status` with the same JSON used internally. Rainmeter could read it with a WebParser/JSON plugin; a KDE Plasmoid with a small QML doing periodic fetches. No implementation now: only the architectural constraint "keep the computation logic separate from the UI", already respected by the structure in `CLAUDE.md`.
 
 **Advanced usage analysis (model used, number of agents, parallel activity):**
 For Claude Code this data is already in the local session files (model, token counts by type, session id) — the richest source, at almost zero cost, to start this feature from (the first part is implemented: local insights and value per token). For claude.ai web usage and for Copilot the available data is poorer (aggregate usage only). The `history.dailyUsage` schema has an optional `meta` field (ignored by the v1 aggregation) to avoid migrations when this feature arrives:
@@ -270,7 +270,7 @@ Further additions on Day 2, Session 1 (real services layer):
 - Migration to TypeScript (user feedback, after Day 2 Session 1): every file converted to `.ts`, shared types in `types/index.ts`, tests with `node:test` (`budget.test.ts`, `services/*.test.ts`, `tests/integration/*`). Details in CLAUDE.md, "Build and test".
 - `store.history.lastGood.<accountId>` — cache of the last successful snapshot per account, used as a fallback when a fetch fails (shown in the UI with its timestamp and a "data not up to date" note).
 
-Later additions are listed in the `CLAUDE.md` file structure (account registry and providers, store normalization, i18n, update check).
+Later additions are listed in the `AGENTS.md` project structure (account registry and providers, store normalization, i18n, update check).
 
 ---
 

@@ -101,45 +101,47 @@ Packages are not signed: macOS Gatekeeper and Windows SmartScreen show a warning
 
 ```
 aipermiler/
-├── main.ts, preload.ts        ← Electron main process + secure bridge to the renderer
-├── core/                      ← fetch orchestration and snapshot computation, store injected, no Electron (+ tests)
-├── main/                      ← windows, tray, Copilot OAuth, per-provider logic, core CLI client, refresh pace, main-process i18n
+├── gocore/                    ← Go core (one binary, aipermiler-core): provider adapters, pacing, history, always-on service, CLI (+ tests)
+├── main.ts, preload.ts        ← Electron main process (wiring) + secure bridge to the renderer
+├── main/                      ← windows, tray, notifications, client of the core's CLI and service, per-provider branches, main-process i18n
 ├── renderer/                  ← widget and Settings window (vanilla HTML/CSS/TS) + UI i18n
-├── services/                  ← Copilot usage fetch, local Claude Code sessions, update check (+ tests)
+├── services/                  ← HTTP helper with timeout, response shapes and format drift, update check, GitHub host validation (+ tests)
 ├── diagnostics/               ← format-drift report and diagnostic report file
-├── store/                     ← local persistence (encrypted electron-store), defaults, normalization, migration
-├── budget.ts                  ← budget/efficiency/projection/chart logic (+ budget.test.ts)
+├── store/                     ← Electron's own settings (encrypted electron-store), defaults, normalization, migration
+├── budget.ts, core/           ← legacy TypeScript pacing: a few helpers still used, and the reference side of the pacing parity
 ├── agents/                    ← Claude agent for usage advice (stub)
-├── types/                     ← shared TypeScript types
-├── tests/                     ← test helpers and the IPC contract guard
+├── types/                     ← shared TypeScript types and the IPC contract
+├── tests/                     ← test helpers, the IPC contract guard, migration script tests
+├── scripts/, build/           ← build and packaging scripts, packaging resources
 ├── docs/                      ← documentation, English + Italian (this file too) + README screenshots (synthetic data)
-└── README.md, CLAUDE.md       ← user guide, project memory for Claude Code
+└── README.md, AGENTS.md       ← user guide, instructions for coding agents (CLAUDE.md only imports AGENTS.md)
 ```
 
 Further reading:
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — data model, windows, indicators, extensibility
+- [`CORE-CLI.md`](CORE-CLI.md) — the Go core's CLI, service and JSON contract
 - [`PACING.md`](PACING.md) — the pacing model: definitions, edge cases, invariants, state, example tables
 - [`RESEARCH.md`](RESEARCH.md) — what can really be read from the Claude, Copilot and Codex APIs, and with which limits
 - [`EVOLUTION.md`](EVOLUTION.md) — retrospective and future directions with a cost/benefit analysis
+- [`HISTORY.md`](HISTORY.md) — release history up to v0.7.0 and lessons learned
 - [`PLAN.md`](PLAN.md) — the original day-by-day plan
-- [`CLAUDE.md`](../CLAUDE.md) — project memory for Claude Code: stack, rules, milestones
+- [`AGENTS.md`](../AGENTS.md) — instructions for coding agents: stack, architecture rules, workflow
 
 ## Security rules
 
 - `nodeIntegration: false` and `contextIsolation: true` always: the renderer never has direct access to Node.js; every value coming from it through IPC is validated.
-- No provider secret in the app: the Copilot token lives in the OS keyring, owned by the Go core (#179); Codex keeps nothing secret (read through the core and the user's own Codex sign-in). The Copilot OAuth client secret is typed in Settings and handed to the core's service in the request body (then to the core on stdin, #338), never saved. Neither secret reaches the renderer, the logs or the diagnostic report (`main/serviceCopilot.test.ts`).
+- No provider secret in the app: the Copilot token and the GLM plan key live in the OS keyring, owned by the Go core (#179, #390); Codex keeps nothing secret, and Claude is read through the user's own Claude Code sign-in. The Copilot OAuth client secret and the GLM plan key are typed in Settings and handed to the core's service in the request body (then to the core on stdin, #338, #391), never saved by the app. No secret reaches the renderer, the logs or the diagnostic report (`main/serviceCopilot.test.ts`).
 - URLs opened in the browser are built in the main process from fixed prefixes, never taken from the renderer.
 
 ## Project status
 
-- ✅ Real data from Claude (internal endpoint + session) and Copilot (personal plans, and company seats on a `.ghe.com` tenant; a github.com seat managed by an enterprise exposes no data, see `RESEARCH.md`)
-- ✅ Codex usage through the Go core and `codex app-server` with the user's own Codex sign-in (#148, #178), rolling 5-hour and weekly windows
+- ✅ Claude, Copilot, Codex and z.ai GLM read by the Go core: Claude through the user's own Claude Code (`/usage` in a PTY), Codex through `codex app-server`, Copilot (personal plans, and company seats on a `.ghe.com` tenant; a github.com seat managed by an enterprise exposes no data, see `RESEARCH.md`) and GLM with a token in the OS keyring
+- ✅ Always-on core service: the only reader of the providers, keeps the history and computes the pacing; the app shows its snapshot, the CLI is the fallback when the service is not running
 - ✅ Several accounts, English/Italian UI, update check, format-drift diagnostics, diagnostic report
-- ✅ Own visualizations: daily consumption vs moving budget, window verdicts, instant gauge, rating, value per token
-- ✅ Strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, …), type-aware ESLint at zero findings, unit tests on every pure module
+- ✅ Own visualizations: daily consumption vs moving budget, window verdicts, instant gauge, pace percent and consistency, value per token
+- ✅ Strict TypeScript (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, …), type-aware ESLint at zero findings, unit tests on every pure module; Go core with strict lint and tests
 - ✅ Cross-platform CI publishing pre-releases; local test builds
-- 🟨 Advice agent (`agents/advisor.ts`) still a stub
 - ✅ Shared IPC contract between main, preload and renderer (`types/ipc.ts`)
-- ✅ Testable core extracted from `main.ts` (`core/usage.ts`, store and provider fetch injected)
-- ⬜ Next: headless CLI on top of the core (docs/EVOLUTION.md 2b)
+- 🟨 Advice agent (`agents/advisor.ts`) still a stub
+- 🟨 Unsigned packages: Gatekeeper and SmartScreen warn at install time
