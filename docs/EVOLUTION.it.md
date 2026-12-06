@@ -154,3 +154,10 @@ Questa è la baseline con cui confrontare ogni passo successivo: gli adapter #14
 **Con l'adapter Codex (#148)**, stessa macchina, `codex-cli 0.163.0` reale con login (binario nativo trovato dallo shim npm nel `PATH`): un `hypermiler usage codex --json` richiede **~0,53 s di wall time** e **~0,3 s di CPU** (user + system dell'intero albero di processi), su 3 esecuzioni con `busybox time -v`. La max RSS è **~490 MB**, ed è del `codex app-server` avviato, non del core (che resta ai ~6 MB sopra): `ru_maxrss` dei figli è quella del discendente più grande. Dura mezzo secondo per refresh e non resta nulla in memoria (nessun processo `codex` dopo l'esecuzione), ma è il numero da tenere d'occhio se il ritmo di refresh diventa più rapido.
 
 **Con l'adapter Copilot (#149)** il binario include `net/http`, TLS e il keyring (D-Bus su Linux): le dimensioni stripped salgono a **8,3 MB** linux/amd64, 7,7 linux/arm64, 8,2 windows/amd64, 7,5 darwin/arm64, 8,1 darwin/amd64 (da 2,6-2,9). Un `usage copilot` che si ferma alla lettura del keyring (nessun token salvato) richiede **~12,6 MB** di max RSS (`busybox time -v`, 5 esecuzioni), con un wall time trascurabile; una lettura reale aggiunge le chiamate a GitHub (ciascuna limitata a 10 s).
+
+## Aggiornamento (2026-12-06): a che punto sono le direzioni alla v0.7.0
+
+- **1 e 4** (staccarsi dalla vista del provider, valore per token): indice di efficienza e stelle hanno lasciato il posto alla percentuale di ritmo e a una costanza simmetrica (HYP#67); il valore per token resta per gli account Claude con gli insight locali.
+- **2** (dati separati dalla UI, API interna): fatto. Il servizio sempre attivo del core Go legge i provider, tiene la history e calcola il pacing; l'app Electron mostra il suo snapshot tramite l'API loopback (#139, docs/CORE-CLI.it.md).
+- **3** (più provider): Codex (`codex app-server`) e lo z.ai GLM Coding Plan (#390) sono letti dal core accanto a Claude e Copilot.
+- **5** (costo in risorse di Electron): il lavoro è passato al core, che gira senza Electron; l'impronta dell'app non è stata più misurata dopo #99.

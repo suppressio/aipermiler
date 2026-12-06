@@ -2,7 +2,7 @@
 
 # IA Hypermiler — Piano di sviluppo (3 giorni)
 
-> **Documento storico:** il piano iniziale, conservato com'era. Per lo stato attuale vedi le milestone in `CLAUDE.md` e le direzioni in `EVOLUTION.it.md`.
+> **Documento storico:** il piano iniziale, conservato com'era. Quello che è venuto dopo è in [HISTORY.it.md](HISTORY.it.md), le direzioni in [EVOLUTION.it.md](EVOLUTION.it.md).
 
 > **Stack:** Electron · Node.js · HTML/CSS/SVG vanilla · Anthropic SDK · electron-store · electron-builder
 > **Target:** Cross-platform (Windows, macOS, Linux)
