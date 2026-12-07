@@ -41,6 +41,18 @@ export function extrapolatedTone(value: number | null | undefined, preliminary: 
   return preliminary ? null : paceTone(value, 100);
 }
 
+/** The line under the Pace: why it is missing, that it is preliminary, or what it means. */
+export function paceHintKey(
+  pacePercent: number | null,
+  negligible: boolean,
+  preliminary: boolean,
+): 'widget.metric.paceNegligible' | 'widget.metric.preliminary' | 'widget.metric.paceHint' | null {
+  // The pace is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
+  if (negligible) return 'widget.metric.paceNegligible';
+  if (pacePercent === null) return null;
+  return preliminary ? 'widget.metric.preliminary' : 'widget.metric.paceHint';
+}
+
 /** Where the ideal marker sits on a 0-100 bar (percent of its width), null to hide it. */
 export function markerPosition(ideal: number | null | undefined): number | null {
   if (!usable(ideal)) return null;

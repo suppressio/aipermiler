@@ -65,7 +65,7 @@ Below it: the quota left per working day from now on, next to the ideal one, and
 
 ### Pace and consistency
 
-- **Pace**: your average pace since the start of the period, on working days, as a share of the even pace that uses the whole quota by the reset. 100% is on pace, 120% is 20% faster, 80% slower. Coloured like the main value, around 100%.
+- **Pace**: your average pace since the start of the period, on working days, as a share of the even pace that uses the whole quota by the reset. 100% is on pace, 120% is 20% faster, 80% slower. Coloured like the main value, around 100%. In the first two working days of a period it rests on very little time, so it says *preliminary estimate* and is not coloured: one heavy hour can read as several hundred percent.
 - **Consistency** (stars, over the chart range): how close each working day stayed to its share of the quota, in both directions. For each day the distance from its share counts up to 100% (a day without use is as far as a day at twice the share), then the average: 5 stars up to 10%, 4 up to 25%, 3 up to 50%, 2 up to 75%, 1 beyond. Hovering the stars shows the average distance.
 
 ### Projection
