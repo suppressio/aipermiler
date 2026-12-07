@@ -1,8 +1,8 @@
 🌐 **English** | [Italiano](ARCHITECTURE.it.md)
 
-# ARCHITECTURE.md — Application structure (Day 1, Session 2 — Plan Mode)
+# Architecture
 
-> Design document produced in **plan mode**, following the workflow in `AGENTS.md`: it describes what is built, and has been updated as features were implemented (sections marked *implemented* / *updated*).
+> Current design: what is built and why, kept up to date as features land (sections marked *implemented* / *updated*). It started as the Day 1 design; the dated record of changes is in [EVOLUTION.md](EVOLUTION.md), the exact pacing model in [PACING.md](PACING.md), the core's contract in [CORE-CLI.md](CORE-CLI.md).
 > It is based on the real constraints found in `RESEARCH.md` (v3): Claude mostly exposes **usage percentages** over multiple concurrent windows (5 hours + weekly), not a token pool with a single total; Copilot instead exposes discrete counters (premium requests / credits) over a monthly billing cycle.
 
 ---

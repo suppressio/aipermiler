@@ -2,7 +2,7 @@
 
 # Upgrading to v0.7.0: moving your history to the core
 
-> User guide, written ahead of v0.7.0 (not released yet). From v0.7.0 the Go core keeps settings and history in its own store, and the app does not copy them over by itself: a script does it once (#310, #311).
+> User guide, current, for whoever upgrades from v0.6.x to v0.7.0 or later. From v0.7.0 the Go core keeps settings and history in its own store, and the app does not copy them over by itself: a script does it once (#310, #311).
 
 ## When you need it
 

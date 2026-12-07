@@ -2,7 +2,7 @@
 
 # Development
 
-> How to build AIpermiler from source, test it and package it. For what the app does and how to read it, see the [README](../README.md).
+> How to build AIpermiler from source, test it and package it. For what the app does see the [README](../README.md); for how to read it, [USAGE.md](USAGE.md).
 
 ## Requirements
 
@@ -123,8 +123,7 @@ Further reading:
 - [`CORE-CLI.md`](CORE-CLI.md) — the Go core's CLI, service and JSON contract
 - [`PACING.md`](PACING.md) — the pacing model: definitions, edge cases, invariants, state, example tables
 - [`RESEARCH.md`](RESEARCH.md) — what can really be read from the Claude, Copilot and Codex APIs, and with which limits
-- [`EVOLUTION.md`](EVOLUTION.md) — retrospective and future directions with a cost/benefit analysis
-- [`HISTORY.md`](HISTORY.md) — release history up to v0.7.0 and lessons learned
+- [`EVOLUTION.md`](EVOLUTION.md) — dated record of the project's changes, decisions and release history
 - [`PLAN.md`](PLAN.md) — the original day-by-day plan
 - [`AGENTS.md`](../AGENTS.md) — instructions for coding agents: stack, architecture rules, workflow
 
