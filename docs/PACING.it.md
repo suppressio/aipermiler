@@ -118,7 +118,7 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 **D-3.6** `idx = s / (x / E)` — ritmo ideale sul ritmo medio effettivo del periodo; > 1 consuma meno del previsto, < 1 di più. Cumulativo dall'inizio del periodo, nessuna miscela. Nullo con `x < 0,1` (rumore), `N ≤ 0` o `E ≤ 0`. Non per le ore mobili. Non più mostrato da HYP#67, che lo sostituisce con D-3.30 (il servizio lo invia ancora, per le app più vecchie).
 
-**D-3.30 Ritmo percentuale** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): il ritmo medio effettivo del periodo come quota di quello ideale, nella stessa direzione di tutto il resto: 100 sull'ideale, sopra 100 più veloce, sotto 100 più lento (HYP#67). Nullo dove lo è `idx`. Colorato sulla scala del ritmo con ideale 100 (§3.18).
+**D-3.30 Ritmo percentuale** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): il ritmo medio effettivo del periodo come quota di quello ideale, nella stessa direzione di tutto il resto: 100 sull'ideale, sopra 100 più veloce, sotto 100 più lento (HYP#67). Nullo dove lo è `idx`. Colorato sulla scala del ritmo con ideale 100 (§3.18), tranne quando è preliminare (§3.13), come il previsionale.
 
 ### 3.4 Ritmo recente e ritmo misto
 
