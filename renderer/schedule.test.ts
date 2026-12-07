@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeWorkSchedule } from './schedule.js';
+import { scheduleRowLabel, summarizeWorkSchedule } from './schedule.js';
 import { setLocale } from './i18n/index.js';
 import type { AccountConfig } from '../types/index';
 
@@ -45,4 +45,14 @@ test('summarizeWorkSchedule: Italian day names and texts', () => {
   assert.equal(summarizeWorkSchedule(schedule({ fri: 'half' })), 'Lun–Gio, mezza giornata: Ven');
   assert.equal(summarizeWorkSchedule(schedule({}, false)), 'Nessun vincolo: conta ogni giorno');
   setLocale('en');
+});
+
+test('scheduleRowLabel (#441): the Accounts table line, short when the schedule is off', () => {
+  setLocale('en');
+  assert.equal(scheduleRowLabel(schedule({}, false)), 'Schedule: every day');
+  assert.equal(scheduleRowLabel(schedule({})), 'Schedule: Mon–Fri');
+  assert.equal(scheduleRowLabel(schedule({ fri: 'half' })), 'Schedule: Mon–Thu, half day: Fri');
+  setLocale('it');
+  assert.equal(scheduleRowLabel(schedule({}, false)), 'Calendario: ogni giorno');
+  assert.equal(scheduleRowLabel(schedule({})), 'Calendario: Lun–Ven');
 });

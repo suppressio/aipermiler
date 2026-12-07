@@ -226,6 +226,8 @@ label:has(> input[type="checkbox"]:disabled) { color: #9ca3af; cursor: not-allow
 .account-row.zebra { background: #f4f5f7; }
 .account-row:hover { background: #eceef1; }
 .account-row td:first-child { font-weight: 600; }
+/* The work schedule under the account name (#441). */
+.account-row-schedule { display: block; font-weight: 400; font-size: 11px; color: #6b7280; margin-top: 2px; }
 
 .account-row.expanded,
 .account-row.expanded:hover { background: #eff6ff; }

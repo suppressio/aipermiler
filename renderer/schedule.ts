@@ -26,6 +26,13 @@ function ranges(days: DayKey[]): string {
   return parts.join(', ');
 }
 
+// The line under the account name in the Accounts table (#441): shorter than the
+// detail's summary when the schedule is off, so the narrow table does not wrap it.
+export function scheduleRowLabel(schedule: WorkSchedule): string {
+  const summary = schedule.enabled ? summarizeWorkSchedule(schedule) : t('settings.schedule.rowOff');
+  return t('settings.schedule.row', { summary });
+}
+
 export function summarizeWorkSchedule(schedule: WorkSchedule): string {
   if (!schedule.enabled) return t('settings.schedule.summaryOff');
   const full = DAY_ORDER.filter((day) => schedule.days[day] === 'full');
