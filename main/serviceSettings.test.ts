@@ -363,3 +363,11 @@ test('HYP#68: a service older than the notification level sends none, read as Al
   // A level this app does not know (a newer service): All.
   assert.equal(parseSettingsDocument(body.replace('"notificationThresholdPercent":90', '"notificationThresholdPercent":90,"notifications":"some"')).settings.notifications, 'all');
 });
+
+test('#440: a new account reaches the service with its work schedule disabled', () => {
+  for (const provider of ['claude', 'codex', 'copilot', 'glm'] as const) {
+    const schedule = toServiceAccount(defaultAccountFor(provider, `${provider}-1`)).schedule;
+    assert.equal(schedule.enabled, false, provider);
+    assert.deepEqual(schedule.days, [0, 1, 1, 1, 1, 1, 0], provider);
+  }
+});
