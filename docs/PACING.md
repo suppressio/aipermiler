@@ -1,6 +1,6 @@
 🌐 **English** | [Italiano](PACING.it.md)
 
-# PACING.md — The pacing model
+# The pacing model
 
 > The model behind every number the widget, chart, notifications and tips show: definitions, edge cases, invariants, state, and tables of examples. It is **independent of the code**: when the code and this document disagree, the document is the intent and the code is the bug (the disagreements found before the refactoring, #75, are listed in §9, each fixed or kept as intended). The example tables become the table-driven tests of the next issue.
 >

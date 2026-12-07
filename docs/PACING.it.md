@@ -1,6 +1,6 @@
 🌐 [English](PACING.md) | **Italiano**
 
-# PACING.md — Il modello di pacing
+# Il modello di pacing
 
 > Il modello dietro ogni numero che widget, grafico, notifiche e consigli mostrano: definizioni, casi limite, invarianti, stato e tabelle di esempi. È **indipendente dal codice**: quando codice e documento non concordano, il documento è l'intento e il codice è il bug (i disallineamenti trovati prima del refactoring, #75, sono al §9, ognuno corretto o tenuto come voluto). Le tabelle di esempi diventano i test a tabella della issue successiva.
 >

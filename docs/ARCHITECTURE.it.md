@@ -1,8 +1,8 @@
 🌐 [English](ARCHITECTURE.md) | **Italiano**
 
-# ARCHITECTURE.md — Struttura dell'applicazione (Giorno 1, Sessione 2 — Plan Mode)
+# Architettura
 
-> Documento di design prodotto in **plan mode**, come da flusso di lavoro in `AGENTS.md`: descrive cosa viene costruito ed è stato aggiornato man mano che le funzionalità sono state implementate (sezioni marcate *implementato* / *aggiornato*).
+> Design attuale: cosa è costruito e perché, aggiornato man mano che le funzionalità arrivano (sezioni marcate *implementato* / *aggiornato*). È nato come design del Giorno 1; il registro datato dei cambiamenti è in [EVOLUTION.it.md](EVOLUTION.it.md), il modello esatto del pacing in [PACING.it.md](PACING.it.md), il contratto del core in [CORE-CLI.it.md](CORE-CLI.it.md).
 > Si basa sui vincoli reali emersi in `RESEARCH.md` (v3): Claude espone soprattutto **percentuali di utilizzo** su finestre multiple e concorrenti (5 ore + settimanale), non un pool di token con un unico totale; Copilot espone invece contatori discreti (premium requests / crediti) su un ciclo di fatturazione mensile.
 
 ---

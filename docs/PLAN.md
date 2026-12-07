@@ -2,7 +2,7 @@
 
 # IA Hypermiler — Development plan (3 days)
 
-> **Historical document:** the initial plan, kept as it was. What came after is in [HISTORY.md](HISTORY.md), the directions in [EVOLUTION.md](EVOLUTION.md).
+> **Historical document:** the initial plan, kept as it was. What came after is in [EVOLUTION.md](EVOLUTION.md).
 
 > **Stack:** Electron · Node.js · vanilla HTML/CSS/SVG · Anthropic SDK · electron-store · electron-builder
 > **Target:** Cross-platform (Windows, macOS, Linux)

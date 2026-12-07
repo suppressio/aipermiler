@@ -42,9 +42,10 @@ The providers, the history and the pacing live in a Go core (`gocore/`): an alwa
 ```
 aipermiler/
 ├── AGENTS.md, CLAUDE.md (only `@AGENTS.md`), README.md / README.it.md (user guide only), LICENSE
-├── docs/                        ← every other document, EN + .it.md: DEVELOPMENT, CORE-CLI (JSON contract v1),
-│                                  ARCHITECTURE, PACING (source of truth of the pacing model), RESEARCH (what the
-│                                  provider APIs expose), *-USAGE-SOURCE, UPGRADE-*, screenshots/ (synthetic data only)
+├── docs/                        ← every other document, EN + .it.md: INSTALLATION, USAGE (user guides), DEVELOPMENT,
+│                                  CORE-CLI (JSON contract v1), ARCHITECTURE, PACING (source of truth of the pacing model),
+│                                  RESEARCH (what the provider APIs expose), EVOLUTION (dated record), *-USAGE-SOURCE,
+│                                  UPGRADE-*, PLAN (historical), screenshots/ (synthetic data only)
 ├── .github/workflows/           ← ci.yml (lint + tests + Go checks on PRs), build.yml (packages), macos-checks.yml
 ├── build/                       ← electron-builder resources, linux/ and macos/ core scripts, windows/installer.nsi — TRACKED, not an output
 ├── scripts/                     ← build, packaging, parity and user migration scripts; spikes/ = throwaway research code
@@ -127,7 +128,7 @@ When a provider response no longer matches the expected format, the core returns
 - Tips, verdicts and similar are **data** (`{ key, params }`), composed into sentences by the renderer. Technical error messages stay English; `friendlyErrorMessage` frames known cases in the user's language.
 - Numbers and dates via the `Intl` helpers in `renderer/i18n/index.ts`, never a hard-coded locale.
 - Day keys are LOCAL `YYYY-MM-DD` (`localDateKey`/`parseDateKey`, `renderer/dates.ts`): never `toISOString().slice(0, 10)` or `new Date('YYYY-MM-DD')`, which are UTC.
-- Documents: update both `X.md` and `X.it.md`. The README is for users only (what each indicator is, how it is computed, how to read it): update it whenever an indicator changes; developer content goes in docs/DEVELOPMENT.md. Screenshots use synthetic data only.
+- Documents: update both `X.md` and `X.it.md`. The README is for a new user: what the app does, the short install, the first start, privacy. Installation details go in docs/INSTALLATION.md; what each indicator, setting and notification means and how to read it in docs/USAGE.md (update it whenever an indicator changes); developer content in docs/DEVELOPMENT.md; the dated record of changes in docs/EVOLUTION.md. Follow the `docs-layout` skill (agent-harness). Screenshots use synthetic data only.
 
 ### Code quality
 - `npm run lint` must stay at **zero findings** (it gates CI). Do not turn off a rule to hide a real problem.

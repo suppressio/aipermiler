@@ -2,7 +2,7 @@
 
 # Sviluppo
 
-> Come compilare AIpermiler dai sorgenti, testarlo e creare i pacchetti. Per cosa fa l'app e come leggerla, vedi il [README](../README.it.md).
+> Come compilare AIpermiler dai sorgenti, testarlo e creare i pacchetti. Per cosa fa l'app vedi il [README](../README.it.md); per come leggerla, [USAGE.it.md](USAGE.it.md).
 
 ## Requisiti
 
@@ -123,8 +123,7 @@ Approfondimenti:
 - [`CORE-CLI.it.md`](CORE-CLI.it.md) — CLI, servizio e contratto JSON del core Go
 - [`PACING.it.md`](PACING.it.md) — il modello di pacing: definizioni, casi limite, invarianti, stato, tabelle di esempi
 - [`RESEARCH.it.md`](RESEARCH.it.md) — cosa si può leggere davvero dalle API di Claude, Copilot e Codex, e con quali limiti
-- [`EVOLUTION.it.md`](EVOLUTION.it.md) — retrospettiva e direzioni future con analisi costi/benefici
-- [`HISTORY.it.md`](HISTORY.it.md) — storia delle release fino alla v0.7.0 e lezioni imparate
+- [`EVOLUTION.it.md`](EVOLUTION.it.md) — registro datato dei cambiamenti, delle decisioni e delle release del progetto
 - [`PLAN.it.md`](PLAN.it.md) — il piano originale giorno per giorno
 - [`AGENTS.md`](../AGENTS.md) — istruzioni per gli agenti di sviluppo (in inglese): stack, regole di architettura, flusso di lavoro
 
