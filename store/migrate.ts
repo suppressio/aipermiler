@@ -20,7 +20,7 @@ import type {
 import path from 'node:path';
 import { isPlainRecord, mergeWithDefaults } from './merge';
 import { pickCriticalWindow } from '../budget';
-import { DEFAULT_WORK_SCHEDULE } from './defaults';
+import { DEFAULT_WORK_SCHEDULE, NEW_ACCOUNT_WORK_SCHEDULE } from './defaults';
 import { DEFAULT_GITHUB_HOST, normalizeGithubHost } from '../services/githubHost';
 
 export const PROVIDER_DISPLAY_NAMES: Record<ProviderId, string> = {
@@ -43,7 +43,7 @@ export function defaultClaudeAccount(id: AccountId, label = PROVIDER_DISPLAY_NAM
     // sign-in of this computer (#180).
     enabled: true,
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
-    workSchedule: structuredClone(DEFAULT_WORK_SCHEDULE),
+    workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
     authMethod: 'password',
     session: { sessionKey: null, organizationId: null, capturedAt: null, expiresAt: null },
     partition: claudePartitionFor(id),
@@ -61,7 +61,7 @@ export function defaultCodexAccount(id: AccountId, label = PROVIDER_DISPLAY_NAME
     // of this computer (#178).
     enabled: true,
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
-    workSchedule: structuredClone(DEFAULT_WORK_SCHEDULE),
+    workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
     partition: claudePartitionFor(id),
     binaryPath: null,
   };
@@ -75,7 +75,7 @@ export function defaultCopilotAccount(id: AccountId, label = PROVIDER_DISPLAY_NA
     enabled: false,
     accountScope: 'personal',
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
-    workSchedule: structuredClone(DEFAULT_WORK_SCHEDULE),
+    workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
     authMethod: 'pat',
     host: DEFAULT_GITHUB_HOST,
     credentials: { token: null, username: null },
@@ -96,7 +96,7 @@ export function defaultGlmAccount(id: AccountId, label = PROVIDER_DISPLAY_NAMES.
     // core keeps in the OS keyring (#390).
     enabled: false,
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
-    workSchedule: structuredClone(DEFAULT_WORK_SCHEDULE),
+    workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
     planLevel: null,
   };
 }
