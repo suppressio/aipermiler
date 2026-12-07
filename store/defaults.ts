@@ -3,12 +3,11 @@
 
 import type { AppSettings, WorkSchedule } from '../types/index';
 
-// Work schedule a new account starts from (each account has its own since 0.4.6 —
-// it used to be one global setting, migrated by store/normalize.ts).
+// Work schedule that fills the missing fields of a saved one (each account has its own
+// since 0.4.6 — it used to be one global setting, migrated by store/normalize.ts).
 export const DEFAULT_WORK_SCHEDULE: WorkSchedule = {
-  // Default true: keeps the behaviour already in use (pacing on the working days
-  // configured below). Can be disabled in Settings for a personal account, where pacing
-  // on specific days/hours makes no sense.
+  // True for a saved schedule without the field: stores written before the toggle existed
+  // paced on the working days below, and keep doing so.
   enabled: true,
   days: {
     mon: 'full',
@@ -24,6 +23,10 @@ export const DEFAULT_WORK_SCHEDULE: WorkSchedule = {
   // start/end range (user feedback): the start of the day is inferred from the data.
   hoursPerDay: 8,
 };
+
+// Work schedule a new account starts from (#440): disabled, so pacing runs on calendar
+// days until the user turns it on; the Mon–Fri days and hours are ready for that.
+export const NEW_ACCOUNT_WORK_SCHEDULE: WorkSchedule = { ...DEFAULT_WORK_SCHEDULE, enabled: false };
 
 export const DEFAULTS: AppSettings = {
   // Account registry (issue #4): starts empty, accounts are added from the table in

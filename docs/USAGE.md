@@ -112,7 +112,7 @@ The tray badge shows one account and limit window as a coloured number (on the s
 
 | Section | What you can set |
 |---|---|
-| **Accounts** | add, connect, disconnect (deletes the Copilot token or the GLM key from the keyring), enable/disable; per account: name, work schedule, renewal day when the provider does not report it; Claude Code binary and local insights; Codex binary; Copilot domain, scope and authentication; GLM API key |
+| **Accounts** | add, connect, disconnect (deletes the Copilot token or the GLM key from the keyring), enable/disable; per account: name, work schedule (off on a new account, so every day counts; turn it on to pace on working days only), renewal day when the provider does not report it; Claude Code binary and local insights; Codex binary; Copilot domain, scope and authentication; GLM API key |
 | **Appearance** | language, window style (light, dark, transparent), chart range (7 or 30 days), refresh interval, accent colour, what the tray icon shows and its critical alerts, always on top, window animations (on by default) |
 | **Notifications** | pace notifications: **Off**, **Excess only** or **All** (default) |
 | **Service** | the AIpermiler service, which reads your accounts in the background: install it (it then starts when you log in, for your user only, no administrator rights), start, stop, uninstall, start at login on or off. While it is not running, a notice at the top offers Install or Start, and accounts become editable as soon as it runs. The AppImage cannot install it (it runs from a temporary folder): its Start runs the service only while the app is open; to have it at login install the `.deb` package or the core archive |
