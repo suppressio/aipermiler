@@ -118,7 +118,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 **D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours. Not shown since HYP#67, which replaced it with D-3.30 (the service still sends it, for older apps).
 
-**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. Coloured on the pace scale with ideal 100 (§3.18).
+**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. Coloured on the pace scale with ideal 100 (§3.18), except while preliminary (§3.13), like the projection.
 
 ### 3.4 Recent pace and blended pace
 

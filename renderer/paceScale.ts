@@ -32,6 +32,15 @@ export function paceTone(value: number | null | undefined, ideal: number | null 
   return { side: d > 0 ? 'over' : 'under', near: Math.min(1, 2 * k), far: Math.max(0, 2 * k - 1) };
 }
 
+/**
+ * The tone of a value extrapolated from the period average, the Pace (D-3.30) and the
+ * Projection (D-3.9), against their ideal of 100: none while the estimate is preliminary
+ * (fewer than 2 working units, §3.13), where one heavy hour would read as an alarm.
+ */
+export function extrapolatedTone(value: number | null | undefined, preliminary: boolean): PaceTone | null {
+  return preliminary ? null : paceTone(value, 100);
+}
+
 /** Where the ideal marker sits on a 0-100 bar (percent of its width), null to hide it. */
 export function markerPosition(ideal: number | null | undefined): number | null {
   if (!usable(ideal)) return null;
