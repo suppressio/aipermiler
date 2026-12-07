@@ -19,7 +19,7 @@ import { windowLabel } from './windowLabel.js';
 import { accountStatusLabel } from './accountStatus.js';
 import { byId } from './dom.js';
 import { applySeverity, todaySeverity } from './severity.js';
-import { applyPaceTone, extrapolatedTone, markerPosition, paceTone } from './paceScale.js';
+import { applyPaceTone, extrapolatedTone, markerPosition, paceHintKey, paceTone } from './paceScale.js';
 import { GAUGE_TARGET_POSITION, GAUGE_TICK_RATIOS, gaugeLabelParts, gaugePosition } from './gauge.js';
 import { localDateKey, parseDateKey } from './dates.js';
 import { showAutonomy, showPeakAvg, showStreak } from './visibility.js';
@@ -960,11 +960,9 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
   paceEl.textContent = pacePercent === null ? '--' : `${formatNumber(pacePercent, 0)}%`;
   // No colour while preliminary, like the projection (§3.13, #437).
   applyPaceTone(paceEl, extrapolatedTone(pacePercent, winSnap?.preliminary === true));
-  // The pace is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
   const negligible = winSnap?.redistribution != null && utilization !== null && utilization < NEGLIGIBLE_UTILIZATION;
-  byId('metric-pace-hint').textContent = negligible
-    ? t('widget.metric.paceNegligible')
-    : pacePercent === null ? '' : t('widget.metric.paceHint');
+  const paceHint = paceHintKey(pacePercent, negligible, winSnap?.preliminary === true);
+  byId('metric-pace-hint').textContent = paceHint === null ? '' : t(paceHint);
   renderTodayBudget(winSnap);
   renderPeriodMetrics(winSnap);
 

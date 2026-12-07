@@ -65,7 +65,7 @@ Sotto: la quota che resta per giorno lavorativo da ora in poi, accanto a quella 
 
 ### Ritmo e costanza
 
-- **Ritmo**: il tuo ritmo medio dall'inizio del periodo, sui giorni lavorativi, rispetto al ritmo costante che usa tutta la quota entro il reset. 100% è in linea, 120% è il 20% più veloce, 80% più lento. Colorato come il valore principale, attorno al 100%.
+- **Ritmo**: il tuo ritmo medio dall'inizio del periodo, sui giorni lavorativi, rispetto al ritmo costante che usa tutta la quota entro il reset. 100% è in linea, 120% è il 20% più veloce, 80% più lento. Colorato come il valore principale, attorno al 100%. Nei primi due giorni lavorativi di un periodo poggia su pochissimo tempo, quindi dice *stima preliminare* e non si colora: un'ora intensa può valere qualche centinaio di punti percentuali.
 - **Costanza** (stelle, sull'intervallo del grafico): quanto ogni giorno lavorativo è rimasto vicino alla sua quota, nelle due direzioni. Per ogni giorno la distanza dalla quota conta fino al 100% (un giorno senza uso è lontano quanto un giorno al doppio della quota), poi la media: 5 stelle fino al 10%, 4 fino al 25%, 3 fino al 50%, 2 fino al 75%, 1 oltre. Passando il mouse sulle stelle leggi la distanza media.
 
 ### Previsionale
