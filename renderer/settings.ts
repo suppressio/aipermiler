@@ -6,7 +6,7 @@ import type { AipermilerBridge, CoreSettingsFieldError, ServiceAction, ServiceCo
 import { byId } from './dom.js';
 import { dataFieldOf, withoutJsonPath } from './fieldError.js';
 import { applyTranslations, formatDate, formatDateTime, formatTime, resolveLocale, setLocale, t, type MessageKey } from './i18n/index.js';
-import { summarizeWorkSchedule } from './schedule.js';
+import { scheduleRowLabel, summarizeWorkSchedule } from './schedule.js';
 import { windowLabel } from './windowLabel.js';
 import { renewalFromProvider } from './renewal.js';
 import { usageSourceLine } from './usageSource.js';
@@ -208,7 +208,11 @@ function renderAccountsTable(): void {
     row.className = `account-row${index % 2 ? ' zebra' : ''}${isExpanded ? ' expanded' : ''}`;
 
     const nameCell = document.createElement('td');
-    nameCell.textContent = account.label;
+    const scheduleLine = document.createElement('span');
+    scheduleLine.className = 'account-row-schedule';
+    scheduleLine.dataset.role = 'row-schedule';
+    scheduleLine.textContent = scheduleRowLabel(account.workSchedule);
+    nameCell.append(account.label, scheduleLine);
     const providerCell = document.createElement('td');
     providerCell.textContent = PROVIDER_LABELS[account.provider];
     const statusCell = document.createElement('td');
@@ -520,6 +524,8 @@ function applyScheduleLock(account: AccountConfig, detail: HTMLElement): void {
   const enabled = account.workSchedule.enabled;
   const summary = detail.querySelector<HTMLElement>('[data-role="schedule-summary"]');
   if (summary) summary.textContent = summarizeWorkSchedule(account.workSchedule);
+  const rowLine = document.querySelector<HTMLElement>(`tr.account-row[data-account-id="${CSS.escape(account.id)}"] [data-role="row-schedule"]`);
+  if (rowLine) rowLine.textContent = scheduleRowLabel(account.workSchedule);
   const hint = detail.querySelector<HTMLElement>('[data-role="schedule-disabled-hint"]');
   if (hint) hint.hidden = enabled;
   detail
