@@ -167,6 +167,9 @@ func TestInvariants(t *testing.T) {
 				t.Fatal("no units")
 			}
 			dayUnit := in.Settings.Schedule.DayUnit(in.Now, in.Settings.Location)
+			if in.Settings.Schedule.Enabled && dayUnit == 0 {
+				dayUnit = 1 // a day off with activity weighs up to a full day (D-2.8)
+			}
 			if math.Abs(u.Elapsed+u.Remaining-u.Total) > tolerance || u.TodayElapsed < 0 || u.TodayElapsed > dayUnit+tolerance || u.FromToday+tolerance < u.Remaining {
 				t.Errorf("units %+v", *u)
 			}

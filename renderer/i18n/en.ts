@@ -283,6 +283,8 @@ export const en = {
   'settings.schedule.summaryOff': 'No constraints: every day counts',
   'settings.schedule.summaryNone': 'No working days',
   'settings.schedule.summaryHalf': 'half day: {days}',
+  'settings.schedule.row': 'Schedule: {summary}',
+  'settings.schedule.rowOff': 'every day',
   'settings.schedule.mon': 'Monday',
   'settings.schedule.tue': 'Tuesday',
   'settings.schedule.wed': 'Wednesday',

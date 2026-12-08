@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paceTone, markerPosition } from './paceScale.js';
+import { paceTone, markerPosition, extrapolatedTone, paceHintKey } from './paceScale.js';
 
 test('paceTone: neutral on the ideal', () => {
   assert.deepEqual(paceTone(60, 60), { side: null, near: 0, far: 0 });
@@ -34,4 +34,19 @@ test('markerPosition: the ideal on a 0-100 bar, hidden without one', () => {
   assert.equal(markerPosition(0), 0);
   assert.equal(markerPosition(120), 100);
   assert.equal(markerPosition(null), null);
+});
+
+test('extrapolatedTone: Pace and Projection carry no colour while preliminary (§3.13, D-3.30, #437)', () => {
+  // A weekly window started on a weekend: 858% after 0.12 working units, preliminary.
+  assert.equal(extrapolatedTone(858, true), null);
+  assert.deepEqual(extrapolatedTone(858, false), { side: 'over', near: 1, far: 1 });
+  assert.deepEqual(extrapolatedTone(100, false), { side: null, near: 0, far: 0 });
+  assert.equal(extrapolatedTone(null, false), null);
+});
+
+test('paceHintKey: a preliminary Pace says so, like the Projection (#437)', () => {
+  assert.equal(paceHintKey(858, false, true), 'widget.metric.preliminary');
+  assert.equal(paceHintKey(120, false, false), 'widget.metric.paceHint');
+  assert.equal(paceHintKey(null, true, false), 'widget.metric.paceNegligible');
+  assert.equal(paceHintKey(null, false, true), null);
 });

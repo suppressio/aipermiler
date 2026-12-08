@@ -32,6 +32,27 @@ export function paceTone(value: number | null | undefined, ideal: number | null 
   return { side: d > 0 ? 'over' : 'under', near: Math.min(1, 2 * k), far: Math.max(0, 2 * k - 1) };
 }
 
+/**
+ * The tone of a value extrapolated from the period average, the Pace (D-3.30) and the
+ * Projection (D-3.9), against their ideal of 100: none while the estimate is preliminary
+ * (fewer than 2 working units, §3.13), where one heavy hour would read as an alarm.
+ */
+export function extrapolatedTone(value: number | null | undefined, preliminary: boolean): PaceTone | null {
+  return preliminary ? null : paceTone(value, 100);
+}
+
+/** The line under the Pace: why it is missing, that it is preliminary, or what it means. */
+export function paceHintKey(
+  pacePercent: number | null,
+  negligible: boolean,
+  preliminary: boolean,
+): 'widget.metric.paceNegligible' | 'widget.metric.preliminary' | 'widget.metric.paceHint' | null {
+  // The pace is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
+  if (negligible) return 'widget.metric.paceNegligible';
+  if (pacePercent === null) return null;
+  return preliminary ? 'widget.metric.preliminary' : 'widget.metric.paceHint';
+}
+
 /** Where the ideal marker sits on a 0-100 bar (percent of its width), null to hide it. */
 export function markerPosition(ideal: number | null | undefined): number | null {
   if (!usable(ideal)) return null;

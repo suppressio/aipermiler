@@ -19,7 +19,7 @@ import { windowLabel } from './windowLabel.js';
 import { accountStatusLabel } from './accountStatus.js';
 import { byId } from './dom.js';
 import { applySeverity, todaySeverity } from './severity.js';
-import { applyPaceTone, markerPosition, paceTone } from './paceScale.js';
+import { applyPaceTone, extrapolatedTone, markerPosition, paceHintKey, paceTone } from './paceScale.js';
 import { GAUGE_TARGET_POSITION, GAUGE_TICK_RATIOS, gaugeLabelParts, gaugePosition } from './gauge.js';
 import { localDateKey, parseDateKey } from './dates.js';
 import { showAutonomy, showPeakAvg, showStreak } from './visibility.js';
@@ -867,7 +867,7 @@ function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
   // No colour on a preliminary projection: it extrapolates the first day(s) to the
   // whole period and would outshout the verdict (the value stays visible). The ideal is
   // 100%: the whole quota used by the reset (HYP#65).
-  applyPaceTone(projected, winSnap?.preliminary ? null : paceTone(winSnap?.projectedUsage, 100));
+  applyPaceTone(projected, extrapolatedTone(winSnap?.projectedUsage, winSnap?.preliminary === true));
   // Projection and autonomy extrapolated from less than two working days.
   const preliminaryHint = winSnap?.preliminary ? t('widget.metric.preliminary') : '';
   byId('metric-projected-hint').textContent = preliminaryHint;
@@ -958,12 +958,11 @@ function renderSnapshot(snapshot: UsageSnapshot): void {
   const pacePercent = winSnap?.pacePercent ?? null;
   const paceEl = byId('metric-pace');
   paceEl.textContent = pacePercent === null ? '--' : `${formatNumber(pacePercent, 0)}%`;
-  applyPaceTone(paceEl, paceTone(pacePercent, 100));
-  // The pace is null below NEGLIGIBLE_UTILIZATION on a paced window: say why.
+  // No colour while preliminary, like the projection (§3.13, #437).
+  applyPaceTone(paceEl, extrapolatedTone(pacePercent, winSnap?.preliminary === true));
   const negligible = winSnap?.redistribution != null && utilization !== null && utilization < NEGLIGIBLE_UTILIZATION;
-  byId('metric-pace-hint').textContent = negligible
-    ? t('widget.metric.paceNegligible')
-    : pacePercent === null ? '' : t('widget.metric.paceHint');
+  const paceHint = paceHintKey(pacePercent, negligible, winSnap?.preliminary === true);
+  byId('metric-pace-hint').textContent = paceHint === null ? '' : t(paceHint);
   renderTodayBudget(winSnap);
   renderPeriodMetrics(winSnap);
 

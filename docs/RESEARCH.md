@@ -1,7 +1,9 @@
 🌐 **English** | [Italiano](RESEARCH.it.md)
 
-# RESEARCH.md — API research session (Day 1)
+# API research
 
+> Verified facts on what the provider APIs and tools expose, each with its source, started on Day 1 and extended with dated addenda. Sections about sources the app no longer uses (the claude.ai session, the ChatGPT cookies, the Agent SDK) are kept as research and say what replaced them; the current sources are in [CLAUDE-USAGE-SOURCE.md](CLAUDE-USAGE-SOURCE.md), [CODEX-USAGE-SOURCE.md](CODEX-USAGE-SOURCE.md) and [CORE-CLI.md](CORE-CLI.md).
+>
 > v3 — primary use case corrected: the app's user is **the individual developer**, not an IT admin. They want to monitor **their own** periodic (monthly/weekly) Claude and/or Copilot credit — whether a personal plan or a seat paid by their company — to understand whether they are using it efficiently before it runs out. "Admin monitors the team" scenarios (Claude Admin API, Copilot org/enterprise Metrics API) are excluded: they are outside the project's interest.
 
 ---

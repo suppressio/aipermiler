@@ -2,7 +2,7 @@
 
 # Aggiornare alla v0.7.0: spostare lo storico nel core
 
-> Guida utente, scritta in anticipo sulla v0.7.0 (non ancora rilasciata). Dalla v0.7.0 il core in Go tiene impostazioni e storico nel proprio store e l'app non li copia da sola: lo fa uno script, una volta (#310, #311).
+> Guida utente, attuale, per chi aggiorna dalla v0.6.x alla v0.7.0 o successive. Dalla v0.7.0 il core in Go tiene impostazioni e storico nel proprio store e l'app non li copia da sola: lo fa uno script, una volta (#310, #311).
 
 ## Quando serve
 

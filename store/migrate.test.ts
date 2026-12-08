@@ -20,6 +20,7 @@ import {
   PROVIDER_DISPLAY_NAMES,
   purgeClaudeSessions,
 } from './migrate';
+import { DEFAULT_WORK_SCHEDULE } from './defaults';
 import { at } from '../tests/support/at';
 
 const legacyClaude = {
@@ -132,15 +133,6 @@ test('normalizeAccounts gives Copilot accounts a valid GitHub host', () => {
   assert.equal(added?.provider === 'copilot' ? added.host : null, 'github.com');
 });
 
-test('new accounts start from the default Monday–Friday schedule', () => {
-  for (const account of [defaultClaudeAccount('x'), defaultCopilotAccount('y')]) {
-    assert.equal(account.workSchedule.enabled, true);
-    assert.equal(account.workSchedule.days.fri, 'full');
-    assert.equal(account.workSchedule.days.sun, 'off');
-  }
-});
-
-
 test('migrateTrayBadge: old off/critical choices and per-account current critical window', () => {
   assert.deepEqual(migrateTrayBadge('off', {}), { view: { mode: 'off' }, critical: true });
   assert.deepEqual(migrateTrayBadge('critical', {}), { view: { mode: 'auto' }, critical: true });
@@ -250,12 +242,34 @@ test('GLM (#391): defaults, display name, and a connected account keeps its plan
     { id: 'glm-3', provider: 'glm', planLevel: 42 },
     { id: 'x', provider: 'nope' },
   ]);
-  assert.deepEqual(connected, { ...defaultGlmAccount('glm-1'), planLevel: 'lite' });
+  // A saved account without a schedule gets the saved-schedule default, not a new account's (#440).
+  const saved = (id: string) => ({ ...defaultGlmAccount(id), workSchedule: DEFAULT_WORK_SCHEDULE });
+  assert.deepEqual(connected, { ...saved('glm-1'), planLevel: 'lite' });
   // Connected without a plan name (z.ai named none): kept as "", not read as never connected.
-  assert.deepEqual(unnamed, { ...defaultGlmAccount('glm-2'), planLevel: '' });
-  assert.deepEqual(cleared, defaultGlmAccount('glm-3'));
+  assert.deepEqual(unnamed, { ...saved('glm-2'), planLevel: '' });
+  assert.deepEqual(cleared, saved('glm-3'));
   assert.equal(dropped, undefined);
   // Never a sign-in provider: several GLM accounts stay enabled, one keyring entry each.
   const accounts = [defaultGlmAccount('glm-1'), defaultGlmAccount('glm-2')].map((a) => ({ ...a, enabled: true }));
   assert.deepEqual(enforceSingleSignInAccounts(accounts), accounts);
+});
+
+test('#440: a new account of every provider starts with the work schedule disabled, Mon–Fri ready', () => {
+  for (const provider of ['claude', 'codex', 'copilot', 'glm'] as const) {
+    const schedule = defaultAccountFor(provider, `${provider}-1`).workSchedule;
+    assert.equal(schedule.enabled, false, provider);
+    assert.deepEqual(schedule.days, { mon: 'full', tue: 'full', wed: 'full', thu: 'full', fri: 'full', sat: 'off', sun: 'off' }, provider);
+    assert.equal(schedule.hoursPerDay, 8, provider);
+  }
+});
+
+test('#440: an existing account keeps its saved schedule, enabled or not', () => {
+  const on = { enabled: true, days: { mon: 'full', tue: 'full', wed: 'full', thu: 'full', fri: 'full', sat: 'off', sun: 'off' }, hoursPerDay: 8 };
+  const [kept, missingEnabled] = normalizeAccounts([
+    { id: 'glm-1', provider: 'glm', workSchedule: on },
+    { id: 'glm-2', provider: 'glm', workSchedule: { days: on.days, hoursPerDay: 6 } },
+  ]);
+  assert.deepEqual(kept?.workSchedule, on);
+  // A store written before the toggle existed paced on the working days: it keeps doing so.
+  assert.equal(missingEnabled?.workSchedule.enabled, true);
 });

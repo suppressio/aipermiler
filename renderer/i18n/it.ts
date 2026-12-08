@@ -267,6 +267,8 @@ export const it: Record<MessageKey, string> = {
   'settings.schedule.summaryOff': 'Nessun vincolo: conta ogni giorno',
   'settings.schedule.summaryNone': 'Nessun giorno lavorativo',
   'settings.schedule.summaryHalf': 'mezza giornata: {days}',
+  'settings.schedule.row': 'Calendario: {summary}',
+  'settings.schedule.rowOff': 'ogni giorno',
   'settings.schedule.mon': 'Lunedì',
   'settings.schedule.tue': 'Martedì',
   'settings.schedule.wed': 'Mercoledì',

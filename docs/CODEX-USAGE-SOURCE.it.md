@@ -48,7 +48,7 @@
 
 ## Cosa perdiamo rispetto al fetch con cookie di chatgpt.com (#82-#90)
 
-Oggi `services/codex.ts` legge direttamente `wham/usage`. `rateLimits/read` è una proiezione tipizzata dello stesso endpoint, quindi finestre da 5 h e settimanale, orari di reset, piano e flag dei crediti ci sono tutti. Non passano (o non li abbiamo ancora visti nella proiezione):
+Prima di #178 il `services/codex.ts` dell'app leggeva direttamente `wham/usage`. `rateLimits/read` è una proiezione tipizzata dello stesso endpoint, quindi finestre da 5 h e settimanale, orari di reset, piano e flag dei crediti ci sono tutti. Non passano (o non li abbiamo ancora visti nella proiezione):
 
 - `code_review_rate_limit`, `additional_rate_limits` e `model_usage` per modello (`available_at`, `credits_would_enable`): arriva solo ciò che l'app-server mappa nei bucket di `rateLimitsByLimitId`; se compaiono bucket extra su Pro/Team **non è verificato**.
 - `credits.approx_local_messages` / `approx_cloud_messages` e `overage_limit_reached`.

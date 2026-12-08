@@ -1,8 +1,8 @@
 🌐 [English](PACING.md) | **Italiano**
 
-# PACING.md — Il modello di pacing
+# Il modello di pacing
 
-> Il modello dietro ogni numero che widget, grafico, notifiche e consigli mostrano: definizioni, casi limite, invarianti, stato e tabelle di esempi. È **indipendente dal codice**: quando codice e documento non concordano, il documento è l'intento e il codice è il bug (i disallineamenti noti sono al §9 e sono l'input del refactoring, #75). Le tabelle di esempi diventano i test a tabella della issue successiva.
+> Il modello dietro ogni numero che widget, grafico, notifiche e consigli mostrano: definizioni, casi limite, invarianti, stato e tabelle di esempi. È **indipendente dal codice**: quando codice e documento non concordano, il documento è l'intento e il codice è il bug (i disallineamenti trovati prima del refactoring, #75, sono al §9, ognuno corretto o tenuto come voluto). Le tabelle di esempi diventano i test a tabella della issue successiva.
 >
 > Stato: **bozza da rivedere** (#74). Con questo documento il codice non cambia.
 
@@ -42,19 +42,21 @@ Una finestra senza data di reset e senza modo di ricavarla non ha alcuna quantit
 
 **D-2.2 Unità lavorative tra** `W(a, b) = Σ u(d)` per i giorni locali `d` in `[a, b)`; `0` se `b ≤ a`. Per i cicli di fatturazione il totale del periodo è `N = W(start, end)`. Per i giorni mobili si usa `Wᵣ(a, b) = Σ u(d) × durata([a, b) ∩ d) / durata(d)` sui giorni locali sovrapposti (`durata(d)` è 24 h, oppure 23 o 25 h nei giorni del cambio dell’ora legale, così un giorno non conta mai più di `u(d)`, I-8), con `0` se `b ≤ a`; quindi `N = Wᵣ(start, end)`. Con orario disattivato `u(d) = 1`; con orario attivo giorni interi, mezzi e liberi mantengono i propri pesi, anche nei primi e ultimi giorni parzialmente sovrapposti.
 
-**D-2.3 Unità trascorse oggi** `e` **per i cicli di fatturazione** (la parte di oggi già lavorata), dominio `[0, u(oggi)]`:
-- orario attivo: `0` finché oggi non si è vista attività; poi `min(u(oggi), max(2 h, lavorate) / hoursPerDay)` dove *lavorate* = ultimo aumento − prima attività del giorno (§3.1); `0` in un giorno libero;
+**D-2.3 Unità trascorse oggi** `e` **per i cicli di fatturazione e i giorni mobili** (la parte di oggi già lavorata), dominio `[0, u(oggi)]`:
+- orario attivo: `0` finché oggi non si è vista attività; poi `min(u(oggi), max(2 h, lavorate) / hoursPerDay)` dove *lavorate* = ultimo aumento − prima attività del giorno (§3.1); `0` in un giorno libero senza attività (un giorno libero con attività pesa quanto si è lavorato, D-2.8);
 - orario disattivato: frazione del giorno di calendario trascorsa (`10:00` → 0,4167), sulla durata reale di quel giorno (23 o 25 ore nei giorni del cambio dell’ora legale, così `e` non supera mai 1).
 
 Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `start ≤ oggi < end` (giorni locali). Per i giorni mobili valgono con `start ≤ now < end` (istanti esatti). Fuori: **prima dell'inizio** `E = 0`, `R = U = N`; **dalla fine in poi** `E = N`, `R = U = 0`.
 
 **D-2.4 Unità trascorse** `E = W(start, oggi) + e`.
 
-**D-2.5 Unità rimanenti** `R = (u(oggi) − e) + W(oggi + 1, end)`. Invariante: `E + R = N` (I-8). Per i giorni mobili `E = Wᵣ(start, now)` e `R = Wᵣ(now, end)`: attività osservata e minimo di 2 ore non si applicano. Il loro `e = Wᵣ(max(start, oggi), now)` è la sovrapposizione pesata trascorsa oggi.
+**D-2.5 Unità rimanenti** `R = (u(oggi) − e) + W(oggi + 1, end)`. Invariante: `E + R = N` (I-8). Per i giorni mobili `E = Wᵣ(start, max(start, oggi)) + e` e `R = Wᵣ(max(start, oggi), end) − e` (#438), con `e` come in D-2.3: con l’orario attivo l’intervallo di attività con il minimo di 2 ore, `0` finché non si è vista attività, limitato alla parte di oggi dentro la finestra `Wᵣ(max(start, oggi), min(end, oggi + 1))`; con l’orario disattivato la sovrapposizione pesata trascorsa oggi, `Wᵣ(max(start, oggi), now)`.
 
 **D-2.6 Unità da oggi** `U = u(oggi) + W(oggi + 1, end)` — oggi contato per intero (`R` con `e = 0`). Si usa dove serve un numero fisso per il giorno (budget di oggi, quota ridistribuita). Per i giorni mobili `U = Wᵣ(max(start, oggi), end)`: conta solo la parte di oggi dentro la finestra e `U` rimane fisso durante quel giorno.
 
 **D-2.7 Ore lavorative rimanenti** `H = R × hoursPerDay`, anche con l'orario disattivato (ogni giorno è allora un giorno lavorativo di `hoursPerDay` ore). Solo dove una finestra si legge in ore (§3.9) `H = ore di calendario al reset`.
+
+**D-2.8 Giorno libero con attività** (#438): un giorno libero in cui la quota è stata usata pesa quanto si è lavorato, come un giorno lavorativo: `u(d) = min(1, max(2 h, lavorate) / hoursPerDay)`, con *lavorate* l’intervallo di attività del giorno (D-3.3). Un giorno libero senza attività resta 0. Vale per ogni finestra a giorni, cicli di fatturazione e giorni mobili, per oggi e per i giorni passati del periodo (nei giorni mobili la parte del giorno dopo l’inizio della finestra, D-2.2). Pesano solo i giorni già visti: i giorni liberi futuri restano 0. Di un giorno passato si conserva solo il delta giornaliero, non i campioni: conta come attività se è salito oltre 0,05 pp e le sue *lavorate* valgono 0, quindi vale il minimo di 2 ore. `N`, `E` e `R` crescono insieme, quindi `E + R = N` (I-8) resta valido, e la quota uniforme, il segnaposto ideale e la soglia di sotto-uso seguono. Con l’orario disattivato ogni giorno vale già 1.
 
 | # | Input | Atteso |
 |---|---|---|
@@ -73,11 +75,16 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | T-13 | S, venerdì 10-30 17:00, 7,9 h lavorate | e = 0,9875, R = 0,0125, H = 0,1 h |
 | T-14 | S con `now` = lunedì 11-02 09:00, nessuna attività (ciclo finito, reset nuovo non ancora letto) | E = 22, R = 0, U = 0 |
 | T-15 | HYP#78, 7 giorni mobili [mer 2026-10-14 23:00, mer 10-21 23:00), ora sab 10-17 18:38, orario disattivato | N = 7, E = 4058/1440 ≈ 2,82, R = 6022/1440 ≈ 4,18, U = 119/24, e = 1118/1440 |
-| T-16 | stessa finestra, lun-ven interi, ora ven 10-16 12:00 | N = 5, E = 37/24, R = 83/24, U = 95/24, e = 0,5 |
+| T-16 | stessa finestra, lun-ven interi, ora ven 10-16 12:00, 4 h lavorate | N = 5, E = 37/24, R = 83/24, U = 95/24, e = 0,5 |
 | T-17 | stessa finestra, lun-ven interi, ora sab 10-17 18:38 (giorno libero dentro la finestra) | N = 5, E = 49/24, R = U = 71/24, e = 0 |
-| T-18 | come T-16, venerdì mezzo | N = 4,5, E = 31/24, R = 77/24, U = 83/24, e = 0,25 |
+| T-18 | come T-16, venerdì mezzo, 0,5 h lavorate (minimo di 2 h) | N = 4,5, E = 31/24, R = 77/24, U = 83/24, e = 0,25 |
 | T-19 | 7 giorni mobili [mer 10-14 00:00, mer 10-21 00:00), ora sab 10-17 18:38, orario disattivato | N = 7, E = 5438/1440, R = 4642/1440, U = 4 |
 | T-20 | 7 giorni mobili [mer 10-14 01:00, mer 10-21 01:00), ora sab 10-17 18:38, orario disattivato | N = 7, E = 5378/1440, R = 4702/1440, U = 97/24 |
+| T-21 | caso GLM (#438): 7 giorni mobili [dom 2026-12-06 02:07, dom 12-13 02:07), lun-ven × 8 h, domenica usata (minimo di 2 h), ora lun 12-07 02:45, oggi usato (minimo di 2 h) | N = 5 + 0,25 × 1313/1440, E = 0,25 × 1313/1440 + 0,25, R = N − E, U = 5, e = 0,25; con x = 19,8 il ritmo è 217%, non 850% |
+| T-22 | come T-21, 5 h lavorate la domenica | N = 5 + 0,625 × 1313/1440, E = 0,625 × 1313/1440 + 0,25, U = 5, e = 0,25 |
+| T-23 | S, sab 10-24 10:00, 3 h lavorate oggi (giorno libero con attività) | N = 22,375, E = 17,375, R = 5, U = 5,375, e = 0,375, H = 40 h |
+| T-24 | S, lun 10-26 10:00, nessuna attività oggi, attività sab 10-24 | N = 22,25, E = 17,25, R = U = 5, e = 0 |
+| T-25 | come T-21 con l’orario disattivato | N = 7, E = 1313/1440 + 165/1440, e = 165/1440: oggi resta la frazione di calendario |
 
 ---
 
@@ -118,11 +125,11 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 **D-3.6** `idx = s / (x / E)` — ritmo ideale sul ritmo medio effettivo del periodo; > 1 consuma meno del previsto, < 1 di più. Cumulativo dall'inizio del periodo, nessuna miscela. Nullo con `x < 0,1` (rumore), `N ≤ 0` o `E ≤ 0`. Non per le ore mobili. Non più mostrato da HYP#67, che lo sostituisce con D-3.30 (il servizio lo invia ancora, per le app più vecchie).
 
-**D-3.30 Ritmo percentuale** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): il ritmo medio effettivo del periodo come quota di quello ideale, nella stessa direzione di tutto il resto: 100 sull'ideale, sopra 100 più veloce, sotto 100 più lento (HYP#67). Nullo dove lo è `idx`. Colorato sulla scala del ritmo con ideale 100 (§3.18).
+**D-3.30 Ritmo percentuale** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): il ritmo medio effettivo del periodo come quota di quello ideale, nella stessa direzione di tutto il resto: 100 sull'ideale, sopra 100 più veloce, sotto 100 più lento (HYP#67). Nullo dove lo è `idx`. Colorato sulla scala del ritmo con ideale 100 (§3.18), tranne quando è preliminare (§3.13), come il previsionale.
 
 ### 3.4 Ritmo recente e ritmo misto
 
-**D-3.7 Ritmo recente** `p_r` (pp/unit): sugli ultimi 3 giorni lavorativi **completati** dello storico (oggi escluso, giorni liberi e di reset saltati): `Σ delta / Σ u`. Nullo con meno di 2 giorni utilizzabili. Su una finestra di giorni mobili la `u` di un giorno è solo la sua parte dentro la finestra, `Wᵣ(max(start, d), d + 1)` (D-2.2): il giorno in cui la finestra è iniziata pesa le ore rimaste dopo l'inizio, un giorno prima dell'inizio pesa 0 ed è saltato (HYP#78). I cicli di fatturazione mantengono giorni interi, come senza un inizio noto.
+**D-3.7 Ritmo recente** `p_r` (pp/unit): sugli ultimi 3 giorni lavorativi **completati** dello storico (oggi escluso, giorni liberi senza attività e di reset saltati): `Σ delta / Σ u`. Nullo con meno di 2 giorni utilizzabili. Su una finestra di giorni mobili la `u` di un giorno è solo la sua parte dentro la finestra, `Wᵣ(max(start, d), d + 1)` (D-2.2): il giorno in cui la finestra è iniziata pesa le ore rimaste dopo l'inizio, un giorno prima dell'inizio pesa 0 ed è saltato (HYP#78). I cicli di fatturazione mantengono giorni interi, come senza un inizio noto.
 
 | # | Input | Atteso |
 |---|---|---|
@@ -447,7 +454,7 @@ Ogni riga dice quanto valgono le quantità. «—» = indefinito, l'indicatore �
 | E6 | **Data di reset mancante** | finestra mobile senza `resetsAt` | nessun pacing, nessun target, solo x |
 | E6b | ciclo di fatturazione senza reset di finestra | rinnovo del provider 11-01 se c'è; altrimenti giorno manuale | vedi N-3..N-5 |
 | E7 | **Orario disattivato** | S, disattivato | vedi T-10; idx = 1,04 per x = 60; T da H = 92,67 h: C = 0,43, s_h = 100/(31×8) = 0,40, T = 0,40 |
-| E8 | **Giorno non lavorativo** | S, sab 10-24 10:00, x = x₀ = 70 | e = 0, B —, q = 6,0 (U = 5), limite dello slot 0: ogni uso oggi è `overBudget`, nessuna voce di valutazione (quota 0), la serie salta il giorno solo se non usato |
+| E8 | **Giorno non lavorativo** | S, sab 10-24 10:00, x = x₀ = 70 | e = 0, B —, q = 6,0 (U = 5), limite dello slot 0, nessuna voce di valutazione (quota 0), la serie salta il giorno solo se non usato; con uso oggi il giorno pesa il minimo di 2 h (D-2.8, unità dello slot 0,25) ed è `overBudget` solo oltre quella quota |
 | E9 | **Inizio periodo ignoto** | ciclo `periodLength = null`, resetsAt 10-27, x = 72 | giorni al reset 7; idx, proj, a, B, q, T, valutazione **—**; verdetto nessun pacing; v mostrato senza target; consiglio `nearReset` solo entro 2 giorni |
 | E10 | **Mezza giornata** | S, venerdì `half`, 10:00, 4 h lavorate | e = min(0,5, 4/8) = 0,5; R scende di conseguenza |
 | E11 | **Primo giorno di storico** | nessun punto storico | base: 0 se il periodo è iniziato oggi, altrimenti il valore attuale (il consumo prima della prima lettura è ignoto) |
@@ -510,9 +517,9 @@ Regole: un calcolo **legge** lo stato e non lo scrive mai; lo snapshot inviato a
 
 ---
 
-## 9. Disallineamenti noti del codice attuale (input di #75)
+## 9. Disallineamenti noti del codice TypeScript (input di #75)
 
-Emersi scrivendo il modello; ognuno diventa un caso che fallisce e una voce del refactoring. **Nessuna correzione prima di #75** (vedi la regola della issue).
+Emersi scrivendo il modello, quando il pacing era ancora `budget.ts`; sono stati l'input del refactoring nel core Go (#75, concluso). Ogni voce dice se è stata corretta o tenuta come voluta; `cmd/pacingcheck` fallisce su una voce che non dice né l'una né l'altra.
 
 1. **Target = tetto** (`sustainableHourlyRate` restituisce `C`): G-7 dà 0,87 invece di 0,57, G-12 dà 331 invece di 0,57. Solo il ripiego sul calendario evita il caso a zero ore. — risolto (#275): in Go `pace.Target` è `min(C, s_h)`, composto dallo snapshot (#322; G-12 ed E2 da capo a fondo).
 2. **Target con inizio periodo ignoto** è il tetto di calendario (crediti una tantum); il modello non ne ha (I-6). — risolto (#322): senza inizio periodo lo snapshot non ha target (E9, I-6).
@@ -530,6 +537,7 @@ Emersi scrivendo il modello; ognuno diventa un caso che fallisce e una voce del 
 14. **Ritmo recente su giorni locali interi nelle finestre mobili**: `recentPacePerUnit` dà un'unità intera al giorno in cui la finestra mobile è iniziata e conta anche i giorni prima del suo inizio, così un'ora del primo giorno senza consumo abbassa il ritmo recente (HYP#78: RP-1 dà 7 invece di 10,29, RP-2 4,67 invece di 8,64). Implementato nel package Go `pace` (D-3.7); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. L'altro lato, voluto: subito dopo un reset mobile i giorni della finestra precedente non smorzano più il ritmo, quindi finché due giorni dentro la finestra non sono completi proiezione e autonomia poggiano solo sulla media del periodo (nel frattempo verdetto e consigli sono preliminari, E < 2). — risolto (#78)
 15. **Ritmo istantaneo dopo un reset**: `instantaneousRate` limita a 0 il delta negativo, quindi il ritmo legge 0 per circa un'ora dopo ogni reset di una finestra di 5 ore (G-5 dà 0 invece di 3). Implementato nel package Go `pace` (D-3.11); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. — risolto (#361)
 16. **Ritmo percentuale, costanza, consiglio `unused`** (HYP#67): `budget.ts` tiene l'indice di efficienza, la vecchia valutazione che premiava il risparmio e il consiglio `rating`; gli scenari di parità elencano la loro differenza sulla valutazione. L'app mostra i valori del Go; `budget.ts` resta solo per lo script di parità. — voluto (#67)
+17. **Uso in un giorno libero e oggi nelle finestre a giorni mobili** (#438): `budget.ts` dà a un giorno libero unità 0 qualunque cosa vi si sia usata, quindi una sessione nel fine settimana divide per un tempo trascorso quasi nullo (GLM, 2026-12-07: ritmo 850%), e conta oggi nelle finestre a giorni mobili come la frazione di calendario. — fixed (#443, #444): il `quotaperiod` Go pesa un giorno libero con attività (D-2.8) e conta oggi nei giorni mobili come D-2.3; `budget.ts` resta solo per lo script di parità, i cui scenari elencano le differenze risultanti come volute.
 
 ---
 

@@ -2,7 +2,7 @@
 
 # Sviluppo
 
-> Come compilare AIpermiler dai sorgenti, testarlo e creare i pacchetti. Per cosa fa l'app e come leggerla, vedi il [README](../README.it.md).
+> Come compilare AIpermiler dai sorgenti, testarlo e creare i pacchetti. Per cosa fa l'app vedi il [README](../README.it.md); per come leggerla, [USAGE.it.md](USAGE.it.md).
 
 ## Requisiti
 
@@ -55,7 +55,7 @@ Parità del pacing (#325): `npm run build && npm run parity:pacing` esegue `budg
 
 `cmd/aipermiler/main.go` chiama soltanto `internal/cli.Run`: un binario con `usage`, `version` e `help` (funzionano anche `-h`/`--help`). `usage <provider>` supporta testo leggibile e il contratto versionato `--json`; `version --json` riporta build e piattaforma del core. Codex è registrato (#148); Copilot segue in #149; `serve` avvia il servizio sempre attivo (#247, `internal/service`: lock di istanza singola, API su loopback, `api.json`; [CORE-CLI](CORE-CLI.it.md#servizio)), con il refresh loop (#283) gli endpoint usage, refresh e raw (#248) e quelli delle impostazioni (#284); le azioni Copilot sono il resto di #31. Gli exit code sono 0 per successo (anche con dati stale), 1 per errori dei provider, 2 per argomenti non validi e 3 per `serve` che trova già un altro servizio in esecuzione. `internal/usage` contiene modello indipendente dai provider, documenti JSON, codici di errore, diagnostica con sola struttura e rendering testuale; `internal/provider` contiene l'interfaccia dei provider e le factory. Le fixture JSON normative condivise sono in `gocore/contract/v1/`, verificate byte per byte dai test Go e lette dai test del client TypeScript (`main/coreClient.test.ts`). Vedi [CORE-CLI](CORE-CLI.it.md) per il contratto completo e la gestione dei secret.
 
-`internal/codex` contiene discovery del binario nativo, sonda app-server one-shot e mapping delle quote, con fixture sintetiche da schema e test del ciclo di vita del processo (#148). `internal/copilot` è l'adapter Copilot, con i comandi `token`/`login`/`raw` e il loopback OAuth PKCE (#149), testato contro un finto GitHub (`httptest`); `internal/github` contiene gli host ammessi e il client JSON (10 s per chiamata); `internal/secrets` il keyring dell'OS (`github.com/zalando/go-keyring`, l'unica dipendenza del core) e uno store in memoria per i test. Su Linux il keyring è il Secret Service della sessione desktop (GNOME Keyring, KWallet): senza, Copilot segnala `keyring_unavailable`. `internal/glm` è l'adapter GLM (#390): una lettura dell'endpoint quota di z.ai con la chiave del piano dal keyring, i suoi comandi `token`/`raw`, testato contro un finto z.ai (`httptest`); le sue fixture sono le shape reali delle risposte con numeri sintetici.
+`internal/codex` contiene discovery del binario nativo, sonda app-server one-shot e mapping delle quote, con fixture sintetiche da schema e test del ciclo di vita del processo (#148). `internal/copilot` è l'adapter Copilot, con i comandi `token`/`login`/`raw` e il loopback OAuth PKCE (#149), testato contro un finto GitHub (`httptest`); `internal/github` contiene gli host ammessi e il client JSON (10 s per chiamata); `internal/secrets` il keyring dell'OS (`github.com/zalando/go-keyring`, una delle due dipendenze dirette del core insieme a `github.com/creack/pty`) e uno store in memoria per i test. Su Linux il keyring è il Secret Service della sessione desktop (GNOME Keyring, KWallet): senza, Copilot segnala `keyring_unavailable`. `internal/glm` è l'adapter GLM (#390): una lettura dell'endpoint quota di z.ai con la chiave del piano dal keyring, i suoi comandi `token`/`raw`, testato contro un finto z.ai (`httptest`); le sue fixture sono le shape reali delle risposte con numeri sintetici.
 
 `internal/buildinfo` contiene l'unica costante `Name` (ora `aipermiler`, in attesa di #9) e la `Version` impostata in compilazione (default `dev`). `internal/config` individua/crea la directory di configurazione, `internal/logging` costruisce il logger e `internal/pacing` contiene il modello puro di pacing. Compilazione e avvio da `gocore/`:
 
@@ -91,7 +91,7 @@ npm run package:test  # build di prova locale: lint + test, poi i .deb Linux, il
 
 `.github/workflows/ci.yml` esegue lint e test su Linux per ogni PR verso `next` e ogni push su `next`.
 
-`.github/workflows/macos-checks.yml` (#174, #193, #212) si lancia a mano (`gh workflow run macos-checks.yml`), e su una PR che cambia il workflow o `scripts/macos-checks/`, su un runner Apple Silicon ospitato da GitHub, buttato via a fine job. `scripts/macos-checks/run.sh` installa il `.pkg` costruito lì (service e app compresi), poi Codex (npm, Homebrew, estensione VS Code, app desktop) e Claude Code (installer nativo, npm, Homebrew, estensione VS Code) uno alla volta, poi entrambi con npm sotto nvm, fnm, volta, mise e asdf (#411), e li legge con il core installato dalla shell e da un job launchd. Nessun login: il report (riepilogo del job e artifact) mostra le risposte senza login, da leggere a mano. I controlli che richiedono un login (quote lette davvero, il Portachiavi di Claude da launchd) restano per un Mac vero.
+`.github/workflows/macos-checks.yml` (#174, #193, #212) si lancia a mano (`gh workflow run macos-checks.yml`), e su una PR che cambia il workflow o `scripts/macos-checks/`, su un runner Apple Silicon ospitato da GitHub, buttato via a fine job. `scripts/macos-checks/run.sh` installa il `.pkg` costruito lì (service e app compresi), poi Codex (npm, Homebrew, estensione VS Code, app desktop) e Claude Code (installer nativo, npm, Homebrew, estensione VS Code) uno alla volta, poi entrambi con npm sotto nvm, fnm, volta, mise e asdf (#411), e li legge con il core installato dalla shell e da un job launchd. Nessun login: il report (riepilogo del job e artifact) mostra le risposte senza login, da leggere a mano. I controlli che richiedono un login si fanno a mano: il Portachiavi di Claude letto dall'agente launchd del core sulla VM macOS Intel (#193, docs/CLAUDE-USAGE-SOURCE.it.md), le quote Codex su un Mac vero (#174).
 
 I pacchetti non sono firmati: macOS Gatekeeper e Windows SmartScreen mostrano un avviso all'installazione.
 
@@ -101,45 +101,46 @@ I pacchetti non sono firmati: macOS Gatekeeper e Windows SmartScreen mostrano un
 
 ```
 aipermiler/
-├── main.ts, preload.ts        ← processo principale Electron + bridge sicuro verso il renderer
-├── core/                      ← orchestrazione dei fetch e calcolo degli snapshot, store iniettato, senza Electron (+ test)
-├── main/                      ← finestre, tray, OAuth Copilot, logica per provider, client della CLI del core, ritmo dei refresh, i18n del main
+├── gocore/                    ← core Go (un solo binario, aipermiler-core): adapter dei provider, pacing, history, servizio sempre attivo, CLI (+ test)
+├── main.ts, preload.ts        ← processo principale Electron (collegamenti) + bridge sicuro verso il renderer
+├── main/                      ← finestre, tray, notifiche, client della CLI e del servizio del core, rami per provider, i18n del main
 ├── renderer/                  ← widget e finestra Impostazioni (HTML/CSS/TS vanilla) + i18n dell'interfaccia
-├── services/                  ← fetch dell'utilizzo Copilot, sessioni locali di Claude Code, controllo aggiornamenti (+ test)
+├── services/                  ← helper HTTP con timeout, forma delle risposte e cambi di formato, controllo aggiornamenti, validazione dell'host GitHub (+ test)
 ├── diagnostics/               ← segnalazione dei cambi di formato e file di report diagnostico
-├── store/                     ← persistenza locale (electron-store cifrato), default, normalizzazione, migrazione
-├── budget.ts                  ← calcolo budget/efficienza/previsionale/grafico (+ budget.test.ts)
+├── store/                     ← impostazioni proprie di Electron (electron-store cifrato), default, normalizzazione, migrazione
+├── budget.ts, core/           ← vecchio pacing in TypeScript: qualche helper ancora usato e il lato di riferimento della parità del pacing
 ├── agents/                    ← agente Claude per i consigli d'uso (stub)
-├── types/                     ← tipi TypeScript condivisi
-├── tests/                     ← helper dei test e controllo del contratto IPC
+├── types/                     ← tipi TypeScript condivisi e contratto IPC
+├── tests/                     ← helper dei test, controllo del contratto IPC, test degli script di migrazione
+├── scripts/, build/           ← script di build e pacchettizzazione, risorse dei pacchetti
 ├── docs/                      ← documentazione, inglese + italiano (anche questo file) + screenshot del README (dati sintetici)
-└── README.md, CLAUDE.md       ← guida utente, memoria di progetto per Claude Code
+└── README.md, AGENTS.md       ← guida utente, istruzioni per gli agenti di sviluppo (CLAUDE.md importa solo AGENTS.md)
 ```
 
 Approfondimenti:
 
 - [`ARCHITECTURE.it.md`](ARCHITECTURE.it.md) — modello dati, finestre, indicatori, estensibilità
+- [`CORE-CLI.it.md`](CORE-CLI.it.md) — CLI, servizio e contratto JSON del core Go
 - [`PACING.it.md`](PACING.it.md) — il modello di pacing: definizioni, casi limite, invarianti, stato, tabelle di esempi
 - [`RESEARCH.it.md`](RESEARCH.it.md) — cosa si può leggere davvero dalle API di Claude, Copilot e Codex, e con quali limiti
-- [`EVOLUTION.it.md`](EVOLUTION.it.md) — retrospettiva e direzioni future con analisi costi/benefici
+- [`EVOLUTION.it.md`](EVOLUTION.it.md) — registro datato dei cambiamenti, delle decisioni e delle release del progetto
 - [`PLAN.it.md`](PLAN.it.md) — il piano originale giorno per giorno
-- [`CLAUDE.md`](../CLAUDE.md) — memoria di progetto per Claude Code (in inglese): stack, regole, milestone
+- [`AGENTS.md`](../AGENTS.md) — istruzioni per gli agenti di sviluppo (in inglese): stack, regole di architettura, flusso di lavoro
 
 ## Regole di sicurezza
 
 - `nodeIntegration: false` e `contextIsolation: true` sempre attivi: il renderer non ha mai accesso diretto a Node.js; ogni valore che arriva da lui via IPC viene validato.
-- Nessun segreto dei provider nell'app: il token Copilot sta nel keyring dell'OS, gestito dal core Go (#179); Codex non tiene nulla di segreto (letto tramite il core e l'accesso a Codex dell'utente). Il client secret OAuth di Copilot si digita nelle Impostazioni e passa al servizio del core nel corpo della richiesta (poi al core su stdin, #338), mai salvato. Nessuno dei due segreti arriva al renderer, ai log o al report di diagnosi (`main/serviceCopilot.test.ts`).
+- Nessun segreto dei provider nell'app: il token Copilot e la chiave del piano GLM stanno nel keyring dell'OS, gestiti dal core Go (#179, #390); Codex non tiene nulla di segreto e Claude si legge tramite l'accesso a Claude Code dell'utente. Il client secret OAuth di Copilot e la chiave del piano GLM si digitano nelle Impostazioni e passano al servizio del core nel corpo della richiesta (poi al core su stdin, #338, #391), mai salvati dall'app. Nessun segreto arriva al renderer, ai log o al report di diagnosi (`main/serviceCopilot.test.ts`).
 - Gli URL aperti nel browser sono costruiti nel main process da prefissi fissi, mai presi dal renderer.
 
 ## Stato del progetto
 
-- ✅ Dati reali da Claude (endpoint interno + sessione) e Copilot (piani personali e licenze aziendali su un tenant `.ghe.com`; una licenza su github.com gestita da un'enterprise non espone dati, vedi `RESEARCH.it.md`)
-- ✅ Utilizzo Codex tramite il core Go e `codex app-server` con l'accesso a Codex dell'utente (#148, #178), finestre rolling di 5 ore e settimanale
+- ✅ Claude, Copilot, Codex e z.ai GLM letti dal core Go: Claude tramite il Claude Code dell'utente (`/usage` in un PTY), Codex tramite `codex app-server`, Copilot (piani personali e licenze aziendali su un tenant `.ghe.com`; una licenza su github.com gestita da un'enterprise non espone dati, vedi `RESEARCH.it.md`) e GLM con un token nel keyring dell'OS
+- ✅ Servizio del core sempre attivo: l'unico che legge i provider, tiene la history e calcola il pacing; l'app mostra il suo snapshot, la CLI fa da ripiego quando il servizio non gira
 - ✅ Più account, interfaccia italiano/inglese, controllo aggiornamenti, diagnostica dei cambi di formato, report diagnostico
-- ✅ Visualizzazioni proprie: consumo giornaliero vs budget mobile, verdetti per finestra, gauge istantaneo, rating, valore per token
-- ✅ TypeScript severo (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, …), ESLint con controllo dei tipi a zero segnalazioni, test unitari su tutti i moduli puri
+- ✅ Visualizzazioni proprie: consumo giornaliero vs budget mobile, verdetti per finestra, gauge istantaneo, percentuale di ritmo e costanza, valore per token
+- ✅ TypeScript severo (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, …), ESLint con controllo dei tipi a zero segnalazioni, test unitari su tutti i moduli puri; core Go con lint severo e test
 - ✅ CI multipiattaforma che pubblica le pre-release; build di prova locali
-- 🟨 Agente consigli (`agents/advisor.ts`) ancora uno stub
 - ✅ Contratto IPC condiviso tra main, preload e renderer (`types/ipc.ts`)
-- ✅ Nucleo testabile estratto da `main.ts` (`core/usage.ts`, store e fetch dei provider iniettati)
-- ⬜ Prossimi passi: CLI headless sopra il nucleo (docs/EVOLUTION.md 2b)
+- 🟨 Agente consigli (`agents/advisor.ts`) ancora uno stub
+- 🟨 Pacchetti non firmati: Gatekeeper e SmartScreen avvisano all'installazione

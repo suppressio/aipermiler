@@ -1,8 +1,8 @@
 🌐 **English** | [Italiano](PACING.it.md)
 
-# PACING.md — The pacing model
+# The pacing model
 
-> The model behind every number the widget, chart, notifications and tips show: definitions, edge cases, invariants, state, and tables of examples. It is **independent of the code**: when the code and this document disagree, the document is the intent and the code is the bug (the known disagreements are listed in §9 and are the input of the refactoring, #75). The example tables become the table-driven tests of the next issue.
+> The model behind every number the widget, chart, notifications and tips show: definitions, edge cases, invariants, state, and tables of examples. It is **independent of the code**: when the code and this document disagree, the document is the intent and the code is the bug (the disagreements found before the refactoring, #75, are listed in §9, each fixed or kept as intended). The example tables become the table-driven tests of the next issue.
 >
 > Status: **draft for review** (#74). Nothing in the code changes with this document.
 
@@ -42,19 +42,21 @@ A window without a reset date and without a way to derive it has no forward-look
 
 **D-2.2 Working units between** `W(a, b) = Σ u(d)` for local days `d` in `[a, b)`; `0` when `b ≤ a`. For billing cycles this is the period total `N = W(start, end)`. For rolling days, use `Wᵣ(a, b) = Σ u(d) × duration([a, b) ∩ d) / duration(d)` over overlapping local days (`duration(d)` is 24 h, or 23 or 25 h on the days daylight saving time changes, so a day never counts more than `u(d)`, I-8), with `0` when `b ≤ a`; then `N = Wᵣ(start, end)`. With the schedule disabled `u(d) = 1`; with it enabled full, half and off days retain their weights, including partially overlapping first and last days.
 
-**D-2.3 Today's elapsed units** `e` **for billing cycles** (the part of today already worked), domain `[0, u(today)]`:
-- schedule enabled: `0` while no activity was seen today; otherwise `min(u(today), max(2 h, worked) / hoursPerDay)` where *worked* = last increase − first activity of the day (§3.1); `0` on a day off;
+**D-2.3 Today's elapsed units** `e` **for billing cycles and rolling days** (the part of today already worked), domain `[0, u(today)]`:
+- schedule enabled: `0` while no activity was seen today; otherwise `min(u(today), max(2 h, worked) / hoursPerDay)` where *worked* = last increase − first activity of the day (§3.1); `0` on a day off without activity (a day off with activity weighs what was worked, D-2.8);
 - schedule disabled: fraction of the calendar day elapsed (`10:00` → 0.4167), over that day's real length (23 or 25 hours on the days daylight saving time changes, so `e` never exceeds 1).
 
 For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start ≤ today < end` (local days). For rolling days they hold for `start ≤ now < end` (exact instants). Outside it: **before the start** `E = 0`, `R = U = N`; **from the end on** `E = N`, `R = U = 0`.
 
 **D-2.4 Elapsed units** `E = W(start, today) + e`.
 
-**D-2.5 Remaining units** `R = (u(today) − e) + W(today + 1, end)`. Invariant: `E + R = N` (I-8). For rolling days, `E = Wᵣ(start, now)` and `R = Wᵣ(now, end)`: observed activity and the 2-hour floor do not apply. Their `e = Wᵣ(max(start, today), now)` is the weighted overlap elapsed today.
+**D-2.5 Remaining units** `R = (u(today) − e) + W(today + 1, end)`. Invariant: `E + R = N` (I-8). For rolling days, `E = Wᵣ(start, max(start, today)) + e` and `R = Wᵣ(max(start, today), end) − e` (#438), with `e` as in D-2.3: with the schedule enabled the activity span with the 2-hour floor, `0` while no activity was seen, capped at today's part of the window `Wᵣ(max(start, today), min(end, today + 1))`; with the schedule disabled the weighted overlap elapsed today, `Wᵣ(max(start, today), now)`.
 
 **D-2.6 Units from today** `U = u(today) + W(today + 1, end)` — today counted whole (`R` with `e = 0`). Used wherever a fixed-for-the-day number is needed (today's budget, redistributed quota). For rolling days, `U = Wᵣ(max(start, today), end)`: only the part of today within the window counts, and `U` stays fixed during that day.
 
 **D-2.7 Remaining working hours** `H = R × hoursPerDay`, also with the schedule disabled (every day is then a working day of `hoursPerDay` hours). Only where a window is read in hours (§3.9) `H = calendar hours to the reset`.
+
+**D-2.8 Day off with activity** (#438): a day off on which the quota was used weighs what was worked, like a working day: `u(d) = min(1, max(2 h, worked) / hoursPerDay)`, with *worked* the day's activity span (D-3.3). A day off without activity stays 0. It applies to every day-based window, billing cycles and rolling days, to today and to past days of the period (on a rolling-days window the part of the day after the window start, D-2.2). Only days already seen weigh: future days off stay 0. Of a past day only the daily delta is kept, not its samples: it counts as activity when it rose above 0.05 pp and its *worked* is taken as 0, so the 2 h floor applies. `N`, `E` and `R` grow together, so `E + R = N` (I-8) holds, and the even share, the ideal marker and the under-use threshold follow. With the schedule disabled every day is already 1.
 
 | # | Input | Expected |
 |---|---|---|
@@ -73,11 +75,16 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | T-13 | S, Friday 10-30 17:00, 7.9 h worked | e = 0.9875, R = 0.0125, H = 0.1 h |
 | T-14 | S with `now` = Monday 11-02 09:00, no activity (cycle over, no fresh reset yet) | E = 22, R = 0, U = 0 |
 | T-15 | HYP#78, rolling 7 days [Wed 2026-10-14 23:00, Wed 10-21 23:00), now Sat 10-17 18:38, schedule disabled | N = 7, E = 4058/1440 ≈ 2.82, R = 6022/1440 ≈ 4.18, U = 119/24, e = 1118/1440 |
-| T-16 | same window, Mon-Fri full, now Fri 10-16 12:00 | N = 5, E = 37/24, R = 83/24, U = 95/24, e = 0.5 |
+| T-16 | same window, Mon-Fri full, now Fri 10-16 12:00, 4 h worked | N = 5, E = 37/24, R = 83/24, U = 95/24, e = 0.5 |
 | T-17 | same window, Mon-Fri full, now Sat 10-17 18:38 (day off inside the window) | N = 5, E = 49/24, R = U = 71/24, e = 0 |
-| T-18 | as T-16, Friday half | N = 4.5, E = 31/24, R = 77/24, U = 83/24, e = 0.25 |
+| T-18 | as T-16, Friday half, 0.5 h worked (floor of 2 h) | N = 4.5, E = 31/24, R = 77/24, U = 83/24, e = 0.25 |
 | T-19 | rolling 7 days [Wed 10-14 00:00, Wed 10-21 00:00), now Sat 10-17 18:38, schedule disabled | N = 7, E = 5438/1440, R = 4642/1440, U = 4 |
 | T-20 | rolling 7 days [Wed 10-14 01:00, Wed 10-21 01:00), now Sat 10-17 18:38, schedule disabled | N = 7, E = 5378/1440, R = 4702/1440, U = 97/24 |
+| T-21 | GLM case (#438): rolling 7 days [Sun 2026-12-06 02:07, Sun 12-13 02:07), Mon-Fri × 8 h, Sunday used (2 h floor), now Mon 12-07 02:45, today used (2 h floor) | N = 5 + 0.25 × 1313/1440, E = 0.25 × 1313/1440 + 0.25, R = N − E, U = 5, e = 0.25; with x = 19.8 the pace is 217%, not 850% |
+| T-22 | as T-21, 5 h worked on the Sunday | N = 5 + 0.625 × 1313/1440, E = 0.625 × 1313/1440 + 0.25, U = 5, e = 0.25 |
+| T-23 | S, Sat 10-24 10:00, 3 h worked today (day off with activity) | N = 22.375, E = 17.375, R = 5, U = 5.375, e = 0.375, H = 40 h |
+| T-24 | S, Mon 10-26 10:00, no activity today, activity on Sat 10-24 | N = 22.25, E = 17.25, R = U = 5, e = 0 |
+| T-25 | as T-21 with the schedule disabled | N = 7, E = 1313/1440 + 165/1440, e = 165/1440: today stays the calendar fraction |
 
 ---
 
@@ -118,11 +125,11 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 **D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours. Not shown since HYP#67, which replaced it with D-3.30 (the service still sends it, for older apps).
 
-**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. Coloured on the pace scale with ideal 100 (§3.18).
+**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. Coloured on the pace scale with ideal 100 (§3.18), except while preliminary (§3.13), like the projection.
 
 ### 3.4 Recent pace and blended pace
 
-**D-3.7 Recent pace** `p_r` (pp/unit): over the last 3 **completed** working days of the history (today excluded, days off and reset days skipped): `Σ delta / Σ u`. Null with fewer than 2 usable days. On a rolling-days window `u` of a day is only its part inside the window, `Wᵣ(max(start, d), d + 1)` (D-2.2): the day the window started weighs the hours left after the start, a day before the start weighs 0 and is skipped (HYP#78). Billing cycles keep whole days, as without a known start.
+**D-3.7 Recent pace** `p_r` (pp/unit): over the last 3 **completed** working days of the history (today excluded, days off without activity and reset days skipped): `Σ delta / Σ u`. Null with fewer than 2 usable days. On a rolling-days window `u` of a day is only its part inside the window, `Wᵣ(max(start, d), d + 1)` (D-2.2): the day the window started weighs the hours left after the start, a day before the start weighs 0 and is skipped (HYP#78). Billing cycles keep whole days, as without a known start.
 
 | # | Input | Expected |
 |---|---|---|
@@ -447,7 +454,7 @@ Each row says what the quantities are. "—" = undefined, the indicator is hidde
 | E6 | **Missing reset date** | rolling window without `resetsAt` | no pacing, no target, only x |
 | E6b | billing cycle without window reset | provider renewal 11-01 used; none → manual day | see N-3..N-5 |
 | E7 | **Schedule disabled** | S, disabled | see T-10; idx = 1.04 for x = 60; T from H = 92.67 h: C = 0.43, s_h = 100/(31×8) = 0.40, T = 0.40 |
-| E8 | **Non-working day** | S, Sat 10-24 10:00, x = x₀ = 70 | e = 0, B —, q = 6.0 (U = 5), slot limit 0: any use today is `overBudget`, no `rating` entry (share 0), streak skips the day only if unused |
+| E8 | **Non-working day** | S, Sat 10-24 10:00, x = x₀ = 70 | e = 0, B —, q = 6.0 (U = 5), slot limit 0, no `rating` entry (share 0), streak skips the day only if unused; with use today the day weighs the 2 h floor (D-2.8, slot unit 0.25) and is `overBudget` only above that share |
 | E9 | **Unknown period start** | billing cycle `periodLength = null`, resetsAt 10-27, x = 72 | days to reset 7; idx, proj, a, B, q, T, rating **—**; verdict no pacing; v shown without target; tip `nearReset` only within 2 days |
 | E10 | **Half day** | S, Friday `half`, 10:00, 4 h worked | e = min(0.5, 4/8) = 0.5; R drops accordingly |
 | E11 | **First day of history** | no history point | baseline: 0 if the period started today, else the current value (consumption before the first refresh is unknown) |
@@ -510,9 +517,9 @@ Rules: a computation **reads** state and never writes it; the snapshot sent to t
 
 ---
 
-## 9. Known deviations of the current code (input of #75)
+## 9. Known deviations of the TypeScript code (input of #75)
 
-Found while writing the model; each becomes a failing case and an item of the refactoring. **No fix before #75** (see the issue's rule).
+Found while writing the model, when the pacing was still `budget.ts`; they were the input of the refactoring into the Go core (#75, done). Each item says whether it was fixed or kept as intended; `cmd/pacingcheck` fails on an item that says neither.
 
 1. **Target = ceiling** (`sustainableHourlyRate` returns `C`): G-7 gives 0.87 instead of 0.57, G-12 gives 331 instead of 0.57. Only the calendar fallback prevents the zero-hours case. — fixed (#275): the Go `pace.Target` is `min(C, s_h)`, composed by the snapshot (#322; G-12 and E2 end to end).
 2. **Target for an unknown period start** is the calendar ceiling (one-off credits); the model has none (I-6). — fixed (#322): without a period start the snapshot has no target (E9, I-6).
@@ -530,6 +537,7 @@ Found while writing the model; each becomes a failing case and an item of the re
 14. **Recent pace over whole local days on rolling windows**: `recentPacePerUnit` gives the day a rolling window started a whole unit and also counts days before its start, so one hour of the first day with no use pulls the recent pace down (HYP#78: RP-1 gives 7 instead of 10.29, RP-2 4.67 instead of 8.64). Implemented in the Go `pace` package (D-3.7); The app shows the Go value since #341; `budget.ts` stays only for the parity script. The other side, intended: right after a rolling reset the previous window's days no longer damp the pace, so until two days inside the window are complete projection and autonomy rest on the period average alone (the verdict and tips are preliminary meanwhile, E < 2). — fixed (#78)
 15. **Instant pace after a reset**: `instantaneousRate` clamps the negative delta to 0, so the pace reads 0 for about an hour after every reset of a 5-hour window (G-5 gives 0 instead of 3). Implemented in the Go `pace` package (D-3.11); The app shows the Go value since #341; `budget.ts` stays only for the parity script. — fixed (#361)
 16. **Pace percent, consistency, `unused` tip** (HYP#67): `budget.ts` keeps the efficiency index, the old rating that rewarded saving and the `rating` tip; the parity scenarios list their rating difference. The app shows the Go values; `budget.ts` stays only for the parity script. — intended (#67)
+17. **Usage on a day off and today in rolling-days windows** (#438): `budget.ts` gives a day off unit 0 whatever was used on it, so a weekend session divides by almost no elapsed time (GLM, 2026-12-07: pace 850%), and counts today in rolling-days windows as the calendar fraction. — fixed (#443, #444): the Go `quotaperiod` weighs a day off with activity (D-2.8) and counts today in rolling days as D-2.3; `budget.ts` stays only for the parity script, whose scenarios list the resulting differences as intended.
 
 ---
 

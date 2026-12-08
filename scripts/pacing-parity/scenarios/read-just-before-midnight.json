@@ -167,6 +167,27 @@
         "windows[0].rating.avgRatio"
       ],
       "ref": "§9.16"
+    },
+    {
+      "paths": [
+        "windows[0].efficiencyIndex",
+        "windows[0].projectedUsage",
+        "windows[0].autonomyWorkingDays",
+        "windows[0].redistribution.idealPerUnit",
+        "windows[0].chart[0].fullShare",
+        "windows[0].chart[0].budget",
+        "windows[0].chart[1].fullShare",
+        "windows[0].chart[2].fullShare",
+        "windows[0].chart[2].dayUnit",
+        "windows[0].chart[2].budget",
+        "windows[0].chart[3].fullShare",
+        "windows[0].chart[4].fullShare",
+        "windows[0].chart[5].fullShare",
+        "windows[0].chart[6].fullShare",
+        "windows[0].chart[7].fullShare",
+        "windows[0].chart[8].fullShare"
+      ],
+      "ref": "§9.17"
     }
   ]
 }
