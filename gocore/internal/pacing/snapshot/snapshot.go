@@ -249,6 +249,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 		hours := span.Hours()
 		worked = &hours
 	}
+	set.Schedule = withDaysOffWorked(set.Schedule, state.DailyUsage, period, worked, now, loc)
 	units, hasUnits := period.Units(now, loc, set.Schedule, worked)
 	var totalUnits float64
 	if hasUnits {
@@ -311,6 +312,7 @@ func withoutUtilization(snap *WindowSnapshot, in Input, w Window) {
 		hours := span.Hours()
 		worked = &hours
 	}
+	set.Schedule = withDaysOffWorked(set.Schedule, state.DailyUsage, period, worked, now, loc)
 	units, hasUnits := period.Units(now, loc, set.Schedule, worked)
 	var totalUnits float64
 	if hasUnits {
@@ -329,6 +331,42 @@ func withoutUtilization(snap *WindowSnapshot, in Input, w Window) {
 		TotalUnits: totalUnits, Now: now, Location: loc, PastDays: set.ChartDays, UpcomingDays: upcoming,
 	})
 	snap.Stats = advice.Summarize(snap.Chart, now, loc)
+}
+
+// dayOffActivity is the rise, in percentage points, above which a past day off
+// counts as worked: the same threshold as the activity span (D-3.3).
+const dayOffActivity = 0.05
+
+// withDaysOffWorked gives a day off on which the quota was used the weight of
+// what was worked (D-2.8): a past day of the period whose delta shows activity
+// counts the 2 h floor, since only today's samples are kept to measure a span;
+// today counts the hours worked so far. Days before the period start and days
+// without activity stay 0. A disabled schedule has no days off.
+func withDaysOffWorked(schedule quotaperiod.Schedule, points []history.DailyPoint, period quotaperiod.Period,
+	worked *float64, now time.Time, loc *time.Location,
+) quotaperiod.Schedule {
+	if !schedule.Enabled || period.Start.IsZero() {
+		return schedule
+	}
+	today := startOfDay(now, loc)
+	first := startOfDay(period.Start, loc)
+	hours := map[string]float64{}
+	for _, point := range points {
+		day := startOfDay(point.Day, loc)
+		if !day.Before(today) || day.Before(first) || schedule.Days[day.Weekday()] > 0 {
+			continue
+		}
+		if point.Used-point.DayStartUsed > dayOffActivity {
+			hours[quotaperiod.DayKey(day, loc)] = 0
+		}
+	}
+	if worked != nil && schedule.Days[today.Weekday()] == 0 {
+		hours[quotaperiod.DayKey(today, loc)] = *worked
+	}
+	if len(hours) > 0 {
+		schedule.Worked = hours
+	}
+	return schedule
 }
 
 // unitsToReset is R: the units' own remaining part with a known period start,

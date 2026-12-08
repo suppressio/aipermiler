@@ -8,14 +8,31 @@ type Schedule struct {
 	Enabled     bool
 	Days        [7]float64
 	HoursPerDay float64
+	// Worked holds, per local day off (DayKey), the hours of activity seen on
+	// it: such a day weighs what was worked, not 0 (D-2.8). Set by the caller
+	// from the history; nil when no day off has activity.
+	Worked map[string]float64
 }
 
-// DayUnit is the scheduled weight of a local calendar day (D-2.1).
+// DayKey is the key of a local day in Schedule.Worked.
+func DayKey(day time.Time, loc *time.Location) string {
+	return day.In(loc).Format(time.DateOnly)
+}
+
+// DayUnit is the scheduled weight of a local calendar day (D-2.1); a day off
+// with activity weighs the hours worked, at least 2 h, over hoursPerDay (D-2.8).
 func (s Schedule) DayUnit(day time.Time, loc *time.Location) float64 {
 	if !s.Enabled {
 		return 1
 	}
-	return s.Days[day.In(loc).Weekday()]
+	unit := s.Days[day.In(loc).Weekday()]
+	if unit > 0 || s.HoursPerDay <= 0 {
+		return unit
+	}
+	if hours, ok := s.Worked[DayKey(day, loc)]; ok {
+		return min(1, max(2, hours)/s.HoursPerDay)
+	}
+	return 0
 }
 
 // WorkingUnitsBetween sums whole local days in [start, end), truncating both
@@ -85,14 +102,14 @@ func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, work
 		result.Elapsed = result.Total
 	default:
 		if p.Kind == RollingDays {
-			result.Elapsed = between(p.Start, now, loc, schedule)
-			result.Remaining = between(now, p.End, loc, schedule)
 			dayStart := today
 			if p.Start.After(dayStart) {
 				dayStart = p.Start
 			}
 			result.FromToday = between(dayStart, p.End, loc, schedule)
-			result.TodayElapsed = between(dayStart, now, loc, schedule)
+			result.TodayElapsed = p.rollingTodayElapsed(now, loc, schedule, workedHours)
+			result.Elapsed = between(p.Start, dayStart, loc, schedule) + result.TodayElapsed
+			result.Remaining = result.FromToday - result.TodayElapsed
 		} else {
 			result.TodayElapsed = todayElapsed(now, loc, schedule, workedHours)
 			result.FromToday = between(today, p.End, loc, schedule)
@@ -115,7 +132,7 @@ func (p Period) UnitsToReset(now time.Time, loc *time.Location, schedule Schedul
 		if !now.Before(p.End) {
 			return 0, true
 		}
-		return rollingUnitsBetween(now, p.End, loc, schedule), true
+		return p.rollingRemaining(now, loc, schedule, workedHours), true
 	}
 	today := localDay(now, loc)
 	if !today.Before(p.End) {
@@ -136,6 +153,39 @@ func todayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHo
 		return 0
 	}
 	return min(unit, max(2, *workedHours)/schedule.HoursPerDay)
+}
+
+// rollingTodayElapsed is e for a rolling-days window (D-2.3): today's part
+// inside the window worked so far, clipped to the window start and its end.
+// Schedule disabled: the calendar fraction elapsed. Enabled: the activity span
+// with the 2 h floor, 0 while no activity was seen, capped at today's part of
+// the window.
+func (p Period) rollingTodayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) float64 {
+	dayStart := localDay(now, loc)
+	if p.Start.After(dayStart) {
+		dayStart = p.Start
+	}
+	if !schedule.Enabled {
+		return rollingUnitsBetween(dayStart, now, loc, schedule)
+	}
+	if workedHours == nil {
+		return 0
+	}
+	dayEnd := localDay(now, loc).AddDate(0, 0, 1)
+	if p.End.Before(dayEnd) {
+		dayEnd = p.End
+	}
+	return min(rollingUnitsBetween(dayStart, dayEnd, loc, schedule), max(2, *workedHours)/schedule.HoursPerDay)
+}
+
+// rollingRemaining is R for a rolling-days window from now: what is left of
+// today's part (D-2.3) plus the whole days after it.
+func (p Period) rollingRemaining(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) float64 {
+	dayStart := localDay(now, loc)
+	if p.Start.After(dayStart) {
+		dayStart = p.Start
+	}
+	return rollingUnitsBetween(dayStart, p.End, loc, schedule) - p.rollingTodayElapsed(now, loc, schedule, workedHours)
 }
 
 func rollingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule) float64 {
@@ -173,14 +223,20 @@ func (p Period) RunOutDay(now time.Time, loc *time.Location, schedule Schedule, 
 	for day := today; day.Before(end); day = day.AddDate(0, 0, 1) {
 		switch {
 		case p.Kind == RollingDays:
-			from, to := day, day.AddDate(0, 0, 1)
-			if day.Equal(today) {
-				from = now
-			}
+			to := day.AddDate(0, 0, 1)
 			if end.Before(to) {
 				to = end
 			}
+			from := day
+			if day.Equal(today) {
+				if p.Start.After(day) {
+					from = p.Start
+				}
+			}
 			sum += rollingUnitsBetween(from, to, loc, schedule)
+			if day.Equal(today) {
+				sum -= p.rollingTodayElapsed(now, loc, schedule, workedHours)
+			}
 		case day.Equal(today):
 			sum += schedule.DayUnit(day, loc) - todayElapsed(now, loc, schedule, workedHours)
 		default:

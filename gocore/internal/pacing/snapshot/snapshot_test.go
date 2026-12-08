@@ -299,11 +299,13 @@ func TestEdgeCases(t *testing.T) {
 		if slot.DayUnit != 0 || slot.HasBudget || slot.OverBudget {
 			t.Errorf("unused day off slot = %+v", slot)
 		}
-		// Any use on a day off is over its limit of 0.
-		in = scenario(t, now, 70.5)
+		// Use on a day off gives it the weight of the hours worked, 2 h at
+		// least (D-2.8): over that share the slot is over budget (D-2.8).
+		in = scenario(t, now, 75)
 		today(t, &in, 70, time.Time{})
-		if slot := slotOn(t, build(t, in), startOfDay(now, rome(t))); !slot.OverBudget {
-			t.Errorf("used day off slot not over budget: %+v", slot)
+		slot = slotOn(t, build(t, in), startOfDay(now, rome(t)))
+		if slot.DayUnit != 0.25 || !slot.OverBudget {
+			t.Errorf("used day off slot = %+v, want a 2 h unit and over budget", slot)
 		}
 	})
 	t.Run("E9 unknown period start", func(t *testing.T) {

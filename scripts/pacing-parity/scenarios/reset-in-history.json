@@ -49,7 +49,6 @@
   "expectedDifferences": [
     {
       "paths": [
-        "windows[0].efficiencyIndex",
         "windows[0].daysUntilReset",
         "windows[0].workingDaysUntilReset",
         "windows[0].todayBudget.budget",

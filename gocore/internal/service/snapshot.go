@@ -93,7 +93,7 @@ func (s snapshotAPI) snapshot(w http.ResponseWriter, r *http.Request) {
 		Response: response(u, lg.UpdatedAt),
 		Settings: snapshot.Settings{
 			Location:      s.location,
-			Schedule:      quotaperiod.Schedule(account.Schedule),
+			Schedule:      quotaperiod.Schedule{Enabled: account.Schedule.Enabled, Days: account.Schedule.Days, HoursPerDay: account.Schedule.HoursPerDay},
 			Renewal:       quotaperiod.RenewalRule{Type: "dayOfMonth", Day: account.RenewalDay},
 			RetentionDays: settings.RetentionDays,
 			ChartDays:     chartDays,
