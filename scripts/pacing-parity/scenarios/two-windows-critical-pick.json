@@ -67,12 +67,7 @@
   "expectedDifferences": [
     {
       "paths": [
-        "windows[1].efficiencyIndex",
-        "windows[1].projectedUsage",
-        "windows[1].daysUntilReset",
-        "windows[1].workingDaysUntilReset",
-        "windows[1].autonomyWorkingDays",
-        "windows[1].sustainableRate"
+        "windows[1].daysUntilReset"
       ],
       "ref": "§9.8"
     },

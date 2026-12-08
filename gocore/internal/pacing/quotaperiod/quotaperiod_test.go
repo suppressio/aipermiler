@@ -67,6 +67,7 @@ type unitsCase struct {
 	Kind                                 quotaperiod.Kind
 	Start, End, Now                      string
 	WorkedHours                          *float64
+	Worked                               map[string]float64
 	ExpectedBetween                      float64
 	Expected                             quotaperiod.WorkingUnits
 }
@@ -78,6 +79,7 @@ func TestWorkingUnitsFixtures(t *testing.T) {
 			t.Parallel()
 			loc := location(t)
 			s := schedule(tc.Schedule)
+			s.Worked = tc.Worked
 			if tc.Operation == "between" {
 				got := quotaperiod.WorkingUnitsBetween(instant(t, tc.Start), instant(t, tc.End), loc, s)
 				closeTo(t, "W", got, tc.ExpectedBetween)
