@@ -115,3 +115,29 @@ func TestTimeDefinitions(t *testing.T) {
 		closeTo(t, "calendar hours", left, 2)
 	})
 }
+
+func TestRollingTodayActiveSpan(t *testing.T) {
+	t.Parallel()
+	loc := location(t)
+	p := quotaperiod.Period{
+		Kind:  quotaperiod.RollingDays,
+		Start: time.Date(2026, time.December, 6, 2, 7, 0, 0, loc),
+		End:   time.Date(2026, time.December, 13, 2, 7, 0, 0, loc),
+	}
+	now := time.Date(2026, time.December, 7, 2, 45, 0, 0, loc)
+	// D-2.5: R from the reset alone follows the same e as the units (T-21).
+	got, ok := p.UnitsToReset(now, loc, schedule(""), hours(5))
+	if !ok {
+		t.Fatal("no reset")
+	}
+	closeTo(t, "R (T-21)", got, 4.375)
+	// D-3.32: the run-out day counts today's remaining part after e.
+	day, ok := p.RunOutDay(now, loc, schedule(""), hours(5), 0.3)
+	if !ok || day.Day() != 7 {
+		t.Fatalf("run-out day = %v, %v; want the 7th", day, ok)
+	}
+	day, ok = p.RunOutDay(now, loc, schedule(""), hours(5), 0.4)
+	if !ok || day.Day() != 8 {
+		t.Fatalf("run-out day = %v, %v; want the 8th", day, ok)
+	}
+}

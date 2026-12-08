@@ -42,15 +42,17 @@ Una finestra senza data di reset e senza modo di ricavarla non ha alcuna quantit
 
 **D-2.2 Unità lavorative tra** `W(a, b) = Σ u(d)` per i giorni locali `d` in `[a, b)`; `0` se `b ≤ a`. Per i cicli di fatturazione il totale del periodo è `N = W(start, end)`. Per i giorni mobili si usa `Wᵣ(a, b) = Σ u(d) × durata([a, b) ∩ d) / durata(d)` sui giorni locali sovrapposti (`durata(d)` è 24 h, oppure 23 o 25 h nei giorni del cambio dell’ora legale, così un giorno non conta mai più di `u(d)`, I-8), con `0` se `b ≤ a`; quindi `N = Wᵣ(start, end)`. Con orario disattivato `u(d) = 1`; con orario attivo giorni interi, mezzi e liberi mantengono i propri pesi, anche nei primi e ultimi giorni parzialmente sovrapposti.
 
-**D-2.3 Unità trascorse oggi** `e` **per i cicli di fatturazione** (la parte di oggi già lavorata), dominio `[0, u(oggi)]`:
+**D-2.3 Unità trascorse oggi** `e` (la parte di oggi già lavorata), dominio `[0, u(oggi)]`; per i giorni mobili `[0, Wᵣ(max(start, oggi), min(end, oggi + 1))]`, la parte di oggi dentro la finestra:
 - orario attivo: `0` finché oggi non si è vista attività; poi `min(u(oggi), max(2 h, lavorate) / hoursPerDay)` dove *lavorate* = ultimo aumento − prima attività del giorno (§3.1); `0` in un giorno libero;
 - orario disattivato: frazione del giorno di calendario trascorsa (`10:00` → 0,4167), sulla durata reale di quel giorno (23 o 25 ore nei giorni del cambio dell’ora legale, così `e` non supera mai 1).
+
+I giorni mobili seguono la stessa regola, ritagliata alla finestra: con l’orario attivo `e = min(Wᵣ(max(start, oggi), min(end, oggi + 1)), max(2 h, lavorate) / hoursPerDay)`, così alle 02:45 dopo ore di lavoro oggi le conta già (non gli 0,11 della frazione di calendario); con l’orario disattivato `e = Wᵣ(max(start, oggi), now)`.
 
 Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `start ≤ oggi < end` (giorni locali). Per i giorni mobili valgono con `start ≤ now < end` (istanti esatti). Fuori: **prima dell'inizio** `E = 0`, `R = U = N`; **dalla fine in poi** `E = N`, `R = U = 0`.
 
 **D-2.4 Unità trascorse** `E = W(start, oggi) + e`.
 
-**D-2.5 Unità rimanenti** `R = (u(oggi) − e) + W(oggi + 1, end)`. Invariante: `E + R = N` (I-8). Per i giorni mobili `E = Wᵣ(start, now)` e `R = Wᵣ(now, end)`: attività osservata e minimo di 2 ore non si applicano. Il loro `e = Wᵣ(max(start, oggi), now)` è la sovrapposizione pesata trascorsa oggi.
+**D-2.5 Unità rimanenti** `R = (u(oggi) − e) + W(oggi + 1, end)`. Invariante: `E + R = N` (I-8). Per i giorni mobili `E = Wᵣ(start, max(start, oggi)) + e` e `R = U − e`, con `e` da D-2.3 (arco di attività e minimo di 2 ore con l’orario attivo, sovrapposizione pesata fino a `now` con l’orario disattivato).
 
 **D-2.6 Unità da oggi** `U = u(oggi) + W(oggi + 1, end)` — oggi contato per intero (`R` con `e = 0`). Si usa dove serve un numero fisso per il giorno (budget di oggi, quota ridistribuita). Per i giorni mobili `U = Wᵣ(max(start, oggi), end)`: conta solo la parte di oggi dentro la finestra e `U` rimane fisso durante quel giorno.
 
@@ -73,11 +75,15 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | T-13 | S, venerdì 10-30 17:00, 7,9 h lavorate | e = 0,9875, R = 0,0125, H = 0,1 h |
 | T-14 | S con `now` = lunedì 11-02 09:00, nessuna attività (ciclo finito, reset nuovo non ancora letto) | E = 22, R = 0, U = 0 |
 | T-15 | HYP#78, 7 giorni mobili [mer 2026-10-14 23:00, mer 10-21 23:00), ora sab 10-17 18:38, orario disattivato | N = 7, E = 4058/1440 ≈ 2,82, R = 6022/1440 ≈ 4,18, U = 119/24, e = 1118/1440 |
-| T-16 | stessa finestra, lun-ven interi, ora ven 10-16 12:00 | N = 5, E = 37/24, R = 83/24, U = 95/24, e = 0,5 |
+| T-16 | stessa finestra, lun-ven interi, ora ven 10-16 12:00, 3 h lavorate | N = 5, E = 34/24, R = 86/24, U = 95/24, e = 0,375 |
 | T-17 | stessa finestra, lun-ven interi, ora sab 10-17 18:38 (giorno libero dentro la finestra) | N = 5, E = 49/24, R = U = 71/24, e = 0 |
-| T-18 | come T-16, venerdì mezzo | N = 4,5, E = 31/24, R = 77/24, U = 83/24, e = 0,25 |
+| T-18 | come T-16, venerdì mezzo | N = 4,5, E = 34/24, R = 74/24, U = 83/24, e = 0,375 |
 | T-19 | 7 giorni mobili [mer 10-14 00:00, mer 10-21 00:00), ora sab 10-17 18:38, orario disattivato | N = 7, E = 5438/1440, R = 4642/1440, U = 4 |
 | T-20 | 7 giorni mobili [mer 10-14 01:00, mer 10-21 01:00), ora sab 10-17 18:38, orario disattivato | N = 7, E = 5378/1440, R = 4702/1440, U = 97/24 |
+| T-21 | giorni mobili [dom 2026-12-06 02:07, dom 12-13 02:07), lun-ven interi, ora lun 12-07 02:45, 5 h lavorate | N = 5, E = 0,625, R = 4,375, U = 5, e = 5/8 (non gli 0,11 della frazione di calendario) |
+| T-22 | come T-21, 0,5 h lavorate | e = 0,25 (minimo di 2 h), E = 0,25, R = 4,75 |
+| T-23 | 7 giorni mobili [ven 10-16 20:00, ven 10-23 20:00), lun-ven interi, ora ven 10-16 22:00, 0,5 h lavorate | N = 5, U = 5, e = 1/6 (il minimo di 2 h è limitato alla parte di oggi dentro la finestra), R = 29/6 |
+| T-24 | come T-16, nessuna attività oggi | e = 0, E = 25/24, R = U = 95/24 |
 
 ---
 

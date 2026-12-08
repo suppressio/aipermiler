@@ -42,15 +42,17 @@ A window without a reset date and without a way to derive it has no forward-look
 
 **D-2.2 Working units between** `W(a, b) = Σ u(d)` for local days `d` in `[a, b)`; `0` when `b ≤ a`. For billing cycles this is the period total `N = W(start, end)`. For rolling days, use `Wᵣ(a, b) = Σ u(d) × duration([a, b) ∩ d) / duration(d)` over overlapping local days (`duration(d)` is 24 h, or 23 or 25 h on the days daylight saving time changes, so a day never counts more than `u(d)`, I-8), with `0` when `b ≤ a`; then `N = Wᵣ(start, end)`. With the schedule disabled `u(d) = 1`; with it enabled full, half and off days retain their weights, including partially overlapping first and last days.
 
-**D-2.3 Today's elapsed units** `e` **for billing cycles** (the part of today already worked), domain `[0, u(today)]`:
+**D-2.3 Today's elapsed units** `e` (the part of today already worked), domain `[0, u(today)]`; for rolling days `[0, Wᵣ(max(start, today), min(end, today + 1))]`, the part of today inside the window:
 - schedule enabled: `0` while no activity was seen today; otherwise `min(u(today), max(2 h, worked) / hoursPerDay)` where *worked* = last increase − first activity of the day (§3.1); `0` on a day off;
 - schedule disabled: fraction of the calendar day elapsed (`10:00` → 0.4167), over that day's real length (23 or 25 hours on the days daylight saving time changes, so `e` never exceeds 1).
+
+Rolling days follow the same rule, clipped to the window: with the schedule enabled `e = min(Wᵣ(max(start, today), min(end, today + 1)), max(2 h, worked) / hoursPerDay)`, so at 02:45 after hours of work today already counts them (not the 0.11 of the calendar fraction); with the schedule disabled `e = Wᵣ(max(start, today), now)`.
 
 For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start ≤ today < end` (local days). For rolling days they hold for `start ≤ now < end` (exact instants). Outside it: **before the start** `E = 0`, `R = U = N`; **from the end on** `E = N`, `R = U = 0`.
 
 **D-2.4 Elapsed units** `E = W(start, today) + e`.
 
-**D-2.5 Remaining units** `R = (u(today) − e) + W(today + 1, end)`. Invariant: `E + R = N` (I-8). For rolling days, `E = Wᵣ(start, now)` and `R = Wᵣ(now, end)`: observed activity and the 2-hour floor do not apply. Their `e = Wᵣ(max(start, today), now)` is the weighted overlap elapsed today.
+**D-2.5 Remaining units** `R = (u(today) − e) + W(today + 1, end)`. Invariant: `E + R = N` (I-8). For rolling days, `E = Wᵣ(start, max(start, today)) + e` and `R = U − e`, with `e` from D-2.3 (active span and 2-hour floor with the schedule enabled, weighted overlap up to `now` with it disabled).
 
 **D-2.6 Units from today** `U = u(today) + W(today + 1, end)` — today counted whole (`R` with `e = 0`). Used wherever a fixed-for-the-day number is needed (today's budget, redistributed quota). For rolling days, `U = Wᵣ(max(start, today), end)`: only the part of today within the window counts, and `U` stays fixed during that day.
 
@@ -73,11 +75,15 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | T-13 | S, Friday 10-30 17:00, 7.9 h worked | e = 0.9875, R = 0.0125, H = 0.1 h |
 | T-14 | S with `now` = Monday 11-02 09:00, no activity (cycle over, no fresh reset yet) | E = 22, R = 0, U = 0 |
 | T-15 | HYP#78, rolling 7 days [Wed 2026-10-14 23:00, Wed 10-21 23:00), now Sat 10-17 18:38, schedule disabled | N = 7, E = 4058/1440 ≈ 2.82, R = 6022/1440 ≈ 4.18, U = 119/24, e = 1118/1440 |
-| T-16 | same window, Mon-Fri full, now Fri 10-16 12:00 | N = 5, E = 37/24, R = 83/24, U = 95/24, e = 0.5 |
+| T-16 | same window, Mon-Fri full, now Fri 10-16 12:00, 3 h worked | N = 5, E = 34/24, R = 86/24, U = 95/24, e = 0.375 |
 | T-17 | same window, Mon-Fri full, now Sat 10-17 18:38 (day off inside the window) | N = 5, E = 49/24, R = U = 71/24, e = 0 |
-| T-18 | as T-16, Friday half | N = 4.5, E = 31/24, R = 77/24, U = 83/24, e = 0.25 |
+| T-18 | as T-16, Friday half | N = 4.5, E = 34/24, R = 74/24, U = 83/24, e = 0.375 |
 | T-19 | rolling 7 days [Wed 10-14 00:00, Wed 10-21 00:00), now Sat 10-17 18:38, schedule disabled | N = 7, E = 5438/1440, R = 4642/1440, U = 4 |
 | T-20 | rolling 7 days [Wed 10-14 01:00, Wed 10-21 01:00), now Sat 10-17 18:38, schedule disabled | N = 7, E = 5378/1440, R = 4702/1440, U = 97/24 |
+| T-21 | rolling days [Sun 2026-12-06 02:07, Sun 12-13 02:07), Mon-Fri full, now Mon 12-07 02:45, 5 h worked | N = 5, E = 0.625, R = 4.375, U = 5, e = 5/8 (not the 0.11 of the calendar fraction) |
+| T-22 | as T-21, 0.5 h worked | e = 0.25 (2 h floor), E = 0.25, R = 4.75 |
+| T-23 | rolling 7 days [Fri 10-16 20:00, Fri 10-23 20:00), Mon-Fri full, now Fri 10-16 22:00, 0.5 h worked | N = 5, U = 5, e = 1/6 (the 2 h floor is capped at the part of today inside the window), R = 29/6 |
+| T-24 | as T-16, no activity today | e = 0, E = 25/24, R = U = 95/24 |
 
 ---
 

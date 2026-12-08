@@ -62,7 +62,9 @@ type WorkingUnits struct {
 
 // Units returns day-based units, or false for rolling hours or missing bounds.
 // workedHours is today's observed activity span, nil when no activity was seen;
-// rolling days ignore it and use weighted real overlap instead (D-2.3..D-2.6).
+// it gives today's elapsed part (D-2.3) in billing cycles and, with the schedule
+// enabled, in rolling days too; the other days of a rolling window count their
+// weighted real overlap (D-2.2).
 func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) (WorkingUnits, bool) {
 	if (p.Kind != BillingCycle && p.Kind != RollingDays) || p.Start.IsZero() || p.End.IsZero() {
 		return WorkingUnits{}, false
@@ -85,14 +87,14 @@ func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, work
 		result.Elapsed = result.Total
 	default:
 		if p.Kind == RollingDays {
-			result.Elapsed = between(p.Start, now, loc, schedule)
-			result.Remaining = between(now, p.End, loc, schedule)
 			dayStart := today
 			if p.Start.After(dayStart) {
 				dayStart = p.Start
 			}
 			result.FromToday = between(dayStart, p.End, loc, schedule)
-			result.TodayElapsed = between(dayStart, now, loc, schedule)
+			result.TodayElapsed = rollingTodayElapsed(now, dayStart, p.End, loc, schedule, workedHours)
+			result.Elapsed = between(p.Start, dayStart, loc, schedule) + result.TodayElapsed
+			result.Remaining = result.FromToday - result.TodayElapsed
 		} else {
 			result.TodayElapsed = todayElapsed(now, loc, schedule, workedHours)
 			result.FromToday = between(today, p.End, loc, schedule)
@@ -115,7 +117,8 @@ func (p Period) UnitsToReset(now time.Time, loc *time.Location, schedule Schedul
 		if !now.Before(p.End) {
 			return 0, true
 		}
-		return rollingUnitsBetween(now, p.End, loc, schedule), true
+		today := localDay(now, loc)
+		return rollingUnitsBetween(today, p.End, loc, schedule) - rollingTodayElapsed(now, today, p.End, loc, schedule, workedHours), true
 	}
 	today := localDay(now, loc)
 	if !today.Before(p.End) {
@@ -136,6 +139,24 @@ func todayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHo
 		return 0
 	}
 	return min(unit, max(2, *workedHours)/schedule.HoursPerDay)
+}
+
+// rollingTodayElapsed is e for a rolling-days window (D-2.3): the schedule
+// disabled counts the real overlap of today up to now; enabled, it is the active
+// span with the 2 h floor, capped at the part of today inside the window, which
+// begins at dayStart (the later of local midnight and the window start).
+func rollingTodayElapsed(now, dayStart, end time.Time, loc *time.Location, schedule Schedule, workedHours *float64) float64 {
+	if !schedule.Enabled {
+		return rollingUnitsBetween(dayStart, now, loc, schedule)
+	}
+	if workedHours == nil {
+		return 0
+	}
+	dayEnd := localDay(now, loc).AddDate(0, 0, 1)
+	if end.Before(dayEnd) {
+		dayEnd = end
+	}
+	return min(rollingUnitsBetween(dayStart, dayEnd, loc, schedule), max(2, *workedHours)/schedule.HoursPerDay)
 }
 
 func rollingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule) float64 {
@@ -173,14 +194,14 @@ func (p Period) RunOutDay(now time.Time, loc *time.Location, schedule Schedule, 
 	for day := today; day.Before(end); day = day.AddDate(0, 0, 1) {
 		switch {
 		case p.Kind == RollingDays:
-			from, to := day, day.AddDate(0, 0, 1)
-			if day.Equal(today) {
-				from = now
-			}
+			to := day.AddDate(0, 0, 1)
 			if end.Before(to) {
 				to = end
 			}
-			sum += rollingUnitsBetween(from, to, loc, schedule)
+			sum += rollingUnitsBetween(day, to, loc, schedule)
+			if day.Equal(today) {
+				sum -= rollingTodayElapsed(now, day, end, loc, schedule, workedHours)
+			}
 		case day.Equal(today):
 			sum += schedule.DayUnit(day, loc) - todayElapsed(now, loc, schedule, workedHours)
 		default:
