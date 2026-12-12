@@ -34,7 +34,9 @@ func HourlyOutlook(used, instantPace float64, hasPace bool, resetsAt time.Time, 
 		v = instantPace
 	}
 	hoursLeft := resetsAt.Sub(now).Hours()
-	out := Hourly{HoursLeft: hoursLeft, ProjectedAtReset: used + v*hoursLeft}
+	// float64() rounds the product: no fused multiply-add, same digits on
+	// every architecture (HYP#368).
+	out := Hourly{HoursLeft: hoursLeft, ProjectedAtReset: used + float64(v*hoursLeft)}
 	switch {
 	case used >= 100:
 		out.HasAutonomy = true

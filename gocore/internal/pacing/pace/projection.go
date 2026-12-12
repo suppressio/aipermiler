@@ -18,12 +18,14 @@ func Blend(used, elapsedUnits, recent float64, hasRecent bool) (float64, bool) {
 }
 
 // Projection returns proj = x + p * R in pp (D-3.9), not capped at 100. Without
-// a pace (hasPace false) it is x.
+// a pace (hasPace false) it is x. The explicit conversion rounds the product
+// before the sum, so no architecture fuses them into one multiply-add and every
+// platform gives the same digits (HYP#368).
 func Projection(used, pace float64, hasPace bool, remainingUnits float64) float64 {
 	if !hasPace {
 		return used
 	}
-	return used + pace*remainingUnits
+	return used + float64(pace*remainingUnits)
 }
 
 // Autonomy returns a = (100 - x) / p in working units (D-3.10): 0 when x >= 100,
