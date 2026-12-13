@@ -88,15 +88,11 @@
     {
       "paths": [
         "windows[0].chart[0].fullShare",
-        "windows[0].chart[0].budget",
         "windows[0].chart[1].fullShare",
-        "windows[0].chart[1].budget",
         "windows[0].chart[2].fullShare",
         "windows[0].chart[2].dayUnit",
-        "windows[0].chart[2].budget",
         "windows[0].chart[3].fullShare",
         "windows[0].chart[3].dayUnit",
-        "windows[0].chart[3].budget",
         "windows[0].chart[4].fullShare",
         "windows[0].chart[5].fullShare"
       ],
@@ -106,10 +102,19 @@
       "paths": [
         "windows[0].chart[4].budget",
         "windows[0].chart[5].budget",
-        "windows[0].chart[6].fullShare",
         "windows[0].chart[6].dayUnit"
       ],
       "ref": "§9.18"
+    },
+    {
+      "paths": [
+        "windows[0].chart[0].budget",
+        "windows[0].chart[1].budget",
+        "windows[0].chart[2].budget",
+        "windows[0].chart[3].budget",
+        "windows[0].chart[6].fullShare"
+      ],
+      "ref": "§9.17, §9.18"
     }
   ]
 }
