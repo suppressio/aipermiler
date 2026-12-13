@@ -61,9 +61,10 @@ type copilotAPI struct {
 	loop     Loop
 	commands AccountCommands
 	// work bounds a login, which outlives the request that starts it: a stop
-	// of the service cancels it.
-	work   context.Context
-	logins *loginSlot
+	// of the service cancels it, then waits for it through running (#364).
+	work    context.Context
+	running *WorkGroup
+	logins  *loginSlot
 }
 
 func (a copilotAPI) register(mux *http.ServeMux) {
@@ -261,7 +262,12 @@ func (a copilotAPI) startLogin(w http.ResponseWriter, r *http.Request) {
 	l := &loginRun{accountID: account.ID, cancel: cancel, authorized: make(chan struct{}), done: make(chan struct{})}
 	a.logins.current = l
 	a.logins.mu.Unlock()
-	go a.runLogin(ctx, l, account, req)
+	if !a.running.Go(func() { a.runLogin(ctx, l, account, req) }) {
+		// The stop has begun: a child started now would outlive it.
+		l.cancel(nil)
+		l.result, l.status = stoppingDocument(account.Provider), http.StatusServiceUnavailable
+		close(l.done)
+	}
 
 	timer := time.NewTimer(loginStartTimeout)
 	defer timer.Stop()
@@ -303,12 +309,13 @@ func (a copilotAPI) runLogin(ctx context.Context, l *loginRun, account store.Acc
 		case errors.Is(cause, errLoginNotAnnounced):
 			e = &usage.Error{Code: usage.CodeTimeout, Message: "The login did not announce its URL within " + loginStartTimeout.String()}
 		default:
-			e = &usage.Error{Code: usage.CodeUnavailable, Message: "The service is stopping"}
-			status = http.StatusServiceUnavailable
+			doc, code, status = stoppingDocument(account.Provider), usage.CodeUnavailable, http.StatusServiceUnavailable
 		}
-		var buf bytes.Buffer
-		_ = usage.WriteError(&buf, account.Provider, e)
-		doc, code = buf.Bytes(), e.Code
+		if e != nil {
+			var buf bytes.Buffer
+			_ = usage.WriteError(&buf, account.Provider, e)
+			doc, code = buf.Bytes(), e.Code
+		}
 	}
 	doc, code = withoutSecret(account.Provider, doc, code, req.ClientSecret)
 	if status == 0 {
@@ -318,6 +325,13 @@ func (a copilotAPI) runLogin(ctx context.Context, l *loginRun, account store.Acc
 	if code == "" {
 		a.loop.Changed(account.ID)
 	}
+}
+
+// stoppingDocument answers a login the stop of the service ends or refuses.
+func stoppingDocument(provider string) []byte {
+	var buf bytes.Buffer
+	_ = usage.WriteError(&buf, provider, &usage.Error{Code: usage.CodeUnavailable, Message: "The service is stopping"})
+	return buf.Bytes()
 }
 
 // login is the slot's login when it is the path account's; otherwise it has

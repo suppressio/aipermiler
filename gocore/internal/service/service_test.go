@@ -22,6 +22,7 @@ import (
 	"github.com/suppressio/aipermiler/gocore/internal/refresh/policy"
 	"github.com/suppressio/aipermiler/gocore/internal/service"
 	"github.com/suppressio/aipermiler/gocore/internal/store"
+	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
 
 // logBuffer collects the service's log lines; slog writes from several goroutines.
@@ -526,6 +527,63 @@ func TestRunOpensTheStoreForItsWork(t *testing.T) {
 	}
 	if !ended.Load() {
 		t.Error("Run returned before its work ended")
+	}
+}
+
+// A stop waits for a pending login too (#364): its child has a process group
+// of its own and, once the service is gone, nothing would end it; it could
+// hold the callback port and store a token after the stop.
+func TestRunStopWaitsForAPendingLogin(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Update(func(s *store.State) error { s.Accounts = []store.Account{copilotAccount("g1")}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, release := make(chan struct{}), make(chan struct{})
+	var ended atomic.Bool
+	commands := &fakeCommands{login: func(ctx context.Context, _ store.Account, _ refresh.LoginRequest, authorize func([]byte)) ([]byte, usage.Code, error) {
+		authorize([]byte(authorizeDoc))
+		<-ctx.Done()
+		close(cancelled)
+		<-release // the child still ending after its SIGTERM
+		ended.Store(true)
+		return nil, "", ctx.Err()
+	}}
+	r := startWith(t, service.Options{Dir: dir, Accounts: commands}, nil)
+	body := strings.NewReader(`{"clientId":"Iv1.synthetic","clientSecret":"synthetic-client-secret"}`)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, r.url("/api/v1/accounts/g1/login"), body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+r.info.Token)
+	resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("login status = %d; want 202", resp.StatusCode)
+	}
+
+	r.cancel()
+	<-cancelled
+	select {
+	case err := <-r.done:
+		r.done <- err
+		close(release)
+		t.Fatal("Run returned while the login was still ending")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if err := r.wait(); err != nil {
+		t.Fatal(err)
+	}
+	if !ended.Load() {
+		t.Error("Run returned before the login ended")
 	}
 }
 

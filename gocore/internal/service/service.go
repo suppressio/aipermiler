@@ -100,6 +100,9 @@ func run(ctx context.Context, opts Options, listen func(context.Context) (net.Li
 	// ignores the cancellation may still be running when the lock is released.
 	workCtx, cancelWork := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelWork()
+	// background is the work a request starts and does not wait for (a login,
+	// #364): the stop waits for it, as it waits for the loop.
+	var background WorkGroup
 	var loop Loop = noLoop{}
 	if opts.Loop != nil {
 		loop = opts.Loop(st)
@@ -108,7 +111,7 @@ func run(ctx context.Context, opts Options, listen func(context.Context) (net.Li
 		Token: token, Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
 		Version: opts.Version, ContractVersion: opts.ContractVersion,
 		Shutdown: requestStop, Store: st, Loop: loop, Raw: opts.Raw,
-		Accounts: opts.Accounts, LocalInsights: opts.LocalInsights, Context: workCtx, Logger: opts.Logger,
+		Accounts: opts.Accounts, LocalInsights: opts.LocalInsights, Context: workCtx, Work: &background, Logger: opts.Logger,
 	}), opts.Logger)
 	serveErr, serveDone := make(chan error, 1), make(chan struct{})
 	go func() {
@@ -121,13 +124,16 @@ func run(ctx context.Context, opts Options, listen func(context.Context) (net.Li
 		_ = loop.Run(workCtx)
 	}()
 	// teardown is the one way out once Serve runs: cancel the work, close every
-	// connection, wait for Serve to let the listener go, delete api.json. Every
+	// connection, wait for Serve to let the listener go and for the work to
+	// end, delete api.json. Every
 	// step is idempotent, so a stop may do the first ones early (see below).
 	teardown := func() {
 		cancelWork()
 		_ = server.Close()
 		<-serveDone
 		<-workDone
+		// A login's child ends within its stop grace once workCtx is cancelled.
+		background.Wait()
 		if err := RemoveInfo(opts.Dir); err != nil {
 			opts.Logger.Warn("Cannot delete api.json", "error", err)
 		}
