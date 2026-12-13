@@ -568,6 +568,10 @@ func TestLoginRefusedOnceTheWorkIsClosed(t *testing.T) {
 	if code, _ := errorOf(t, w.Body.Bytes()); code != usage.CodeUnavailable {
 		t.Errorf("code = %q; want unavailable", code)
 	}
+	// A refused login is not recorded: it hides no earlier login's result.
+	if w := a.call(t, http.MethodGet, "/api/v1/accounts/g1/login", ""); w.Code != http.StatusNotFound {
+		t.Errorf("status of the refused login = %d; want 404", w.Code)
+	}
 }
 
 func TestWorkGroupWaitsAndThenRefuses(t *testing.T) {
