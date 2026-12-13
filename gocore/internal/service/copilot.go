@@ -260,14 +260,16 @@ func (a copilotAPI) startLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancelCause(a.work)
 	l := &loginRun{accountID: account.ID, cancel: cancel, authorized: make(chan struct{}), done: make(chan struct{})}
-	a.logins.current = l
-	a.logins.mu.Unlock()
+	// Started under the slot's lock, so a refused login is never the slot's.
 	if !a.running.Go(func() { a.runLogin(ctx, l, account, req) }) {
 		// The stop has begun: a child started now would outlive it.
-		l.cancel(nil)
-		l.result, l.status = stoppingDocument(account.Provider), http.StatusServiceUnavailable
-		close(l.done)
+		a.logins.mu.Unlock()
+		cancel(nil)
+		writeDocument(w, http.StatusServiceUnavailable, stoppingDocument(account.Provider))
+		return
 	}
+	a.logins.current = l
+	a.logins.mu.Unlock()
 
 	timer := time.NewTimer(loginStartTimeout)
 	defer timer.Stop()
