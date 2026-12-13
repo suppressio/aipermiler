@@ -189,7 +189,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.7 Today's budget
 
-**D-3.15 Today's budget** `B = (100 − x₀) / U × u(today)` (pp) — what was left at the **start** of the day spread over the working units from today on, times today's unit. **Fixed for the whole day.** `x₀` is the day's baseline (§7). Undefined (null) without a baseline, on a day off, outside the period, or when `U = 0`.
+**D-3.15 Today's budget** `B = (100 − x₀) / U × u(today)` (pp) — what was left at the **start** of the day spread over the working units from today on, times today's unit. **Fixed for the whole day.** `x₀` is the day's baseline (§7). Undefined (null) without a baseline, on a day off, outside the period, or when `U = 0`. On a rolling-days window `u(today)` is only today's part inside the window, `Wᵣ(max(start, today), min(end, today + 1))` (D-2.2, #329), like `U`: on the first and the last, partial day `B` is the share of those hours, never more than what is left, and the chart shows the same budget for the day today and once it is past (D-3.23).
 **D-3.16 Used today** `used_today = x − x₀`, never negative; if the value fell by more than **1 pp** below the baseline a reset happened in the day and `used_today = x` (the new count). Both sides retain **full precision**: a live value needs no rounding before being compared with a stored one. Rounding happens only when the result is shown, in snapshot. A drop of up to 1 pp is noise (a provider falling back to an integer percent), not a reset.
 **D-3.17 Pace alert**: `used_today > 1.5 × B`, with `B > 0`.
 
@@ -204,6 +204,8 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | B-7 | S, no baseline | B = null |
 | B-8 | B = 4.78 | alert above 7.17: used 7.2 → yes; 7.17 → no |
 | B-9 | S, Friday 10-30 17:00, x₀ = 58, x = 60 | B = 42 (U = 1), used_today = 2 |
+| B-10 | rolling `[Wed 10-14 23:00, Wed 10-21 23:00)`, schedule disabled, now Wed 10-21 10:00 (last, partial day), x₀ = 80, x = 100.5 | U = 23/24, u(today) = 23/24, B = 20 (not 20.87), used_today = 20.5, chart over |
+| B-11 | same window, now Wed 10-14 23:30 (first day, 1 h inside), x₀ = 0, x = 2 | U = 7, u(today) = 1/24, B = 0.60, used_today = 2, alert (2 > 0.89) |
 
 ### 3.8 Redistributed quota
 
@@ -548,7 +550,7 @@ Found while writing the model, when the pacing was still `budget.ts`; they were 
 15. **Instant pace after a reset**: `instantaneousRate` clamps the negative delta to 0, so the pace reads 0 for about an hour after every reset of a 5-hour window (G-5 gives 0 instead of 3). Implemented in the Go `pace` package (D-3.11); The app shows the Go value since #341; `budget.ts` stays only for the parity script. — fixed (#361)
 16. **Pace percent, consistency, `unused` tip** (HYP#67): `budget.ts` keeps the efficiency index, the old rating that rewarded saving and the `rating` tip; the parity scenarios list their rating difference. The app shows the Go values; `budget.ts` stays only for the parity script. — intended (#67)
 17. **Usage on a day off and today in rolling-days windows** (#438): `budget.ts` gives a day off unit 0 whatever was used on it, so a weekend session divides by almost no elapsed time (GLM, 2026-12-07: pace 850%), and counts today in rolling-days windows as the calendar fraction. — fixed (#443, #444): the Go `quotaperiod` weighs a day off with activity (D-2.8) and counts today in rolling days as D-2.3; `budget.ts` stays only for the parity script, whose scenarios list the resulting differences as intended.
-18. **Chart of rolling-days windows on whole local days** (#329): the chart (`budget.ts`, and the Go port of #328 on purpose) took the period as whole local days, so the last, partial day of a rolling window had no budget and was never over, past days divided by whole days (14.37 shown as 16.67) and the first day, with one hour inside, got a whole unit. — fixed (#329): the Go `advice.Chart` weighs each day's overlap with the window (D-3.23, C-14..C-17); `budget.ts` stays only for the parity script, whose scenarios list the resulting differences as intended.
+18. **Chart of rolling-days windows on whole local days** (#329): the chart (`budget.ts`, and the Go port of #328 on purpose) took the period as whole local days, so the last, partial day of a rolling window had no budget and was never over, past days divided by whole days (14.37 shown as 16.67) and the first day, with one hour inside, got a whole unit; today's budget `B` also took today's whole unit, so on the last, partial day it exceeded what was left. — fixed (#329): the Go `advice.Chart` weighs each day's overlap with the window (D-3.23, C-14..C-17) and `B` takes today's part inside it (D-3.15, B-10, B-11); `budget.ts` stays only for the parity script, whose scenarios list the resulting differences as intended.
 
 ---
 
