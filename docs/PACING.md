@@ -284,6 +284,7 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 - future day: `q × u(d)`;
 - outside the period or without pacing: none.
 `overBudget = delta > limit` where `limit` is the moving budget, or `s × u(d)` when there is none; strict inequality.
+On a rolling-days window (#329) a day is inside the period when it overlaps `[start, end)`, so the last, partial day counts too, and `u(d)` is only its part inside the window, `Wᵣ(max(start, d), min(end, d + 1))` (D-2.2); a past day's budget divides by `Wᵣ(max(start, d), end)`. Billing cycles keep whole local days.
 **D-3.24 Peak / average**: over completed days (before today) with a delta, days off included.
 **D-3.25 Streak**: counting back from the most recent completed day; a day off without use is skipped; a day `overBudget`, or without any limit, ends it. Null without a limit to compare with or without any consumption.
 
@@ -297,6 +298,15 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 | C-6 | completed days (recent first): Mon 2.0 under, Sun 0, Sat 0, Fri 3.5 under, Thu 5.0 over | peak 5.0, avg 2.1, streak 2 |
 | C-7 | all deltas 0 | peak 0, avg 0, streak null |
 | C-8 | one completed day only | peak/average hidden (needs 2 days) |
+
+Rolling-days rows (#329): window `[Wed 10-14 23:00, Wed 10-21 23:00)`, schedule disabled, `N = 1/24 + 6 + 23/24 = 7`, `s = 14.29`.
+
+| # | Input | Expected |
+|---|---|---|
+| C-14 | now Wed 10-21, Thu 10-15 with x₀ = 0 | budget = 100 / (6 + 23/24) × 1 = 14.37, not 100 / 6 = 16.67 |
+| C-15 | now Wed 10-21 (last, partial day), B = 20, delta 30 | budget 20, over |
+| C-16 | now Wed 10-21, Wed 10-14 (first day, 1 h inside) with x₀ = 0, delta 2 | u = 1/24, budget = 100 / 7 × 1/24 = 0.60, over |
+| C-17 | now Mon 10-19, q = 10 | Wed 10-21 ahead: q × 23/24 = 9.58; Thu 10-22: no budget, no share |
 
 ### 3.13 Projection summary and "preliminary"
 
@@ -538,6 +548,7 @@ Found while writing the model, when the pacing was still `budget.ts`; they were 
 15. **Instant pace after a reset**: `instantaneousRate` clamps the negative delta to 0, so the pace reads 0 for about an hour after every reset of a 5-hour window (G-5 gives 0 instead of 3). Implemented in the Go `pace` package (D-3.11); The app shows the Go value since #341; `budget.ts` stays only for the parity script. — fixed (#361)
 16. **Pace percent, consistency, `unused` tip** (HYP#67): `budget.ts` keeps the efficiency index, the old rating that rewarded saving and the `rating` tip; the parity scenarios list their rating difference. The app shows the Go values; `budget.ts` stays only for the parity script. — intended (#67)
 17. **Usage on a day off and today in rolling-days windows** (#438): `budget.ts` gives a day off unit 0 whatever was used on it, so a weekend session divides by almost no elapsed time (GLM, 2026-12-07: pace 850%), and counts today in rolling-days windows as the calendar fraction. — fixed (#443, #444): the Go `quotaperiod` weighs a day off with activity (D-2.8) and counts today in rolling days as D-2.3; `budget.ts` stays only for the parity script, whose scenarios list the resulting differences as intended.
+18. **Chart of rolling-days windows on whole local days** (#329): the chart (`budget.ts`, and the Go port of #328 on purpose) took the period as whole local days, so the last, partial day of a rolling window had no budget and was never over, past days divided by whole days (14.37 shown as 16.67) and the first day, with one hour inside, got a whole unit. — fixed (#329): the Go `advice.Chart` weighs each day's overlap with the window (D-3.23, C-14..C-17); `budget.ts` stays only for the parity script, whose scenarios list the resulting differences as intended.
 
 ---
 

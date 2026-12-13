@@ -46,24 +46,46 @@ func WorkingUnitsBetween(start, end time.Time, loc *time.Location, schedule Sche
 	return units
 }
 
-// DayUnitInside is the working unit a local day counts for in this period (D-3.7):
-// on a rolling-days window with a known start, only its part inside the window,
-// Wᵣ(max(start, day), day + 1) (D-2.2), so the day the window started weighs the
-// hours after the start and a day before the start weighs 0 (HYP#78). Otherwise
-// the whole day's unit.
+// DayUnitInside is the working unit a local day counts for in this period (D-3.7,
+// D-3.23): on a rolling-days window with a known start, only its part inside the
+// window, Wᵣ(max(start, day), min(end, day + 1)) (D-2.2), so the day the window
+// started weighs the hours after the start, the day it resets the hours before
+// the reset (#329), and a day outside it 0 (HYP#78). Otherwise the whole day's
+// unit.
 func (p Period) DayUnitInside(day time.Time, loc *time.Location, schedule Schedule) float64 {
 	start := localDay(day, loc)
 	if p.Kind != RollingDays || p.Start.IsZero() {
 		return schedule.DayUnit(start, loc)
 	}
 	end := start.AddDate(0, 0, 1)
-	if !p.Start.Before(end) {
-		return 0
+	if !p.End.IsZero() && p.End.Before(end) {
+		end = p.End
 	}
 	if p.Start.After(start) {
 		start = p.Start
 	}
+	if !start.Before(end) {
+		return 0
+	}
 	return rollingUnitsBetween(start, end, loc, schedule)
+}
+
+// UnitsFrom is the working units from the start of a local day to the reset:
+// on a rolling-days window with a known start Wᵣ(max(start, day), end), the
+// part of each day inside the window (D-2.2, #329); otherwise whole local days,
+// W(day, end). Zero without a reset or past it.
+func (p Period) UnitsFrom(day time.Time, loc *time.Location, schedule Schedule) float64 {
+	if p.End.IsZero() {
+		return 0
+	}
+	from := localDay(day, loc)
+	if p.Kind != RollingDays || p.Start.IsZero() {
+		return WorkingUnitsBetween(from, p.End, loc, schedule)
+	}
+	if p.Start.After(from) {
+		from = p.Start
+	}
+	return rollingUnitsBetween(from, p.End, loc, schedule)
 }
 
 // WorkingUnits contains N, E, R, U, e and H from PACING.md D-2.2..D-2.7.

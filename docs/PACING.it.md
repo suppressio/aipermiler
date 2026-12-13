@@ -284,6 +284,7 @@ Il widget si apre prima su una finestra esaurita o a rischio, poi sulla più usa
 - giorno futuro: `q × u(d)`;
 - fuori dal periodo o senza pacing: nessuno.
 `overBudget = delta > limite` dove `limite` è il budget mobile, o `s × u(d)` se non c'è; disuguaglianza stretta.
+In una finestra a giorni mobili (#329) un giorno è dentro il periodo quando si sovrappone a `[start, end)`, quindi conta anche l'ultimo giorno, parziale, e `u(d)` è solo la sua parte dentro la finestra, `Wᵣ(max(start, d), min(end, d + 1))` (D-2.2); il budget di un giorno passato divide per `Wᵣ(max(start, d), end)`. I cicli di fatturazione restano a giorni locali interi.
 **D-3.24 Picco / media**: sui giorni completati (prima di oggi) con un delta, giorni liberi inclusi.
 **D-3.25 Serie**: contando all'indietro dal giorno completato più recente; un giorno libero senza uso si salta; un giorno `overBudget`, o senza alcun limite, la interrompe. Nulla senza un limite con cui confrontare o senza alcun consumo.
 
@@ -297,6 +298,15 @@ Il widget si apre prima su una finestra esaurita o a rischio, poi sulla più usa
 | C-6 | giorni completati (dal più recente): lun 2,0 sotto, dom 0, sab 0, ven 3,5 sotto, gio 5,0 oltre | picco 5,0, media 2,1, serie 2 |
 | C-7 | tutti i delta 0 | picco 0, media 0, serie nulla |
 | C-8 | un solo giorno completato | picco/media nascosti (servono 2 giorni) |
+
+Righe a giorni mobili (#329): finestra `[mer 10-14 23:00, mer 10-21 23:00)`, pianificazione disattivata, `N = 1/24 + 6 + 23/24 = 7`, `s = 14,29`.
+
+| # | Input | Atteso |
+|---|---|---|
+| C-14 | ora mer 10-21, gio 10-15 con x₀ = 0 | budget = 100 / (6 + 23/24) × 1 = 14,37, non 100 / 6 = 16,67 |
+| C-15 | ora mer 10-21 (ultimo giorno, parziale), B = 20, delta 30 | budget 20, oltre |
+| C-16 | ora mer 10-21, mer 10-14 (primo giorno, 1 h dentro) con x₀ = 0, delta 2 | u = 1/24, budget = 100 / 7 × 1/24 = 0,60, oltre |
+| C-17 | ora lun 10-19, q = 10 | mer 10-21 a venire: q × 23/24 = 9,58; gio 10-22: nessun budget, nessuna quota |
 
 ### 3.13 Riepilogo proiezione e «preliminare»
 
@@ -538,6 +548,7 @@ Emersi scrivendo il modello, quando il pacing era ancora `budget.ts`; sono stati
 15. **Ritmo istantaneo dopo un reset**: `instantaneousRate` limita a 0 il delta negativo, quindi il ritmo legge 0 per circa un'ora dopo ogni reset di una finestra di 5 ore (G-5 dà 0 invece di 3). Implementato nel package Go `pace` (D-3.11); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. — risolto (#361)
 16. **Ritmo percentuale, costanza, consiglio `unused`** (HYP#67): `budget.ts` tiene l'indice di efficienza, la vecchia valutazione che premiava il risparmio e il consiglio `rating`; gli scenari di parità elencano la loro differenza sulla valutazione. L'app mostra i valori del Go; `budget.ts` resta solo per lo script di parità. — voluto (#67)
 17. **Uso in un giorno libero e oggi nelle finestre a giorni mobili** (#438): `budget.ts` dà a un giorno libero unità 0 qualunque cosa vi si sia usata, quindi una sessione nel fine settimana divide per un tempo trascorso quasi nullo (GLM, 2026-12-07: ritmo 850%), e conta oggi nelle finestre a giorni mobili come la frazione di calendario. — fixed (#443, #444): il `quotaperiod` Go pesa un giorno libero con attività (D-2.8) e conta oggi nei giorni mobili come D-2.3; `budget.ts` resta solo per lo script di parità, i cui scenari elencano le differenze risultanti come volute.
+18. **Grafico delle finestre a giorni mobili su giorni locali interi** (#329): il grafico (`budget.ts`, e apposta il port Go di #328) prendeva il periodo a giorni locali interi, quindi l'ultimo giorno, parziale, di una finestra mobile non aveva budget e non era mai oltre, i giorni passati dividevano per giorni interi (14,37 mostrato come 16,67) e il primo giorno, con un'ora dentro, valeva un'unità intera. — fixed (#329): `advice.Chart` in Go pesa la sovrapposizione di ogni giorno con la finestra (D-3.23, C-14..C-17); `budget.ts` resta solo per lo script di parità, i cui scenari elencano le differenze come volute.
 
 ---
 
