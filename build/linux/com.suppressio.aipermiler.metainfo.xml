@@ -17,7 +17,7 @@
   </developer>
   <url type="homepage">https://github.com/suppressio/aipermiler</url>
   <url type="bugtracker">https://github.com/suppressio/aipermiler/issues</url>
-  <launchable type="desktop-id">aipermiler.desktop</launchable>
+  <launchable type="desktop-id">com.suppressio.aipermiler.desktop</launchable>
   <provides>
     <binary>aipermiler</binary>
   </provides>
