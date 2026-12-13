@@ -88,6 +88,7 @@
     },
     "linux": {
       "syncDesktopName": true,
+      "icon": "build/icons",
       "target": [
         "AppImage",
         "deb"
