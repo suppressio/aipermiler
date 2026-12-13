@@ -19,6 +19,11 @@ var (
 	scenarioStart = time.Date(2026, time.October, 1, 0, 0, 0, 0, time.UTC)
 	scenarioEnd   = time.Date(2026, time.November, 1, 0, 0, 0, 0, time.UTC)
 	scenario      = quotaperiod.Schedule{Enabled: true, Days: [7]float64{0, 1, 1, 1, 1, 1, 0}, HoursPerDay: 8}
+
+	// The rolling-days window of C-14..C-17 (#329): seven days from Wed 10-14
+	// 23:00, schedule disabled, N = 1/24 + 6 + 23/24 = 7.
+	rollingStart = time.Date(2026, time.October, 14, 23, 0, 0, 0, time.UTC)
+	rollingEnd   = time.Date(2026, time.October, 21, 23, 0, 0, 0, time.UTC)
 )
 
 const scenarioUnits = 22
@@ -90,14 +95,33 @@ type chartCase struct {
 	HasPerUnit      bool
 	TodayBudget     float64
 	HasTodayBudget  bool
+	// Rolling uses the rolling-days window above instead of the billing cycle S.
+	Rolling bool
+	// Now, when set (RFC 3339), replaces scenarioNow.
+	Now string
+}
+
+func (tc chartCase) now(t *testing.T) time.Time {
+	t.Helper()
+	if tc.Now == "" {
+		return scenarioNow
+	}
+	now, err := time.Parse(time.RFC3339, tc.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return now
 }
 
 func (tc chartCase) input(t *testing.T) advice.ChartInput {
 	t.Helper()
 	in := advice.ChartInput{
 		Points: points(t, tc.Points), Schedule: scenario, Start: scenarioStart, End: scenarioEnd,
-		TotalUnits: scenarioUnits, Now: scenarioNow, Location: time.UTC, PastDays: tc.PastDays, UpcomingDays: tc.Upcoming,
+		TotalUnits: scenarioUnits, Now: tc.now(t), Location: time.UTC, PastDays: tc.PastDays, UpcomingDays: tc.Upcoming,
 		TodayBudget: tc.TodayBudget, HasTodayBudget: tc.HasTodayBudget, PerUnit: tc.PerUnit, HasPerUnit: tc.HasPerUnit,
+	}
+	if tc.Rolling {
+		in.Kind, in.Start, in.End, in.Schedule, in.TotalUnits = quotaperiod.RollingDays, rollingStart, rollingEnd, quotaperiod.Schedule{}, 7
 	}
 	if tc.NoPeriod {
 		in.Start, in.TotalUnits = time.Time{}, 0
@@ -119,6 +143,7 @@ func TestChartFixtures(t *testing.T) {
 			Budget    *float64
 			HasShare  *bool
 			Share     *float64
+			DayUnit   *float64
 			Over      bool
 		}
 	}
@@ -132,7 +157,7 @@ func TestChartFixtures(t *testing.T) {
 			if len(slots) != tc.PastDays+tc.Upcoming {
 				t.Fatalf("%d slots, want %d", len(slots), tc.PastDays+tc.Upcoming)
 			}
-			if last := slots[tc.PastDays-1]; !last.Day.Equal(scenarioNow.Truncate(24*time.Hour)) || last.Upcoming {
+			if last := slots[tc.PastDays-1]; !last.Day.Equal(tc.now(t).Truncate(24*time.Hour)) || last.Upcoming {
 				t.Errorf("slot %d is %v, want today", tc.PastDays-1, last.Day)
 			}
 			for _, check := range tc.Checks {
@@ -148,6 +173,9 @@ func TestChartFixtures(t *testing.T) {
 				expect(t, check.Day+" delta", slot.HasDelta, slot.Delta, check.HasDelta, check.Delta)
 				expect(t, check.Day+" budget", slot.HasBudget, slot.Budget, check.HasBudget, check.Budget)
 				expect(t, check.Day+" share", slot.HasFullShare, slot.FullShare, check.HasShare, check.Share)
+				if check.DayUnit != nil && math.Abs(slot.DayUnit-*check.DayUnit) > 1e-9 {
+					t.Errorf("%s day unit = %v, want %v", check.Day, slot.DayUnit, *check.DayUnit)
+				}
 				if slot.OverBudget != check.Over {
 					t.Errorf("%s over = %v, want %v", check.Day, slot.OverBudget, check.Over)
 				}

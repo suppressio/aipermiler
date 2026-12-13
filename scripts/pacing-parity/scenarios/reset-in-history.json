@@ -82,6 +82,12 @@
         "windows[0].rating.stars"
       ],
       "ref": "§9.16"
+    },
+    {
+      "paths": [
+        "windows[0].chart[6].dayUnit"
+      ],
+      "ref": "§9.18"
     }
   ]
 }

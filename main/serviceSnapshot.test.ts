@@ -103,7 +103,7 @@ test('snapshot fixture: mapped to the widget types, exact values (I-4), null sta
   // The tip as the texts name its numbers, rounded as budget.ts did (#376).
   assert.deepEqual(weekly.dailyTip, { key: 'unused', params: { unusedPercent: 15 } });
   assert.equal(weekly.chart.length, 9);
-  assert.deepEqual(at(weekly.chart, 4), { date: '2026-11-02', delta: 10, fullShare: 14.285714285714286, dayUnit: 1, budget: 15.833333333333334, upcoming: false, overBudget: false });
+  assert.deepEqual(at(weekly.chart, 4), { date: '2026-11-02', delta: 10, fullShare: 14.285714285714286, dayUnit: 1, budget: 14.901960784313726, upcoming: false, overBudget: false });
   assert.equal(weekly.tokenYield, null);
   assert.equal(weekly.trend, null);
 

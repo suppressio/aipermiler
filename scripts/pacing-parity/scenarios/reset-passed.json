@@ -101,6 +101,15 @@
         "windows[0].chart[5].fullShare"
       ],
       "ref": "§9.17"
+    },
+    {
+      "paths": [
+        "windows[0].chart[4].budget",
+        "windows[0].chart[5].budget",
+        "windows[0].chart[6].fullShare",
+        "windows[0].chart[6].dayUnit"
+      ],
+      "ref": "§9.18"
     }
   ]
 }

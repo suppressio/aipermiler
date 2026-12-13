@@ -33,8 +33,11 @@ type Slot struct {
 // ChartInput is what the chart needs; the period bounds are those of the window
 // (Start zero or TotalUnits <= 0: no pacing, hence no share and no budget).
 type ChartInput struct {
-	Points       []history.DailyPoint
-	Schedule     quotaperiod.Schedule
+	Points   []history.DailyPoint
+	Schedule quotaperiod.Schedule
+	// Kind is the window's: a rolling-days window weighs each day's overlap
+	// with [Start, End) (D-3.23, #329); billing cycles count whole local days.
+	Kind         quotaperiod.Kind
 	Start, End   time.Time
 	TotalUnits   float64
 	Now          time.Time
@@ -52,12 +55,15 @@ type ChartInput struct {
 // Chart returns the slots of the last PastDays days ending today followed by
 // UpcomingDays days to come (D-3.23). The moving budget of a past day uses the
 // rule of today's budget: what was left at the start of that day over the
-// working units from that day to the reset, times the day's unit.
+// working units from that day to the reset, times the day's unit. On a
+// rolling-days window a day's unit is only its part inside the window (#329).
 func Chart(in ChartInput) []Slot {
 	loc := in.Location
 	pacing := in.TotalUnits > 0 && !in.Start.IsZero() && !in.End.IsZero()
 	today := startOfDay(in.Now, loc)
 	firstDay, lastDay := startOfDay(in.Start, loc), startOfDay(in.End, loc)
+	period := quotaperiod.Period{Kind: in.Kind, Start: in.Start, End: in.End}
+	rolling := in.Kind == quotaperiod.RollingDays
 
 	deltas := make(map[string]Delta)
 	for _, d := range Deltas(in.Points, in.Schedule, in.TotalUnits, loc) {
@@ -74,9 +80,16 @@ func Chart(in ChartInput) []Slot {
 		key := day.Format(time.DateOnly)
 		slot := Slot{Day: day, DayUnit: in.Schedule.DayUnit(day, loc), Upcoming: offset > 0}
 		inPeriod := pacing && !day.Before(firstDay) && day.Before(lastDay)
+		if rolling {
+			// The day the window resets is partly inside it (#329).
+			inPeriod = pacing && !day.Before(firstDay) && day.Before(in.End)
+		}
 		if inPeriod {
+			if rolling {
+				slot.DayUnit = period.DayUnitInside(day, loc, in.Schedule)
+			}
 			slot.FullShare, slot.HasFullShare = pace.EvenShare(in.TotalUnits)
-			slot.Budget, slot.HasBudget = in.budget(day, offset, key, slot.DayUnit, baselines)
+			slot.Budget, slot.HasBudget = in.budget(period, day, offset, key, slot.DayUnit, baselines)
 		}
 		if offset <= 0 {
 			if d, ok := deltas[key]; ok && d.HasDelta {
@@ -93,7 +106,7 @@ func Chart(in ChartInput) []Slot {
 	return slots
 }
 
-func (in ChartInput) budget(day time.Time, offset int, key string, dayUnit float64, baselines map[string]float64) (float64, bool) {
+func (in ChartInput) budget(period quotaperiod.Period, day time.Time, offset int, key string, dayUnit float64, baselines map[string]float64) (float64, bool) {
 	switch {
 	case offset == 0:
 		return in.TodayBudget, in.HasTodayBudget
@@ -104,7 +117,7 @@ func (in ChartInput) budget(day time.Time, offset int, key string, dayUnit float
 	if !ok {
 		return 0, false
 	}
-	units := quotaperiod.WorkingUnitsBetween(day, in.End, in.Location, in.Schedule)
+	units := period.UnitsFrom(day, in.Location, in.Schedule)
 	if units <= 0 {
 		return 0, false
 	}

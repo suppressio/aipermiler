@@ -40,5 +40,18 @@
    "checks": [{"day": "2026-10-21", "hasDelta": false, "over": false}]},
   {"id": "E9", "description": "unknown period start: no share, no budget", "pastDays": 7, "upcoming": 2, "noPeriod": true,
    "points": [["2026-10-15", 55, 52]],
-   "checks": [{"day": "2026-10-15", "hasDelta": true, "delta": 3, "hasBudget": false, "hasShare": false, "over": false}]}
+   "checks": [{"day": "2026-10-15", "hasDelta": true, "delta": 3, "hasBudget": false, "hasShare": false, "over": false}]},
+  {"id": "C-14", "description": "rolling days: a past day divides by the weighted units to the reset, 100 / (6 + 23/24)", "pastDays": 7, "upcoming": 2,
+   "rolling": true, "now": "2026-10-21T10:00:00Z", "points": [["2026-10-15", 10, 0]],
+   "checks": [{"day": "2026-10-15", "hasDelta": true, "delta": 10, "hasBudget": true, "budget": 14.37125748502994, "hasShare": true, "share": 14.285714285714286, "dayUnit": 1, "over": false}]},
+  {"id": "C-15", "description": "rolling days: the last, partial day is inside the period and judged against B", "pastDays": 7, "upcoming": 2,
+   "rolling": true, "now": "2026-10-21T10:00:00Z", "points": [["2026-10-21", 80, 50]], "todayBudget": 20, "hasTodayBudget": true,
+   "checks": [{"day": "2026-10-21", "hasDelta": true, "delta": 30, "hasBudget": true, "budget": 20, "hasShare": true, "share": 14.285714285714286, "dayUnit": 0.9583333333333334, "over": true}]},
+  {"id": "C-16", "description": "rolling days: the first day weighs its hour inside the window", "pastDays": 8, "upcoming": 2,
+   "rolling": true, "now": "2026-10-21T10:00:00Z", "points": [["2026-10-14", 2, 0]],
+   "checks": [{"day": "2026-10-14", "hasDelta": true, "delta": 2, "hasBudget": true, "budget": 0.5952380952380952, "hasShare": true, "share": 14.285714285714286, "dayUnit": 0.041666666666666664, "over": true}]},
+  {"id": "C-17", "description": "rolling days: the last day ahead gets q times its part inside, the day after the reset nothing", "pastDays": 7, "upcoming": 5,
+   "rolling": true, "now": "2026-10-19T10:00:00Z", "points": [], "perUnit": 10, "hasPerUnit": true,
+   "checks": [{"day": "2026-10-21", "hasDelta": false, "hasBudget": true, "budget": 9.583333333333334, "dayUnit": 0.9583333333333334, "over": false},
+              {"day": "2026-10-22", "hasDelta": false, "hasBudget": false, "hasShare": false, "over": false}]}
 ]

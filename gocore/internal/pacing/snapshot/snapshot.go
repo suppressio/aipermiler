@@ -270,7 +270,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 		upcoming = 5
 	}
 	snap.Chart = advice.Chart(advice.ChartInput{
-		Points: state.DailyUsage, Schedule: set.Schedule, Start: period.Start, End: period.End,
+		Points: state.DailyUsage, Schedule: set.Schedule, Kind: period.Kind, Start: period.Start, End: period.End,
 		TotalUnits: totalUnits, Now: now, Location: loc, PastDays: set.ChartDays, UpcomingDays: upcoming,
 		TodayBudget: snap.TodayBudget, HasTodayBudget: snap.HasTodayBudget,
 		PerUnit: perUnit(snap.Redistribution), HasPerUnit: snap.Redistribution != nil,
@@ -327,7 +327,7 @@ func withoutUtilization(snap *WindowSnapshot, in Input, w Window) {
 		upcoming = 5
 	}
 	snap.Chart = advice.Chart(advice.ChartInput{
-		Points: state.DailyUsage, Schedule: set.Schedule, Start: period.Start, End: period.End,
+		Points: state.DailyUsage, Schedule: set.Schedule, Kind: period.Kind, Start: period.Start, End: period.End,
 		TotalUnits: totalUnits, Now: now, Location: loc, PastDays: set.ChartDays, UpcomingDays: upcoming,
 	})
 	snap.Stats = advice.Summarize(snap.Chart, now, loc)
