@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -543,5 +544,53 @@ func TestStopEndsAPendingLogin(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the login outlived the stop")
+	}
+}
+
+// A login that arrives once the stop has closed the work group starts no
+// child (#364): the stop no longer waits, so nothing would end it.
+func TestLoginRefusedOnceTheWorkIsClosed(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t, copilotAccount("g1"))
+	commands := &fakeCommands{login: func(context.Context, store.Account, refresh.LoginRequest, func([]byte)) ([]byte, usage.Code, error) {
+		t.Error("a login started after the stop")
+		return []byte(connectedDoc), "", nil
+	}}
+	work := &service.WorkGroup{}
+	work.Wait()
+	a := &accountAPI{apiFixture: api, commands: commands, logs: &bytes.Buffer{}, h: service.NewHandler(service.HandlerConfig{
+		Token: testToken, Host: testHost, Store: api.st, Loop: api.loop, Accounts: commands, Work: work,
+	})}
+	w := a.call(t, http.MethodPost, "/api/v1/accounts/g1/login", `{"clientId":"Iv1.synthetic","clientSecret":"synthetic-client-secret"}`)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d; want 503", w.Code)
+	}
+	if code, _ := errorOf(t, w.Body.Bytes()); code != usage.CodeUnavailable {
+		t.Errorf("code = %q; want unavailable", code)
+	}
+}
+
+func TestWorkGroupWaitsAndThenRefuses(t *testing.T) {
+	t.Parallel()
+	var g service.WorkGroup
+	release := make(chan struct{})
+	var ended atomic.Bool
+	if !g.Go(func() { <-release; ended.Store(true) }) {
+		t.Fatal("Go refused before Wait")
+	}
+	waited := make(chan struct{})
+	go func() { g.Wait(); close(waited) }()
+	select {
+	case <-waited:
+		t.Fatal("Wait returned before the work ended")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	<-waited
+	if !ended.Load() {
+		t.Error("Wait returned before the work ended")
+	}
+	if g.Go(func() { t.Error("work ran after Wait") }) {
+		t.Error("Go accepted work after Wait")
 	}
 }

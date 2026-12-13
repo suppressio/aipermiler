@@ -43,6 +43,9 @@ type HandlerConfig struct {
 	// Context bounds the work that outlives its request (a login, #285): a
 	// stop cancels it. Nil is context.Background().
 	Context context.Context
+	// Work runs that work, so a stop can wait for it after cancelling
+	// Context (#364). Nil runs it in a group nobody waits for.
+	Work *WorkGroup
 	// Logger gets what a request cannot answer (a removed account's token left
 	// in the keyring). Nil discards.
 	Logger *slog.Logger
@@ -97,7 +100,11 @@ func NewHandler(cfg HandlerConfig) http.Handler {
 			work = context.Background()
 		}
 		settingsAPI{store: cfg.Store, loop: loop, accounts: cfg.Accounts, logger: logger}.register(mux)
-		copilotAPI{store: cfg.Store, loop: loop, commands: cfg.Accounts, work: work, logins: &loginSlot{}}.register(mux)
+		running := cfg.Work
+		if running == nil {
+			running = &WorkGroup{}
+		}
+		copilotAPI{store: cfg.Store, loop: loop, commands: cfg.Accounts, work: work, running: running, logins: &loginSlot{}}.register(mux)
 		snapshots := newSnapshotAPI(accounts, cfg)
 		snapshots.register(mux)
 		historyAPI{accounts: accounts, now: snapshots.now, location: snapshots.location}.register(mux)
