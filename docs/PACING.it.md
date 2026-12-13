@@ -189,7 +189,7 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.7 Budget di oggi
 
-**D-3.15 Budget di oggi** `B = (100 − x₀) / U × u(oggi)` (pp) — ciò che restava all'**inizio** del giorno ripartito sulle unità lavorative da oggi in poi, per l'unità di oggi. **Fisso per tutto il giorno.** `x₀` è la base del giorno (§7). Indefinito (nullo) senza base, in un giorno libero, fuori dal periodo o con `U = 0`.
+**D-3.15 Budget di oggi** `B = (100 − x₀) / U × u(oggi)` (pp) — ciò che restava all'**inizio** del giorno ripartito sulle unità lavorative da oggi in poi, per l'unità di oggi. **Fisso per tutto il giorno.** `x₀` è la base del giorno (§7). Indefinito (nullo) senza base, in un giorno libero, fuori dal periodo o con `U = 0`. In una finestra a giorni mobili `u(oggi)` è solo la parte di oggi dentro la finestra, `Wᵣ(max(start, oggi), min(end, oggi + 1))` (D-2.2, #329), come `U`: nel primo e nell'ultimo giorno, parziali, `B` è la quota di quelle ore, mai più di ciò che resta, e il grafico mostra per il giorno lo stesso budget oggi e quando è passato (D-3.23).
 **D-3.16 Usato oggi** `used_today = x − x₀`, mai negativo; se il valore è sceso di **più di 1 pp** sotto la base nel giorno c'è stato un reset e `used_today = x` (il nuovo conteggio). Entrambi i lati mantengono la **precisione piena**: un valore vivo non richiede arrotondamento prima del confronto con uno salvato. Si arrotonda solo quando si mostra il risultato, in snapshot. Un calo fino a 1 pp è rumore (un provider che ripiega su una percentuale intera), non un reset.
 **D-3.17 Allarme di ritmo**: `used_today > 1,5 × B`, con `B > 0`.
 
@@ -204,6 +204,8 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | B-7 | S, nessuna base | B = nullo |
 | B-8 | B = 4,78 | allarme sopra 7,17: usato 7,2 → sì; 7,17 → no |
 | B-9 | S, venerdì 10-30 17:00, x₀ = 58, x = 60 | B = 42 (U = 1), used_today = 2 |
+| B-10 | mobile `[mer 10-14 23:00, mer 10-21 23:00)`, pianificazione disattivata, ora mer 10-21 10:00 (ultimo giorno, parziale), x₀ = 80, x = 100,5 | U = 23/24, u(oggi) = 23/24, B = 20 (non 20,87), used_today = 20,5, grafico oltre |
+| B-11 | stessa finestra, ora mer 10-14 23:30 (primo giorno, 1 h dentro), x₀ = 0, x = 2 | U = 7, u(oggi) = 1/24, B = 0,60, used_today = 2, avviso (2 > 0,89) |
 
 ### 3.8 Quota ridistribuita
 
@@ -548,7 +550,7 @@ Emersi scrivendo il modello, quando il pacing era ancora `budget.ts`; sono stati
 15. **Ritmo istantaneo dopo un reset**: `instantaneousRate` limita a 0 il delta negativo, quindi il ritmo legge 0 per circa un'ora dopo ogni reset di una finestra di 5 ore (G-5 dà 0 invece di 3). Implementato nel package Go `pace` (D-3.11); da #341 l'app mostra il valore del Go; `budget.ts` resta solo per lo script di parità. — risolto (#361)
 16. **Ritmo percentuale, costanza, consiglio `unused`** (HYP#67): `budget.ts` tiene l'indice di efficienza, la vecchia valutazione che premiava il risparmio e il consiglio `rating`; gli scenari di parità elencano la loro differenza sulla valutazione. L'app mostra i valori del Go; `budget.ts` resta solo per lo script di parità. — voluto (#67)
 17. **Uso in un giorno libero e oggi nelle finestre a giorni mobili** (#438): `budget.ts` dà a un giorno libero unità 0 qualunque cosa vi si sia usata, quindi una sessione nel fine settimana divide per un tempo trascorso quasi nullo (GLM, 2026-12-07: ritmo 850%), e conta oggi nelle finestre a giorni mobili come la frazione di calendario. — fixed (#443, #444): il `quotaperiod` Go pesa un giorno libero con attività (D-2.8) e conta oggi nei giorni mobili come D-2.3; `budget.ts` resta solo per lo script di parità, i cui scenari elencano le differenze risultanti come volute.
-18. **Grafico delle finestre a giorni mobili su giorni locali interi** (#329): il grafico (`budget.ts`, e apposta il port Go di #328) prendeva il periodo a giorni locali interi, quindi l'ultimo giorno, parziale, di una finestra mobile non aveva budget e non era mai oltre, i giorni passati dividevano per giorni interi (14,37 mostrato come 16,67) e il primo giorno, con un'ora dentro, valeva un'unità intera. — fixed (#329): `advice.Chart` in Go pesa la sovrapposizione di ogni giorno con la finestra (D-3.23, C-14..C-17); `budget.ts` resta solo per lo script di parità, i cui scenari elencano le differenze come volute.
+18. **Grafico delle finestre a giorni mobili su giorni locali interi** (#329): il grafico (`budget.ts`, e apposta il port Go di #328) prendeva il periodo a giorni locali interi, quindi l'ultimo giorno, parziale, di una finestra mobile non aveva budget e non era mai oltre, i giorni passati dividevano per giorni interi (14,37 mostrato come 16,67) e il primo giorno, con un'ora dentro, valeva un'unità intera; anche il budget di oggi `B` prendeva l'unità intera di oggi, quindi nell'ultimo giorno, parziale, superava ciò che restava. — fixed (#329): `advice.Chart` in Go pesa la sovrapposizione di ogni giorno con la finestra (D-3.23, C-14..C-17) e `B` prende la parte di oggi dentro la finestra (D-3.15, B-10, B-11); `budget.ts` resta solo per lo script di parità, i cui scenari elencano le differenze come volute.
 
 ---
 

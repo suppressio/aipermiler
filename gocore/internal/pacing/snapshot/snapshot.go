@@ -449,8 +449,10 @@ func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.Worki
 		snap.Redistribution = &r
 	}
 	inPeriod := !now.Before(period.Start)
+	// u(today): on a rolling-days window only today's part inside it, like U
+	// (D-3.15, #329); otherwise the whole day's unit.
 	snap.TodayBudget, snap.HasTodayBudget = outlook.TodayBudget(snap.Baseline, snap.HasBaseline && inPeriod,
-		units.FromToday, set.Schedule.DayUnit(now, loc))
+		units.FromToday, period.DayUnitInside(now, loc, set.Schedule))
 	snap.PaceAlert = snap.HasTodayBudget && outlook.PaceAlert(snap.UsedToday, snap.TodayBudget)
 
 	hoursLeft, _ := period.HoursUntilReset(now)
