@@ -1,7 +1,7 @@
 {
   "widget": [
-    { "id": "refresh", "name": "Aggiorna", "text": "legge subito tutti gli account", "target": "#btn-refresh", "side": "left" },
-    { "id": "compact", "name": "Vista compatta", "text": "solo il valore principale e il consumo istantaneo", "target": "#btn-compact", "side": "right" },
+    { "id": "refresh", "name": "Aggiorna", "text": "legge subito tutti gli account", "target": "#btn-refresh", "side": "left", "anchor": "below" },
+    { "id": "compact", "name": "Vista compatta", "text": "solo il valore principale e il consumo istantaneo", "target": "#btn-compact", "side": "right", "anchor": "below" },
     { "id": "accounts", "name": "Account", "text": "una scheda per account, con il suo uso", "target": "#account-tabs", "side": "right" },
     { "id": "windows", "name": "Il verdetto di ogni finestra", "text": "ogni finestra di quota, uso e verdetto; clicca per vederla", "target": "#window-list", "side": "left" },
     { "id": "main-value", "name": "Valore principale", "text": "quota usata, colorata secondo quanto sei avanti o indietro", "target": "#current-value", "side": "right" },

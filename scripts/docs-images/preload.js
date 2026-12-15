@@ -20,8 +20,15 @@ contextBridge.exposeInMainWorld('aipermiler', {
   onUsageRefreshing: never(),
   onSettingsUpdate: never(),
   onWindowHoverChanged: never(),
-  // The widget asks for a refresh at startup: the answer is the synthetic snapshot.
-  requestUsageRefresh: () => { setTimeout(() => { if (onUsage) onUsage(data.snapshot); }, 0); },
+  // The widget asks for a refresh at startup: the answer is the synthetic snapshot,
+  // and the attribute tells the script the widget has rendered it (renderSnapshot is synchronous).
+  requestUsageRefresh: () => {
+    setTimeout(() => {
+      if (!onUsage) throw new Error('the widget asked for a refresh before listening for usage');
+      onUsage(data.snapshot);
+      document.documentElement.dataset.docsImagesRendered = 'true';
+    }, 0);
+  },
   openSettingsWindow: noop,
   setAlwaysOnTop: resolved(false),
   setCompact: resolved(false),

@@ -2,8 +2,7 @@
 // badge, in English and Italian, with a label beside each element and a line to it.
 //
 //   npm run docs:images
-//   (headless Linux: env -u ELECTRON_RUN_AS_NODE xvfb-run -a npx electron --no-sandbox scripts/docs-images/main.js,
-//    after npm run build)
+//   (headless Linux: npm run build, then xvfb-run -a npx electron --no-sandbox scripts/docs-images/main.js)
 //
 // The widget is the built renderer (dist/renderer/index.html) with a fake preload and
 // synthetic data (synthetic.js): the script never reads the user's store or accounts.
@@ -68,7 +67,7 @@ async function captureWidget(language, targets) {
   });
   try {
     await win.loadFile(path.join(ROOT, 'dist', 'renderer', 'index.html'));
-    await waitFor(win, `document.getElementById('current-value')?.textContent.trim() !== ''`);
+    await waitFor(win, `document.documentElement.dataset.docsImagesRendered === 'true'`);
     // Everything visible: the insights open, the window as tall as its content.
     const extra = await win.webContents.executeJavaScript(`(() => {
       const insights = document.getElementById('local-insights');
@@ -189,8 +188,11 @@ async function compose(centre, callouts, targetOf, file) {
     for (const c of callouts) {
       const r = measured.targets[targetOf(c)];
       if (!r) throw new Error(`${file}: no element for callout "${c.id}" (${c.target})`);
-      // Just outside the element, on the label's side: the dot never covers what it names.
-      anchors.set(c.id, { x: c.side === 'left' ? r.left - 6 : r.left + r.width + 6, y: r.top + r.height / 2 });
+      // Just outside the element: on the label's side, or under it ("anchor": "below",
+      // for a button between other buttons). The dot never covers what it names.
+      anchors.set(c.id, c.anchor === 'below'
+        ? { x: r.left + r.width / 2, y: r.top + r.height + 5, below: true }
+        : { x: c.side === 'left' ? r.left - 6 : r.left + r.width + 6, y: r.top + r.height / 2, below: false });
     }
     let bottom = centre.height + PAD;
     const placed = new Map();
@@ -213,7 +215,9 @@ async function compose(centre, callouts, targetOf, file) {
       const y = l.top + 10; // beside the name
       const fromX = c.side === 'left' ? left + LABEL_WIDTH + 6 : left - 6;
       const elbowX = c.side === 'left' ? centreLeft - 10 : centreLeft + centre.width + 10;
-      lines.push(`<polyline points="${fromX},${y} ${elbowX},${y} ${a.x},${a.y}" fill="none" stroke="#3b6fe0" stroke-width="1.4"/>` +
+      // Under the element the line comes in level, so it crosses none of its neighbours.
+      const points = a.below ? `${fromX},${y} ${elbowX},${y} ${elbowX},${a.y} ${a.x},${a.y}` : `${fromX},${y} ${elbowX},${y} ${a.x},${a.y}`;
+      lines.push(`<polyline points="${points}" fill="none" stroke="#3b6fe0" stroke-width="1.4"/>` +
         `<circle cx="${a.x}" cy="${a.y}" r="3.2" fill="#3b6fe0" stroke="#fff" stroke-width="1.2"/>`);
     }
     const svg = `<svg width="${width}" height="${height}" style="position:absolute;left:0;top:0">${lines.join('')}</svg>`;

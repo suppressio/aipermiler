@@ -42,7 +42,7 @@ npm run coverage   # tests with Node's built-in coverage
 npm run docs:images
 ```
 
-Rebuilds `docs/screenshots/usage-widget-{en,it}.png` and `usage-tray-{en,it}.png`: the widget and the tray badge with a label beside each element and a line to it. The widget is the built renderer with a fake preload and synthetic data (`scripts/docs-images/synthetic.js`, from the contract fixture): the script never reads your store or accounts. The labels live in `scripts/docs-images/callouts.en.json` and `callouts.it.json` (name, text, CSS selector of the element, side); each line points to the element its selector finds, so run the script again after a widget change and commit the images. It does not run in CI. On a headless Linux run `npm run build`, then `xvfb-run -a npx electron scripts/docs-images/main.js`.
+Rebuilds `docs/screenshots/usage-widget-{en,it}.png` and `usage-tray-{en,it}.png`: the widget and the tray badge with a label beside each element and a line to it. The widget is the built renderer with a fake preload and synthetic data (`scripts/docs-images/synthetic.js`, from the contract fixture): the script never reads your store or accounts. The labels live in `scripts/docs-images/callouts.en.json` and `callouts.it.json` (name, text, CSS selector of the element, side, and `"anchor": "below"` to reach a button between other buttons from below); each line points to the element its selector finds, so run the script again after a widget change and commit the images. It does not run in CI. On a headless Linux run `npm run build`, then `xvfb-run -a npx electron --no-sandbox scripts/docs-images/main.js`.
 
 ## Go core checks
 
