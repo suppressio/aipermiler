@@ -21,6 +21,7 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.renderer.test.json --noEmit",
     "parity:pacing": "node scripts/pacing-parity.js",
+    "docs:images": "npm run build && electron scripts/docs-images/main.js",
     "coverage": "npm run build && cd dist && node --test --experimental-test-coverage --test-coverage-exclude=\"**/*.test.js\" --test-coverage-exclude=\"tests/**\"",
     "package": "npm run build && npm run build:core && node scripts/package.js",
     "package:test": "node scripts/test-build.js"
