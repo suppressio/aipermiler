@@ -36,6 +36,14 @@ npm run coverage   # test con la coverage integrata di Node
 - I **test unitari** girano sempre e non toccano mai la rete (`fetch` e l'SDK sono simulati). I dati di test sono solo sintetici.
 - **Nessun test di integrazione** da #179: le letture dei provider sono passate al core Go, i cui adapter sono testati contro dei finti (`httptest`, un finto `codex app-server`). Gli account reali si verificano a mano con il binario del core (`aipermiler-core usage <provider>`, vedi [CORE-CLI](CORE-CLI.it.md)), mai con credenziali incollate in chat o nei commit.
 
+### Immagini di USAGE
+
+```bash
+npm run docs:images
+```
+
+Rigenera `docs/screenshots/usage-widget-{en,it}.png` e `usage-tray-{en,it}.png`: il widget e il badge del tray con un'etichetta accanto a ogni elemento e una linea che lo indica. Il widget è il renderer compilato con un preload finto e dati sintetici (`scripts/docs-images/synthetic.js`, dalla fixture del contratto): lo script non legge mai il tuo store né i tuoi account. Le etichette stanno in `scripts/docs-images/callouts.en.json` e `callouts.it.json` (nome, testo, selettore CSS dell'elemento, lato); ogni linea punta all'elemento trovato dal selettore, quindi dopo una modifica al widget rilancia lo script e committa le immagini. Non gira in CI. Su un Linux senza display lancia `npm run build`, poi `xvfb-run -a npx electron scripts/docs-images/main.js`.
+
 ## Controlli del core Go
 
 Il core Go sta in `gocore/` (modulo a sé, `go.mod` fissa la versione di Go; i pacchetti ne includono il binario, vedi *Packaging*). Servono Go 1.26+ e [golangci-lint](https://golangci-lint.run/) v2. Da `gocore/`:

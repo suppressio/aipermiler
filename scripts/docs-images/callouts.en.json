@@ -1,0 +1,27 @@
+{
+  "widget": [
+    { "id": "refresh", "name": "Refresh", "text": "reads every account now", "target": "#btn-refresh", "side": "left" },
+    { "id": "compact", "name": "Compact view", "text": "only the main value and the instant consumption", "target": "#btn-compact", "side": "right" },
+    { "id": "accounts", "name": "Accounts", "text": "one tab per account, with its usage", "target": "#account-tabs", "side": "right" },
+    { "id": "windows", "name": "The verdict on each window", "text": "each quota window, its usage and verdict; click one to see it", "target": "#window-list", "side": "left" },
+    { "id": "main-value", "name": "Main value", "text": "quota used, coloured by how far ahead or behind you are", "target": "#current-value", "side": "right" },
+    { "id": "instant", "name": "Instant consumption", "text": "pace right now, in % per hour, against the target", "target": "#instant-gauge", "side": "left" },
+    { "id": "chart", "name": "Daily consumption vs budget", "text": "each day's use against its budget (dashed line)", "target": "#chart", "side": "right" },
+    { "id": "today", "name": "Today: used / budget", "text": "today's use against today's budget, fixed for the day", "target": "#metric-today", "side": "left" },
+    { "id": "pace", "name": "Pace", "text": "average pace of the period, 100% is on pace", "target": "#metric-pace", "side": "left" },
+    { "id": "consistency", "name": "Consistency", "text": "how close each day stayed to its share", "target": "#consistency-stars", "side": "right" },
+    { "id": "projection", "name": "Projection", "text": "where usage would be at the reset", "target": "#metric-projected", "side": "left" },
+    { "id": "days-to-reset", "name": "Days to reset", "text": "calendar days, and working days in brackets", "target": "#metric-days-left", "side": "right" },
+    { "id": "peak-average", "name": "Daily peak / average", "text": "heaviest and average completed day", "target": "#metric-peak-avg", "side": "left" },
+    { "id": "streak", "name": "Streak under budget", "text": "days in a row within their budget", "target": "#metric-streak", "side": "right" },
+    { "id": "tip", "name": "Tip of the day", "text": "only when it says something the numbers do not", "target": "#tips-text", "side": "left" },
+    { "id": "local-insights", "name": "Local insights (Claude Code)", "text": "long contexts, long sessions, tools, tokens per 1%", "target": "#local-insights", "side": "right" }
+  ],
+  "tray": [
+    { "id": "on-pace", "name": "On pace", "text": "the quota used, in green", "target": "#badge-on-pace", "side": "left" },
+    { "id": "ahead", "name": "Ahead", "text": "orange, then red: using it too fast", "target": "#badge-ahead", "side": "left" },
+    { "id": "behind", "name": "Behind", "text": "blue, then violet: part would go unused", "target": "#badge-behind", "side": "right" },
+    { "id": "stale", "name": "Not up to date", "text": "grey: the last reading failed", "target": "#badge-stale", "side": "right" },
+    { "id": "alert", "name": "Critical alert", "text": "another view runs out before its reset", "target": "#badge-alert", "side": "right" }
+  ]
+}

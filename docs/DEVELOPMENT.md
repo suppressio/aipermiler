@@ -36,6 +36,14 @@ npm run coverage   # tests with Node's built-in coverage
 - **Unit tests** always run and never touch the network (`fetch` and the SDK are mocked). Test data is synthetic only.
 - **No integration tests** since #179: the provider reads moved to the Go core, whose adapters are tested against fakes (`httptest`, a fake `codex app-server`). Real accounts are checked by hand with the core binary (`aipermiler-core usage <provider>`, see [CORE-CLI](CORE-CLI.md)), never with credentials pasted in chat or commits.
 
+### USAGE images
+
+```bash
+npm run docs:images
+```
+
+Rebuilds `docs/screenshots/usage-widget-{en,it}.png` and `usage-tray-{en,it}.png`: the widget and the tray badge with a label beside each element and a line to it. The widget is the built renderer with a fake preload and synthetic data (`scripts/docs-images/synthetic.js`, from the contract fixture): the script never reads your store or accounts. The labels live in `scripts/docs-images/callouts.en.json` and `callouts.it.json` (name, text, CSS selector of the element, side); each line points to the element its selector finds, so run the script again after a widget change and commit the images. It does not run in CI. On a headless Linux run `npm run build`, then `xvfb-run -a npx electron scripts/docs-images/main.js`.
+
 ## Go core checks
 
 The Go core lives in `gocore/` (its own module, `go.mod` pins the Go version; the packages ship its binary, see *Packaging*). Needs Go 1.26+ and [golangci-lint](https://golangci-lint.run/) v2. From `gocore/`:

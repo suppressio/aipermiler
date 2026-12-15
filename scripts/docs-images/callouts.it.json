@@ -1,0 +1,27 @@
+{
+  "widget": [
+    { "id": "refresh", "name": "Aggiorna", "text": "legge subito tutti gli account", "target": "#btn-refresh", "side": "left" },
+    { "id": "compact", "name": "Vista compatta", "text": "solo il valore principale e il consumo istantaneo", "target": "#btn-compact", "side": "right" },
+    { "id": "accounts", "name": "Account", "text": "una scheda per account, con il suo uso", "target": "#account-tabs", "side": "right" },
+    { "id": "windows", "name": "Il verdetto di ogni finestra", "text": "ogni finestra di quota, uso e verdetto; clicca per vederla", "target": "#window-list", "side": "left" },
+    { "id": "main-value", "name": "Valore principale", "text": "quota usata, colorata secondo quanto sei avanti o indietro", "target": "#current-value", "side": "right" },
+    { "id": "instant", "name": "Consumo istantaneo", "text": "ritmo di adesso, in % all'ora, rispetto all'obiettivo", "target": "#instant-gauge", "side": "left" },
+    { "id": "chart", "name": "Consumo giornaliero vs budget", "text": "l'uso di ogni giorno rispetto al suo budget (tratteggio)", "target": "#chart", "side": "right" },
+    { "id": "today", "name": "Oggi: usato / budget", "text": "l'uso di oggi rispetto al budget di oggi, fisso per il giorno", "target": "#metric-today", "side": "left" },
+    { "id": "pace", "name": "Ritmo", "text": "ritmo medio del periodo, 100% è in linea", "target": "#metric-pace", "side": "left" },
+    { "id": "consistency", "name": "Costanza", "text": "quanto ogni giorno è rimasto vicino alla sua quota", "target": "#consistency-stars", "side": "right" },
+    { "id": "projection", "name": "Previsionale", "text": "dove arriverebbe l'uso al reset", "target": "#metric-projected", "side": "left" },
+    { "id": "days-to-reset", "name": "Giorni a scadenza", "text": "giorni di calendario, lavorativi tra parentesi", "target": "#metric-days-left", "side": "right" },
+    { "id": "peak-average", "name": "Picco / media giornaliera", "text": "il giorno completato più pesante e quello medio", "target": "#metric-peak-avg", "side": "left" },
+    { "id": "streak", "name": "Streak sotto budget", "text": "giorni di fila dentro il loro budget", "target": "#metric-streak", "side": "right" },
+    { "id": "tip", "name": "Consigli", "text": "solo quando dice qualcosa che i numeri non dicono", "target": "#tips-text", "side": "left" },
+    { "id": "local-insights", "name": "Insight locali (Claude Code)", "text": "contesti lunghi, sessioni lunghe, strumenti, token per 1%", "target": "#local-insights", "side": "right" }
+  ],
+  "tray": [
+    { "id": "on-pace", "name": "In linea", "text": "la quota usata, in verde", "target": "#badge-on-pace", "side": "left" },
+    { "id": "ahead", "name": "Avanti", "text": "arancione, poi rosso: la usi troppo in fretta", "target": "#badge-ahead", "side": "left" },
+    { "id": "behind", "name": "Indietro", "text": "blu, poi viola: una parte resterebbe inutilizzata", "target": "#badge-behind", "side": "right" },
+    { "id": "stale", "name": "Non aggiornato", "text": "grigio: l'ultima lettura è fallita", "target": "#badge-stale", "side": "right" },
+    { "id": "alert", "name": "Allarme critico", "text": "un'altra vista si esaurisce prima del reset", "target": "#badge-alert", "side": "right" }
+  ]
+}
