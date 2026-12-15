@@ -1,7 +1,7 @@
 {
   "widget": [
-    { "id": "refresh", "name": "Refresh", "text": "reads every account now", "target": "#btn-refresh", "side": "left" },
-    { "id": "compact", "name": "Compact view", "text": "only the main value and the instant consumption", "target": "#btn-compact", "side": "right" },
+    { "id": "refresh", "name": "Refresh", "text": "reads every account now", "target": "#btn-refresh", "side": "left", "anchor": "below" },
+    { "id": "compact", "name": "Compact view", "text": "only the main value and the instant consumption", "target": "#btn-compact", "side": "right", "anchor": "below" },
     { "id": "accounts", "name": "Accounts", "text": "one tab per account, with its usage", "target": "#account-tabs", "side": "right" },
     { "id": "windows", "name": "The verdict on each window", "text": "each quota window, its usage and verdict; click one to see it", "target": "#window-list", "side": "left" },
     { "id": "main-value", "name": "Main value", "text": "quota used, coloured by how far ahead or behind you are", "target": "#current-value", "side": "right" },

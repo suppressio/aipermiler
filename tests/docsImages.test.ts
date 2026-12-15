@@ -16,7 +16,7 @@ interface LayoutModule {
   layoutSide: (items: { id: string; anchorY: number; height: number }[], bounds: { top: number; bottom: number; gap: number }) => { labels: Placed[]; bottom: number };
 }
 // side is read from JSON, so any string: the test checks it.
-interface Callout { id: string; name: string; text: string; target: string; side: string }
+interface Callout { id: string; name: string; text: string; target: string; side: string; anchor?: string }
 interface CalloutFile { widget: Callout[]; tray: Callout[] }
 
 const { layoutSide } = createRequire(__filename)(path.join(DIR, 'layout.js')) as LayoutModule;
@@ -75,8 +75,8 @@ const callouts = (lang: string): CalloutFile =>
 
 test('callouts: English and Italian name the same elements, in the same order, on the same side', () => {
   const shape = (f: CalloutFile) => ({
-    widget: f.widget.map(({ id, target, side }) => ({ id, target, side })),
-    tray: f.tray.map(({ id, target, side }) => ({ id, target, side })),
+    widget: f.widget.map(({ id, target, side, anchor }) => ({ id, target, side, anchor })),
+    tray: f.tray.map(({ id, target, side, anchor }) => ({ id, target, side, anchor })),
   });
   assert.deepEqual(shape(callouts('it')), shape(callouts('en')));
 });
@@ -93,11 +93,12 @@ test('callouts: every widget callout points to an element of the widget, each on
   assert.equal(new Set(widget.map((c) => c.target)).size, widget.length);
 });
 
-test('callouts: every text is set, in both languages', () => {
+test('callouts: every text, side and anchor is valid, in both languages', () => {
   for (const lang of ['en', 'it']) {
     for (const c of [...callouts(lang).widget, ...callouts(lang).tray]) {
       assert.ok(c.name.trim() && c.text.trim(), `${lang} ${c.id}: empty name or text`);
       assert.ok(c.side === 'left' || c.side === 'right', `${lang} ${c.id}: side`);
+      assert.ok(c.anchor === undefined || c.anchor === 'below', `${lang} ${c.id}: anchor`);
     }
   }
 });
