@@ -12,8 +12,9 @@
     { "id": "consistency", "name": "Costanza", "text": "quanto ogni giorno è rimasto vicino alla sua quota", "target": "#consistency-stars", "side": "right" },
     { "id": "projection", "name": "Previsionale", "text": "dove arriverebbe l'uso al reset", "target": "#metric-projected", "side": "left" },
     { "id": "days-to-reset", "name": "Giorni a scadenza", "text": "giorni di calendario, lavorativi tra parentesi", "target": "#metric-days-left", "side": "right" },
-    { "id": "peak-average", "name": "Picco / media giornaliera", "text": "il giorno completato più pesante e quello medio", "target": "#metric-peak-avg", "side": "left" },
-    { "id": "streak", "name": "Streak sotto budget", "text": "giorni di fila dentro il loro budget", "target": "#metric-streak", "side": "right" },
+    { "id": "autonomy", "name": "Autonomia stimata", "text": "giorni lavorativi che la quota dura a questo ritmo, solo se finisce prima del reset", "target": "#metric-autonomy", "side": "left" },
+    { "id": "peak-average", "name": "Picco / media giornaliera", "text": "il giorno completato più pesante e quello medio", "target": "#metric-peak-avg", "side": "right" },
+    { "id": "streak", "name": "Streak sotto budget", "text": "giorni di fila dentro il loro budget", "target": "#metric-streak", "side": "left" },
     { "id": "tip", "name": "Consigli", "text": "solo quando dice qualcosa che i numeri non dicono", "target": "#tips-text", "side": "left" },
     { "id": "local-insights", "name": "Insight locali (Claude Code)", "text": "contesti lunghi, sessioni lunghe, strumenti, token per 1%", "target": "#local-insights", "side": "right" }
   ],

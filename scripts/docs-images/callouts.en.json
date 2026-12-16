@@ -12,8 +12,9 @@
     { "id": "consistency", "name": "Consistency", "text": "how close each day stayed to its share", "target": "#consistency-stars", "side": "right" },
     { "id": "projection", "name": "Projection", "text": "where usage would be at the reset", "target": "#metric-projected", "side": "left" },
     { "id": "days-to-reset", "name": "Days to reset", "text": "calendar days, and working days in brackets", "target": "#metric-days-left", "side": "right" },
-    { "id": "peak-average", "name": "Daily peak / average", "text": "heaviest and average completed day", "target": "#metric-peak-avg", "side": "left" },
-    { "id": "streak", "name": "Streak under budget", "text": "days in a row within their budget", "target": "#metric-streak", "side": "right" },
+    { "id": "autonomy", "name": "Estimated autonomy", "text": "working days the quota lasts at this pace, shown only when it runs out first", "target": "#metric-autonomy", "side": "left" },
+    { "id": "peak-average", "name": "Daily peak / average", "text": "heaviest and average completed day", "target": "#metric-peak-avg", "side": "right" },
+    { "id": "streak", "name": "Streak under budget", "text": "days in a row within their budget", "target": "#metric-streak", "side": "left" },
     { "id": "tip", "name": "Tip of the day", "text": "only when it says something the numbers do not", "target": "#tips-text", "side": "left" },
     { "id": "local-insights", "name": "Local insights (Claude Code)", "text": "long contexts, long sessions, tools, tokens per 1%", "target": "#local-insights", "side": "right" }
   ],

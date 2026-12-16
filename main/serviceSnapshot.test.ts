@@ -1,5 +1,6 @@
 // main/serviceSnapshot.test.ts — the pacing snapshot client (#341) against the service's
-// own fixtures (gocore/contract/v1/service/snapshot.json, history.json): parsing, the
+// own fixtures (gocore/contract/v1/service/snapshot.json, snapshot-overpace.json,
+// history.json): parsing, the
 // mapping to the renderer's types, the account without a service, and the client
 // against a loopback fake service.
 
@@ -123,6 +124,19 @@ function withWeekly(change: (w: Record<string, unknown>) => void): string {
   change(at(pacing.windows, 1));
   return JSON.stringify(doc);
 }
+
+test('over-pace fixture: the weekly window runs out first, so the widget shows the autonomy', () => {
+  const account = accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, fixture('service/snapshot-overpace'), 'fake'), undefined, FIXTURE_NOW);
+  const weekly = account.windows.find((w) => w.window.id === 'weekly');
+  assert.ok(weekly);
+  assert.equal(weekly.verdict.kind, 'at-risk');
+  assert.ok(weekly.overuse);
+  assert.ok((weekly.projectedUsage ?? 0) > 100);
+  // The condition of renderer/visibility.ts showAutonomy: the autonomy shows.
+  const autonomy = weekly.estimatedAutonomyWorkingDays;
+  const left = weekly.workingDaysUntilReset;
+  assert.ok(autonomy !== null && left !== null && autonomy < left);
+});
 
 test('verdict numbers follow the rule that decided it (§3.10)', () => {
   const verdictOf = (body: string): unknown => at(accountFromSnapshot(IDENTITY, parseServiceSnapshot(200, body, 'fake')).windows, 1).verdict;
