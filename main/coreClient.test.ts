@@ -48,12 +48,13 @@ test('every shared fixture is read by this client (none left untested)', () => {
   // serviceControl.test.ts).
   // The service's own documents (#248), read by main/serviceClient.ts (#182, serviceClient.test.ts);
   // the settings ones (#284) by main/serviceSettings.ts (#337, serviceSettings.test.ts);
-  // snapshot (#326) and history (#339) by main/serviceSnapshot.ts (#341, serviceSnapshot.test.ts),
+  // snapshot (#326), snapshot-overpace (#435) and history (#339) by main/serviceSnapshot.ts (#341,
+  // serviceSnapshot.test.ts),
   // tip-params is the snapshot tips' parameter names (#376, serviceSnapshot.test.ts).
   const service = fs.readdirSync(path.join(FIXTURES, 'service')).filter((f) => f.endsWith('.json')).sort();
   assert.deepEqual(service, [
-    'error-invalid-settings.json', 'error-not-read.json', 'health.json', 'history.json', 'settings.json', 'snapshot.json',
-    'tip-params.json', 'usage-list.json', 'usage-not-read.json',
+    'error-invalid-settings.json', 'error-not-read.json', 'health.json', 'history.json', 'settings.json',
+    'snapshot-overpace.json', 'snapshot.json', 'tip-params.json', 'usage-list.json', 'usage-not-read.json',
   ]);
 });
 

@@ -142,6 +142,69 @@ func TestSnapshotServesTheFixture(t *testing.T) {
 	}
 }
 
+// overpaceAccount is the account of contract/v1/service/snapshot-overpace.json:
+// pacedAccount with its weekly window used too fast (58% on the fourth of seven
+// days), so the snapshot has what only an over-pace window shows: the
+// estimated autonomy, the over-use, red chart days and the slow-down tip. The
+// annotated USAGE images (scripts/docs-images, #435) are drawn from it.
+func overpaceAccount() store.Account {
+	acc := pacedAccount()
+	lg := *acc.LastGood
+	lg.QuotaWindows = append([]store.Window(nil), lg.QuotaWindows...)
+	lg.QuotaWindows[1].Used = 58
+	acc.LastGood = &lg
+	acc.History = map[string]history.State{
+		"five-hour": acc.History["five-hour"],
+		"premium":   acc.History["premium"],
+		"weekly": {
+			DailyUsage: []history.DailyPoint{
+				{Day: day(1), Used: 14, DayStartUsed: 0}, {Day: day(2), Used: 34, DayStartUsed: 14},
+				{Day: day(3), Used: 42, DayStartUsed: 34}, {Day: day(4), Used: 58, DayStartUsed: 42},
+			},
+			RecentSamples: []history.Reading{{At: at(4, 14, 25), Used: 52}, {At: at(4, 14, 40), Used: 55}, {At: at(4, 14, 55), Used: 58}},
+		},
+	}
+	return acc
+}
+
+// The over-pace fixture is the endpoint's answer byte for byte, like
+// snapshot.json, and its weekly window does run out before the reset.
+func TestSnapshotServesTheOverpaceFixture(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t, overpaceAccount())
+	w := api.snapshot(t, "a1/snapshot", nil)
+	want := fixture(t, "service/snapshot-overpace")
+	if w.Code != http.StatusOK || w.Body.String() != string(want) {
+		t.Errorf("status %d body\n%s\nwant\n%s", w.Code, w.Body, want)
+	}
+	var doc struct {
+		Pacing struct {
+			Windows []struct {
+				ID      string `json:"id"`
+				Summary *struct {
+					Autonomy            *float64 `json:"autonomy"`
+					WorkingUnitsToReset float64  `json:"workingUnitsToReset"`
+				} `json:"summary"`
+				Overuse json.RawMessage `json:"overuse"`
+			} `json:"windows"`
+		} `json:"pacing"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, win := range doc.Pacing.Windows {
+		if win.ID != "weekly" {
+			continue
+		}
+		if win.Summary == nil || win.Summary.Autonomy == nil || *win.Summary.Autonomy >= win.Summary.WorkingUnitsToReset {
+			t.Errorf("weekly summary %+v: want an autonomy shorter than the time to reset", win.Summary)
+		}
+		if string(win.Overuse) == "null" {
+			t.Error("weekly overuse is null: want the over-use the widget colours")
+		}
+	}
+}
+
 // The snapshot document is the usage document of the same account plus
 // pacing: same envelope, same usage, same freshness.
 func TestSnapshotExtendsTheUsageDocument(t *testing.T) {

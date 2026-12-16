@@ -68,14 +68,20 @@ async function captureWidget(language, targets) {
   try {
     await win.loadFile(path.join(ROOT, 'dist', 'renderer', 'index.html'));
     await waitFor(win, `document.documentElement.dataset.docsImagesRendered === 'true'`);
-    // Everything visible: the insights open, the window as tall as its content.
-    const extra = await win.webContents.executeJavaScript(`(() => {
-      const insights = document.getElementById('local-insights');
-      if (insights) insights.open = true;
-      const app = document.getElementById('app');
-      return app.scrollHeight - app.clientHeight;
-    })()`);
-    win.setContentSize(width, height + extra);
+    // Everything visible: the insights open, the window as tall as its content. Again
+    // until nothing scrolls: a taller window can wrap the text differently.
+    await win.webContents.executeJavaScript(`(() => { const d = document.getElementById('local-insights'); if (d) d.open = true; })()`);
+    // A scrollbar kept at the exact fit also counts: a few more pixels drop it.
+    for (let pass = 0; pass < 8; pass++) {
+      await sleep(200);
+      const extra = await win.webContents.executeJavaScript(`(() => {
+        const app = document.getElementById('app');
+        const scrollbar = app.offsetWidth > app.clientWidth;
+        return Math.max(app.scrollHeight - app.clientHeight, scrollbar ? 4 : 0);
+      })()`);
+      if (extra <= 0) break;
+      win.setContentSize(width, win.getContentSize()[1] + extra);
+    }
     await sleep(400);
     const rects = await win.webContents.executeJavaScript(`(${measure.toString()})(${JSON.stringify(targets)})`);
     const image = await win.webContents.capturePage();
