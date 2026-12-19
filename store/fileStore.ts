@@ -1,6 +1,12 @@
 // store/fileStore.ts — Electron's own settings file (HYP#463): plain JSON, owner-only,
-// written atomically, kept in memory between writes. Replaces electron-store, whose
-// encryption used a key committed in this repository and held no secret any more.
+// written atomically. Replaces electron-store, whose encryption used a key committed in
+// this repository and held no secret any more.
+//
+// Every read and write starts from the file, as electron-store did: the app has no
+// single-instance lock, and two instances must see and keep each other's writes. Plain
+// JSON makes that cheap (electron-store ran PBKDF2 on every get). Memory holds the last
+// good contents, used only when the file cannot be read after opening; the next write
+// then replaces it.
 //
 // Pure module (no electron import): store/index.ts gives it the path in userData.
 // A file electron-store 8 wrote (encrypted) is read once at opening and rewritten as
@@ -46,22 +52,20 @@ export function openFileStore<T extends object>(options: OpenOptions<T>): FileSt
   let data = options.normalize(read.raw);
   if (!read.plain || JSON.stringify(data) !== JSON.stringify(read.raw)) writeFile(file, data);
 
-  // What the file holds now, normalized; memory when it cannot be read as JSON.
+  // What the file holds now, normalized; the last good contents when it cannot be read.
+  // A fresh object every time: callers may change it.
   const current = (): T => {
     try {
-      return options.normalize(JSON.parse(fs.readFileSync(file, 'utf8')));
-    } catch {
-      return data;
-    }
+      data = options.normalize(JSON.parse(fs.readFileSync(file, 'utf8')));
+    } catch { /* keep the last good contents */ }
+    return structuredClone(data);
   };
 
   return {
     path: file,
-    get: (key) => structuredClone(data[key]),
+    get: (key) => current()[key],
     set(key: string, value: unknown) {
-      // From the file, not from memory: the app has no single-instance lock, and another
-      // instance's writes must survive this one (electron-store re-read on every set too).
-      const next = structuredClone(current()) as Record<string, unknown>;
+      const next = current() as Record<string, unknown>;
       const dot = key.indexOf('.');
       if (dot < 0) {
         next[key] = structuredClone(value);
@@ -73,7 +77,7 @@ export function openFileStore<T extends object>(options: OpenOptions<T>): FileSt
       data = next as T;
     },
     get store() {
-      return structuredClone(data);
+      return current();
     },
     set store(value: T) {
       const next = structuredClone(value);
