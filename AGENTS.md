@@ -26,7 +26,7 @@ The providers, the history and the pacing live in a Go core (`gocore/`): an alwa
 | Desktop shell | Electron (current LTS) |
 | UI | Vanilla HTML + CSS + SVG — no framework, no bundler. The renderer compiles to native ES modules (`<script type="module">`) |
 | i18n | No library: typed flat dictionaries (`renderer/i18n/`, `main/i18n/`) + `Intl` |
-| Persistence | Core: `store.json` (settings, accounts, history), one writer, the service. Electron: electron-store for its own UI settings, normalized at startup (`store/normalize.ts`) |
+| Persistence | Core: `store.json` (settings, accounts, history), one writer, the service. Electron: its own UI settings in a plain owner-only JSON file (`store/fileStore.ts`), normalized at startup (`store/normalize.ts`) |
 | Build | `tsc` (three configs: `tsconfig.json` main/preload/core/services/store/budget/agents/tests — CommonJS; `tsconfig.renderer.json` renderer — ES modules; `tsconfig.renderer.test.json` renderer tests only, adds Node types) + `scripts/copy-assets.js` |
 | Lint | ESLint + typescript-eslint `strictTypeChecked` (`eslint.config.mjs`) |
 | Tests | `node:test` + `node:assert` (no external test library); coverage via Node's built-in `--experimental-test-coverage`. Go: `go test` |
@@ -67,7 +67,7 @@ aipermiler/
 │                                  per concern with its test; dom.ts (byId); i18n/ (en.ts reference, it.ts)
 ├── services/                    ← _http.ts (fetch with timeout), _shape.ts (FormatDriftError, shapes), updates.ts, githubHost.ts
 ├── diagnostics/                 ← format-drift issue drafts, manual diagnostic report, log buffer
-├── store/                       ← electron-store wrapper, defaults, merge, normalize, legacy migration
+├── store/                       ← Electron's settings file (fileStore), defaults, merge, normalize, legacy migration
 ├── budget.ts, core/usage.ts     ← legacy TypeScript pacing: a few helpers the app still imports, and the reference side
 │                                  of the pacing parity (`npm run parity:pacing`). No new pacing logic here
 ├── agents/advisor.ts            ← dormant stub (HYP#29)
@@ -107,7 +107,7 @@ Adding a provider = an adapter in `gocore/internal/` (registered in `provider.De
 - Every network call has an explicit timeout (max 10 seconds) — use `services/_http.ts` (Go: `internal/github` client). One exception: `POST /api/v1/refresh` to the core's own loopback service waits for the whole run it asked for (5 min, `main/serviceSnapshot.ts`).
 - If the data cannot be read, the UI shows the last known data with the timestamp of the last successful update.
 - Never a blank screen or a silent crash: no floating promises (`runDetached` in main, `runGuarded`/`guarded` in the renderer); startup failure shows an error dialog and quits.
-- No heavy synchronous work on the main process: the encrypted electron-store decrypts the whole file on every `get` and rewrites it on every `set`.
+- No heavy synchronous work on the main process: the settings store rewrites the whole file on every `set` (reads come from memory).
 
 ### Diagnostics: automatic "format drift" report
 When a provider response no longer matches the expected format, the core returns a `format_drift` error with the response shape, mapped to `FormatDriftError` (`services/_shape.ts`, `main/coreClient.ts`). `main/usageReader.ts` passes every failed or stale read to `maybeReportFormatDrift()` in `main.ts`:
@@ -120,7 +120,8 @@ When a provider response no longer matches the expected format, the core returns
 **Manual diagnostic report** (Settings → Diagnostics): after an explicit confirmation (native dialog listing what goes in and that nothing is sent), one text file in Downloads (`diagnostics/report.ts`) with, per connected account (named "<Provider> #n"): the raw usage response redacted by `redactResponse()` (`diagnostics/githubIssue.ts`), the settings that affect pacing (no labels, host only as github.com / "a .ghe.com tenant"), the app's reading of the data, recent history; plus environment, a `system` section (`main.ts reportSystem`: time zone, screens, memory/CPU of the app, timings, core count, RAM rounded to GB — never CPU/GPU models, computer/user names, paths or ids) and the last main-process errors/warnings (`diagnostics/logBuffer.ts`, memory only). Free texts go through `neutralize()` and `shortError()`. The folder is shown and a short GitHub issue draft opens: the user attaches the file by hand, or not. Unlike the drift report it **does** carry usage values; never credentials, ids, names or free text.
 
 ### Store (Electron)
-- The store on disk is normalized at startup and after every `settings:set` (`store/normalize.ts`: deep merge with `store/defaults.ts`, wrong types replaced, legacy schemas migrated), because electron-store applies defaults with a shallow merge. Therefore `AppSettings` types are true: read top-level keys with their types, **never** dotted paths with casts (`store.get('a.b') as T`) and never `?? []` fallbacks. A new field only needs to be added to `store/defaults.ts`.
+- `aipermiler-config.json` in userData, plain JSON, owner-only (`0o600`), written atomically and kept in memory (`store/fileStore.ts`, HYP#463). It holds no secret: never add one. A file electron-store 8 encrypted is read once and rewritten; an unreadable one is kept aside as `.unreadable-<time>` and the app starts from the defaults.
+- The store on disk is normalized at startup and after every `settings:set` (`store/normalize.ts`: deep merge with `store/defaults.ts`, wrong types replaced, legacy schemas migrated). Therefore `AppSettings` types are true: read top-level keys with their types, **never** dotted paths with casts (`store.get('a.b') as T`) and never `?? []` fallbacks; `set` takes a top-level key or one typed dotted level (`'ui.bounds'`). A new field only needs to be added to `store/defaults.ts`.
 
 ### Internationalization
 - Every user-visible string goes through `t()` (renderer: `renderer/i18n`, main: `main/i18n`) or a `data-i18n*` attribute in HTML (English default text in the markup). A new key goes into `en.ts` **and** `it.ts` (the compiler enforces key parity, the tests also check placeholders).
@@ -159,7 +160,7 @@ Computed by the Go core (`gocore/internal/pacing`), specified in `docs/PACING.md
 - At startup (packaged app only) and every 24h: GitHub Releases list (not `/releases/latest`, which skips pre-releases; pre-releases are offered only to whoever runs one), one notification per version, download opens in the browser. No electron-updater (unsigned packages).
 
 ### Advisor agent (dormant, HYP#29)
-`agents/advisor.ts` is a stub, not wired. If HYP#29 goes ahead: specific, practical advice (never generic); `model` `claude-sonnet-4-6`, `max_tokens: 1000`; context = last 7 days of consumption, current daily budget, services used; result cached in electron-store, regenerated at most once every 24 hours; plain HTTP through accounts the user already connected, no Anthropic SDK.
+`agents/advisor.ts` is a stub, not wired. If HYP#29 goes ahead: specific, practical advice (never generic); `model` `claude-sonnet-4-6`, `max_tokens: 1000`; context = last 7 days of consumption, current daily budget, services used; result cached in Electron's settings store, regenerated at most once every 24 hours; plain HTTP through accounts the user already connected, no Anthropic SDK.
 
 ---
 

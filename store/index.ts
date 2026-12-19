@@ -1,51 +1,34 @@
-// store/index.ts — electron-store wrapper
-// Schema defined in docs/ARCHITECTURE.md §1. Secrets (sessionKey, PAT/token) stay encrypted
-// via encryptionKey and never reach the renderer except through IPC in the main
-// process.
+// store/index.ts — Electron's own settings (UI, notification bookkeeping, caches, the
+// mirror of the service's accounts): aipermiler-config.json in userData, a plain
+// owner-only JSON file (store/fileStore.ts, HYP#463). It holds no secret: the Copilot
+// token and the old claude.ai/chatgpt.com sessions moved to the OS keyring or were
+// deleted (main.ts purgeStored*). Accounts, history and the core settings are the
+// service's (store.json).
 //
-// SECURITY NOTE: the encryptionKey below is a development placeholder. Before any
-// distribution it must be replaced with a securely generated key (e.g. from a secret
-// manager or a machine-bound value), NEVER committed.
-// The migration script to the core's store (scripts/migrate-core-store, #311) decrypts
-// this file with the same key: change it there too, or old files can no longer be read.
+// Until HYP#463 electron-store wrote this file encrypted with the development key below;
+// it is kept only to read such a file once, then the file is rewritten as plain JSON.
+// scripts/migrate-core-store (#311) reads both forms.
 //
-// electron-store/conf NOTE: DEFAULTS are applied with a SHALLOW merge
-// (Object.assign(defaults, fileStore) in conf/dist/source/index.js) — on an
-// installation with an existing file, a new field added inside a nested object that
-// already exists in the file (e.g. `history`, an account) is not merged: the whole
-// persisted object overrides the default one, new field excluded. Real bug found when
-// adding `history.recentSamples` (see CLAUDE.md, instant consumption gauge):
-// `store.get('history.recentSamples')` returned `undefined` on existing installations,
-// not `[]`. Fixed at the root by normalizeSettings() at the bottom of this file (deep
-// merge at startup): adding the new field to DEFAULTS (store/defaults.ts) is enough.
+// Normalization at opening (store/normalize.ts): brings the file back to the AppSettings
+// shape — missing fields, wrong types, legacy `{ claude, copilot }` account schema →
+// `AccountConfig[]` (issue #4). From here on the AppSettings types tell the truth and no
+// read needs a fallback. The file is rewritten only when something really changed.
 
-import Store from 'electron-store';
+import path from 'node:path';
+import { app } from 'electron';
 import type { AppSettings } from '../types/index';
+import { openFileStore, type FileStore } from './fileStore';
 import { normalizeSettings } from './normalize';
 import { DEFAULTS } from './defaults';
 
 export { DEFAULTS };
+export type SettingsStore = FileStore<AppSettings>;
 
-const STORE_NAME = 'aipermiler-config';
-
-const store = new Store<AppSettings>({
-  name: STORE_NAME,
-  encryptionKey: 'dev-only-placeholder-change-before-release',
-  defaults: DEFAULTS,
-  // Owner-only (#242): conf's default 0o666 is applied by its atomic write with an
-  // explicit chmod, so the umask never narrows it. Every write re-applies the mode,
-  // so a file written earlier is fixed on the next save.
-  configFileMode: 0o600,
+const store: SettingsStore = openFileStore<AppSettings>({
+  file: path.join(app.getPath('userData'), 'aipermiler-config.json'),
+  legacyKey: 'dev-only-placeholder-change-before-release',
+  normalize: (raw) => normalizeSettings(raw, DEFAULTS),
+  warn: (message) => { console.warn(message); },
 });
-
-// Normalization at startup (store/normalize.ts): brings the file on disk back to the
-// AppSettings shape — missing fields (electron-store shallow merge), wrong types,
-// legacy `{ claude, copilot }` account schema → `AccountConfig[]` (issue #4, one-off
-// migration). From here on the AppSettings types tell the truth and no read needs a
-// fallback. The file is rewritten only when something really changed.
-const normalized = normalizeSettings(store.store, DEFAULTS);
-if (JSON.stringify(normalized) !== JSON.stringify(store.store)) {
-  store.store = normalized;
-}
 
 export default store;

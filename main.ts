@@ -1377,7 +1377,8 @@ async function purgeStoredClaudeSessions(): Promise<void> {
   const history = store.get('history');
   const purged = purgeClaudeSessions(getAccounts(), history.lastGood);
   store.set('accounts', purged.accounts);
-  store.set('history', { ...history, lastGood: purged.lastGood });
+  // undefined only when history had none: an optional field is left out, not set to undefined.
+  store.set('history', { ...history, ...(purged.lastGood ? { lastGood: purged.lastGood } : {}) });
   // Each cookie store separately: one failure must not skip the others.
   let failures = 0;
   const attempt = async (what: string, clear: () => Promise<unknown>) => {

@@ -9,7 +9,7 @@ updates:
     groups:
       minori-e-patch:
         update-types: ["minor", "patch"]
-    # Major bumps (Electron, electron-store, eslint…) need coordinated changes:
+    # Major bumps (Electron, TypeScript, eslint…) need coordinated changes:
     # they get a dedicated issue, not a one-package PR.
     ignore:
       - dependency-name: "*"

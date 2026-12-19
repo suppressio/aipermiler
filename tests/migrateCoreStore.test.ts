@@ -53,6 +53,19 @@ test('decrypt reads files written by the real conf, whatever the IV (salt = iv.t
   }
 });
 
+test('decrypt reads the plain JSON the app writes since HYP#463, even with a colon at byte 16', async () => {
+  const m = await load();
+  const text = '{\n\t"diagnostics": {},\n\t"accounts": []\n}';
+  assert.equal(text[16], ':');
+  assert.deepEqual(m.decrypt(Buffer.from(text), APP_KEY), { diagnostics: {}, accounts: [] });
+});
+
+test('decrypt reads an electron-store 8 file whose IV also passes the padding check with the raw IV as salt', async () => {
+  const m = await load();
+  const data = fs.readFileSync(path.join(TESTDATA, 'iv-new-salt-pads.bin'));
+  assert.deepEqual(m.decrypt(data, APP_KEY), { ui: { language: 'en' }, accounts: [] });
+});
+
 test('decrypt: plain JSON is read as conf does, an old createDecipher file is unsupported, a wrong key fails', async () => {
   const m = await load();
   assert.deepEqual(m.decrypt(Buffer.from('{"accounts":[]}'), APP_KEY), { accounts: [] });

@@ -7,7 +7,7 @@
 //
 // The mapping AppSettings ↔ service document is pure and tested against the service
 // fixtures (gocore/contract/v1/service/settings.json, error-invalid-settings.json).
-// Fields only Electron knows stay in electron-store and are merged by account id: the
+// Fields only Electron knows stay in Electron's settings file and are merged by account id: the
 // Copilot OAuth App `clientId`, the connected `username`, Claude's old session fields
 // and the partitions. The UI-only sections (`ui`, `updates`, `diagnostics`) never reach
 // the service.
