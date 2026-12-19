@@ -4,8 +4,8 @@ go 1.26.0
 
 require (
 	github.com/creack/pty v1.1.24
-	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/sys v0.50.0
+	github.com/zalando/go-keyring v0.2.9
+	golang.org/x/sys v0.51.0
 )
 
 require (
