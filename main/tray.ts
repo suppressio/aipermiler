@@ -2,11 +2,11 @@
 
 import { Tray, Menu, nativeImage, app, BrowserWindow, MenuItem } from 'electron';
 import path from 'path';
-import type Store from 'electron-store';
+import type { SettingsStore } from '../store/index';
 import { trayTooltip } from './traySummary';
 import { ALERT_RGB, BADGE_SIZE, badgeColour, badgeText, pickBadge, pickAlerts, renderBadge } from './trayBadge';
 import { windowLabel } from './windowLabel';
-import type { AppSettings, UsageSnapshot, TrayBadgeChoice, TrayViewState } from '../types/index';
+import type { UsageSnapshot, TrayBadgeChoice, TrayViewState } from '../types/index';
 import { t } from './i18n/index';
 import { APP_DIR } from './appDir';
 
@@ -20,7 +20,7 @@ export interface CreateTrayDeps {
   openSettings: () => void;
   refreshNow: () => void;
   /** Only what the tray uses, so tests can pass a plain object instead of a store instance. */
-  store: Pick<Store<AppSettings>, 'get' | 'set'>;
+  store: Pick<SettingsStore, 'get' | 'set'>;
   getViewState: () => TrayViewState;
   selectView: (choice: TrayBadgeChoice) => void;
 }

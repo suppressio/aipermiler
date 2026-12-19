@@ -3,8 +3,7 @@
 
 import { BrowserWindow, screen } from 'electron';
 import path from 'path';
-import type Store from 'electron-store';
-import type { AppSettings } from '../types/index';
+import type { SettingsStore } from '../store/index';
 import { APP_DIR } from './appDir';
 
 const ROOT = APP_DIR;
@@ -21,7 +20,7 @@ const FULL_MIN_SIZE = { width: 260, height: 320 } as const;
  * stays where it is (clamped to the screen when the full view would spill out); the
  * full size lives in `ui.bounds` and is never overwritten by the compact one.
  */
-export function applyCompact(win: BrowserWindow, store: Store<AppSettings>, compact: boolean): void {
+export function applyCompact(win: BrowserWindow, store: SettingsStore, compact: boolean): void {
   const full = store.get('ui').bounds;
   const { x, y } = win.getBounds();
   if (compact) {
@@ -49,7 +48,7 @@ export function applyCompact(win: BrowserWindow, store: Store<AppSettings>, comp
 }
 
 /** Creates the main window (widget) in the style chosen by the user. */
-export function createMainWindow(store: Store<AppSettings>): BrowserWindow {
+export function createMainWindow(store: SettingsStore): BrowserWindow {
   const ui = store.get('ui');
   const isTransparent = ui.windowStyle === 'transparent-digital';
 

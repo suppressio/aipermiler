@@ -1,8 +1,8 @@
 // store/normalize.ts — makes the store conform to AppSettings, whatever is on disk.
 // Pure function, tested in store/normalize.test.ts.
 //
-// Why: electron-store (conf) applies DEFAULTS with a SHALLOW merge (Object.assign), so
-// a field added inside a nested object already persisted (e.g. history.recentSamples,
+// Why: electron-store (conf), which held this file until HYP#463, applied DEFAULTS with a
+// SHALLOW merge (Object.assign), so a field added inside a nested object already persisted (e.g. history.recentSamples,
 // workSchedule.enabled, updates) on an existing installation stayed `undefined` while
 // typed as always present — a real bug that already happened (see CLAUDE.md, instant
 // consumption gauge). Normalizing once at startup, and on every write from IPC, makes

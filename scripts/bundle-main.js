@@ -1,8 +1,8 @@
 // scripts/bundle-main.js — electron-builder `beforePack` hook (#36): replaces the two
 // main-process entry points tsc wrote in dist/ (the app and the preload) with esbuild
 // bundles, so the package carries a few files instead of
-// node_modules (date-fns, electron-store and their dependencies were ~30 MB in the
-// asar). Runs before every package, from `npm run package`, `npm run package:test` and
+// node_modules (date-fns, electron-store (removed in HYP#463) and their dependencies were
+// ~30 MB in the asar). Runs before every package, from `npm run package`, `npm run package:test` and
 // CI alike; `npm test` and `npm start` keep using the plain tsc output.
 //
 // Kept external: electron, provided by the runtime.

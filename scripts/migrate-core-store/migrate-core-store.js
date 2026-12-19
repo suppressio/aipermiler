@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // migrate-core-store.js - copies AIpermiler's settings and history from the Electron
-// app's store (aipermiler-config.json, encrypted by electron-store) into the Go core's
+// app's store (aipermiler-config.json, encrypted by electron-store until HYP#463) into the Go core's
 // store.json, once, for the switch to v0.7.0 (#310, #311). docs/UPGRADE-TO-0.7.md.
 //
 // Run it with the app and the service stopped, with Node.js 22 or with the app itself:
@@ -29,7 +29,7 @@ const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
 
-// The key the app passes to electron-store (store/index.ts). A development
+// The key electron-store 8 encrypted the app's file with until HYP#463 (store/index.ts). A development
 // placeholder shipped in every package (#251), not a secret.
 const APP_KEY = 'dev-only-placeholder-change-before-release';
 const ELECTRON_FILE = 'aipermiler-config.json';
@@ -78,11 +78,17 @@ function coreDir(env, platform, home) {
 // --- decryption --------------------------------------------------------------------------
 
 /**
- * Reads a file written by conf (electron-store) with an encryptionKey: 16-byte IV, ':',
- * AES-256-CBC. The key is PBKDF2-SHA512 with iv.toString() as salt, exactly as conf
- * derives it. Like conf, a file that is plain JSON is read as it is.
+ * Reads the app's settings file: plain JSON, as the app writes it since HYP#463, or the
+ * file electron-store 8 (conf 10) encrypted with an encryptionKey: 16-byte IV, ':',
+ * AES-256-CBC, the key PBKDF2-SHA512 with iv.toString() as salt, exactly as conf derives
+ * it. JSON is tried first: a plain file can have ':' at byte 16 too.
  */
 function decrypt(data, key) {
+  try {
+    return JSON.parse(data.toString('utf8'));
+  } catch {
+    // not plain JSON: the encrypted form
+  }
   if (data.length > 16 && data[16] === 0x3a) {
     const iv = data.subarray(0, 16);
     let plain;
@@ -95,11 +101,7 @@ function decrypt(data, key) {
       throw new DecryptError(`cannot decrypt the app's settings (wrong key, truncated or damaged file): ${error.message}`);
     }
   }
-  try {
-    return JSON.parse(data.toString('utf8'));
-  } catch {
-    throw new UnsupportedFormatError('the settings file is in an older electron-store format this script does not read');
-  }
+  throw new UnsupportedFormatError('the settings file is in an older electron-store format this script does not read');
 }
 
 // --- mapping -----------------------------------------------------------------------------
