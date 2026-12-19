@@ -148,3 +148,24 @@ test('fileStore: the unreadable-file warning names the file kept aside, not its 
   assert.match(warnings[0] ?? '', /aipermiler-config\.json\.unreadable-/);
   assert.ok(!(warnings[0] ?? '').includes(path.dirname(file)), 'no folder in the warning');
 });
+
+test('fileStore: reads come from the file, so an instance sees the other\'s writes and a whole-store write keeps them', () => {
+  const file = tempFile();
+  const a = open(file);
+  const b = open(file);
+  a.set('ui.language', 'it');
+  assert.equal(b.get('ui').language, 'it');
+  b.set('ui', { ...b.get('ui'), compact: true });
+  a.store = { ...a.store, accounts: [{ id: 'a' }] };
+  assert.deepEqual(open(file).store, { ui: { language: 'it', compact: true }, accounts: [{ id: 'a' }] });
+});
+
+test('fileStore: a file damaged after opening is read from memory, and the next write replaces it', () => {
+  const file = tempFile();
+  const store = open(file);
+  store.set('ui.language', 'it');
+  fs.writeFileSync(file, '{ damaged');
+  assert.equal(store.get('ui').language, 'it');
+  store.set('ui.compact', true);
+  assert.deepEqual(onDisk(file), { ui: { language: 'it', compact: true }, accounts: [] });
+});
