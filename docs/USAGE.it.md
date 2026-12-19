@@ -4,6 +4,10 @@
 
 > Guida utente, attuale: come leggere ogni valore del widget e del tray, cosa fa ogni impostazione e quando arrivano le notifiche. L'installazione è in [INSTALLATION.it.md](INSTALLATION.it.md), il primo avvio nel [README](../README.it.md); le definizioni esatte di ogni numero sono in [PACING.it.md](PACING.it.md).
 
+<p align="center"><img src="screenshots/usage-widget-it.png" alt="Il widget di AIpermiler con dati di esempio, con un'etichetta accanto a ogni elemento: i pulsanti della barra del titolo, le schede degli account, le finestre di quota, il valore principale, il consumo istantaneo, il grafico giornaliero, il budget di oggi, le metriche di ritmo, il consiglio e gli insight locali" width="936"></p>
+
+[Aggiorna](#come-leggere-il-widget) · [Vista compatta](#vista-compatta) · [Account](#come-leggere-il-widget) · [Il verdetto di ogni finestra](#il-verdetto-di-ogni-finestra) · [Valore principale](#valore-principale) · [Consumo istantaneo](#consumo-istantaneo) · [Consumo giornaliero vs budget](#consumo-giornaliero-vs-budget) · [Oggi: usato / budget](#oggi-usato--budget) · [Ritmo](#ritmo-e-costanza) · [Costanza](#ritmo-e-costanza) · [Previsionale](#previsionale) · [Giorni a scadenza](#giorni-a-scadenza) · [Autonomia stimata](#autonomia-stimata) · [Picco / media giornaliera](#picco--media-giornaliera) · [Streak sotto budget](#streak-sotto-budget) · [Consigli](#consigli) · [Insight locali (Claude Code)](#insight-locali-claude-code)
+
 ## Come leggere il widget
 
 Tutti i valori qui sotto riguardano la finestra di quota mostrata, di solito quella che richiede più attenzione. Con più account c'è una scheda per account; con più finestre di quota (per esempio il limite di 5 ore e quello settimanale di Claude) una lista sopra il valore principale le mostra tutte con un breve verdetto. Clicca una riga per vedere quella finestra.
@@ -100,13 +104,34 @@ Compaiono solo quando aggiungono qualcosa che i numeri sopra non dicono: finires
 - **Oggi: usato / budget** diventa **arancione** quando hai usato l'80% del budget di oggi e **rosso** solo quando lo superi.
 - **Le barre del grafico** sono rosse quando quel giorno ha superato il suo budget (la linea tratteggiata).
 
-### Insight locali (Claude Code, facoltativi)
+### Insight locali (Claude Code)
 
 Se li attivi su un account Claude, l'app legge le sessioni di Claude Code su questo computer (solo conteggi di token e nomi degli strumenti, mai il contenuto dei messaggi). Mostra quanta parte del tuo uso viene da contesti molto lunghi (oltre 150k) o da sessioni molto lunghe, e gli strumenti più usati. Mostra anche i token di output prodotti per ogni 1% di quota Claude usata. I token contano nel giorno di ogni risposta, subagent compresi. Le brevi sessioni che l'app apre per leggere le quote non vengono contate.
 
 ## Icona del tray
 
-Il badge nel tray mostra un account e una finestra di limite come numero colorato (sulla stessa scala del ritmo del widget: verde quando sei in linea o senza un periodo noto (dove il valore principale del widget resta neutro), arancione e poi rosso quando sei avanti, blu e poi viola quando sei indietro; grigio se non aggiornato; su macOS, testo accanto all'icona). Scegli **Disattivato**, **Auto** o un **account · finestra** dal menu del tray o da Impostazioni → Aspetto. Auto segue la finestra critica dell'ultimo account il cui utilizzo è aumentato, resta fermo durante l'inattività e parte dall'utilizzo più alto. Il pannello resta sulla vista che stai leggendo. Un clic su un account o una finestra del pannello cambia solo il pannello, in ogni modalità; in Manuale, scegliere una vista dal tray o dalle Impostazioni porta il pannello su quella vista. Se l'account manuale è disabilitato o la finestra scompare, la voce selezionata è disabilitata e compare temporaneamente il valore Auto; la preferenza ritorna quando disponibile. Con **Avvisi critici** attivo (predefinito), ogni altra vista che al ritmo attuale si esaurisce prima del suo reset (la stessa della notifica di eccesso) compare a turno con il suo uso, dalla più alta, tra un badge normale e l'altro ogni 2 secondi in rosso (`!95`, oppure `100`; macOS `!95%`), indipendentemente dalle animazioni della finestra. Disattivare il badge disattiva anche gli avvisi. Il tooltip elenca tutti gli account. Chiudendo il widget l'app resta nel tray; *Esci* è nel suo menu.
+<p align="center"><img src="screenshots/usage-tray-it.png" alt="Cinque badge del tray con valori di esempio, ognuno con la sua etichetta: in linea in verde, avanti in arancione, indietro in blu, non aggiornato in grigio, e un allarme critico in rosso" width="776"></p>
+
+[In linea](#colori-del-badge) · [Avanti](#colori-del-badge) · [Indietro](#colori-del-badge) · [Non aggiornato](#colori-del-badge) · [Allarme critico](#allarme-critico)
+
+### Colori del badge
+
+Il badge nel tray mostra un account e una finestra di limite come numero colorato (su macOS, testo accanto all'icona), sulla stessa scala del ritmo del widget. Il tooltip elenca tutti gli account.
+
+| Badge | Significato |
+|---|---|
+| **In linea** | verde: sei in linea, oppure il periodo non è noto (dove il valore principale del widget resta neutro) |
+| **Avanti** | arancione, poi rosso: sei avanti rispetto al ritmo |
+| **Indietro** | blu, poi viola: sei indietro rispetto al ritmo |
+| **Non aggiornato** | grigio: l'ultima lettura è fallita |
+
+### Scegliere la vista
+
+Scegli **Disattivato**, **Auto** o un **account · finestra** dal menu del tray o da Impostazioni → Aspetto. Auto segue la finestra critica dell'ultimo account il cui utilizzo è aumentato, resta fermo durante l'inattività e parte dall'utilizzo più alto. Il pannello resta sulla vista che stai leggendo. Un clic su un account o una finestra del pannello cambia solo il pannello, in ogni modalità; in Manuale, scegliere una vista dal tray o dalle Impostazioni porta il pannello su quella vista. Se l'account manuale è disabilitato o la finestra scompare, la voce selezionata è disabilitata e compare temporaneamente il valore Auto; la preferenza ritorna quando disponibile. Chiudendo il widget l'app resta nel tray; *Esci* è nel suo menu.
+
+### Allarme critico
+
+Con **Avvisi critici** attivo (predefinito), ogni altra vista che al ritmo attuale si esaurisce prima del suo reset (la stessa della notifica di eccesso) compare a turno con il suo uso, dalla più alta, tra un badge normale e l'altro ogni 2 secondi in rosso (`!95`, oppure `100`; macOS `!95%`), indipendentemente dalle animazioni della finestra. Disattivare il badge disattiva anche gli avvisi.
 
 ## Impostazioni
 

@@ -4,6 +4,10 @@
 
 > User guide, current: how to read every value of the widget and the tray, what each setting does and when notifications arrive. Installing is in [INSTALLATION.md](INSTALLATION.md), the first start in the [README](../README.md); the exact definitions of every number are in [PACING.md](PACING.md).
 
+<p align="center"><img src="screenshots/usage-widget-en.png" alt="The AIpermiler widget with example data, a label beside each element: the title-bar buttons, the account tabs, the quota windows, the main value, instant consumption, the daily chart, today's budget, the pace metrics, the tip and the local insights" width="936"></p>
+
+[Refresh](#reading-the-widget) · [Compact view](#compact-view) · [Accounts](#reading-the-widget) · [The verdict on each window](#the-verdict-on-each-window) · [Main value](#main-value) · [Instant consumption](#instant-consumption) · [Daily consumption vs budget](#daily-consumption-vs-budget) · [Today: used / budget](#today-used--budget) · [Pace](#pace-and-consistency) · [Consistency](#pace-and-consistency) · [Projection](#projection) · [Days to reset](#days-to-reset) · [Estimated autonomy](#estimated-autonomy) · [Daily peak / average](#daily-peak--average) · [Streak under budget](#streak-under-budget) · [Tip of the day](#tip-of-the-day) · [Local insights (Claude Code)](#local-insights-claude-code)
+
 ## Reading the widget
 
 All the values below are about the quota window shown, usually the one needing attention most. With several accounts there is one tab per account; with several quota windows (e.g. Claude's 5-hour and weekly limits) a list above the main value shows each one with a short verdict. Click a row to see that window.
@@ -100,13 +104,34 @@ Shown only when it adds something the numbers above do not say: you would run ou
 - **Today: used / budget** turns **orange** once you have used 80% of today's budget and **red** only when you go over it.
 - **Chart bars** are red when that day went over its budget (the dashed line).
 
-### Local insights (Claude Code, optional)
+### Local insights (Claude Code)
 
 When enabled on one Claude account, the app reads the Claude Code sessions on this computer (token counts and tool names only, never the content of your messages). It shows how much of your usage comes from very long contexts (over 150k) or very long sessions, and your most used tools. It also shows the output tokens produced for every 1% of Claude quota used. Tokens count on the day of each response, including subagents. The short sessions the app opens to read the quotas are not counted.
 
 ## Tray icon
 
-The tray badge shows one account and limit window as a coloured number (on the same pace scale as the widget: green when on pace or without a known period (where the widget's main value stays neutral), orange then red when ahead, blue then violet when behind; grey when stale; on macOS, text beside the icon). Choose **Off**, **Auto**, or an **account · window** in the tray menu or Settings → Appearance. Auto follows the critical window of the last account whose usage increased, stays there while idle, and starts with the highest utilization. It leaves the panel on the view you are reading. Clicking a panel account tab or window only changes the panel, in every mode; in Manual, choosing a view from the tray or Settings brings the panel to it. If a Manual account is disabled or its window disappears, its checked entry is disabled and Auto is shown temporarily; the preference returns when available. With **Critical alerts** enabled (default), every other view that at the current pace runs out before its reset (the same as the over-use notification) is shown in turn with its usage, highest first, between normal badges every 2 seconds in red (`!95`, or `100`; macOS `!95%`), independently of window animations. Off also disables alerts. The tooltip lists every account. Closing the widget leaves the app in the tray; *Quit* is in its menu.
+<p align="center"><img src="screenshots/usage-tray-en.png" alt="Five tray badges with example values, each labelled: on pace in green, ahead in orange, behind in blue, not up to date in grey, and a critical alert in red" width="776"></p>
+
+[On pace](#badge-colours) · [Ahead](#badge-colours) · [Behind](#badge-colours) · [Not up to date](#badge-colours) · [Critical alert](#critical-alert)
+
+### Badge colours
+
+The tray badge shows one account and limit window as a coloured number (on macOS, text beside the icon), on the same pace scale as the widget. The tooltip lists every account.
+
+| Badge | Meaning |
+|---|---|
+| **On pace** | green: on pace, or no known period (where the widget's main value stays neutral) |
+| **Ahead** | orange, then red: you are ahead of pace |
+| **Behind** | blue, then violet: you are behind pace |
+| **Not up to date** | grey: the last reading failed |
+
+### Choosing the view
+
+Choose **Off**, **Auto**, or an **account · window** in the tray menu or Settings → Appearance. Auto follows the critical window of the last account whose usage increased, stays there while idle, and starts with the highest utilization. It leaves the panel on the view you are reading. Clicking a panel account tab or window only changes the panel, in every mode; in Manual, choosing a view from the tray or Settings brings the panel to it. If a Manual account is disabled or its window disappears, its checked entry is disabled and Auto is shown temporarily; the preference returns when available. Closing the widget leaves the app in the tray; *Quit* is in its menu.
+
+### Critical alert
+
+With **Critical alerts** enabled (default), every other view that at the current pace runs out before its reset (the same as the over-use notification) is shown in turn with its usage, highest first, between normal badges every 2 seconds in red (`!95`, or `100`; macOS `!95%`), independently of window animations. Off also disables alerts.
 
 ## Settings
 
