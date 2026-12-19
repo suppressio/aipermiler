@@ -9,6 +9,7 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 
 /** Keys one level down, `'ui.bounds'`: the dotted form main.ts uses to set one field. */
 type DottedKey<T> = {
@@ -45,11 +46,22 @@ export function openFileStore<T extends object>(options: OpenOptions<T>): FileSt
   let data = options.normalize(read.raw);
   if (!read.plain || JSON.stringify(data) !== JSON.stringify(read.raw)) writeFile(file, data);
 
+  // What the file holds now, normalized; memory when it cannot be read as JSON.
+  const current = (): T => {
+    try {
+      return options.normalize(JSON.parse(fs.readFileSync(file, 'utf8')));
+    } catch {
+      return data;
+    }
+  };
+
   return {
     path: file,
     get: (key) => structuredClone(data[key]),
     set(key: string, value: unknown) {
-      const next = structuredClone(data) as Record<string, unknown>;
+      // From the file, not from memory: the app has no single-instance lock, and another
+      // instance's writes must survive this one (electron-store re-read on every set too).
+      const next = structuredClone(current()) as Record<string, unknown>;
       const dot = key.indexOf('.');
       if (dot < 0) {
         next[key] = structuredClone(value);
@@ -88,7 +100,8 @@ function readFile(options: OpenOptions<unknown>): { raw: unknown; plain: boolean
   if (legacy !== undefined) return { raw: legacy, plain: false };
   const aside = `${options.file}.unreadable-${new Date().toISOString().replace(/[:.]/g, '-')}`;
   fs.renameSync(options.file, aside);
-  options.warn(`[store] the settings file could not be read; kept as ${aside}, starting from the defaults`);
+  // The file name only: the warning can reach the diagnostic report, which carries no paths.
+  options.warn(`[store] the settings file could not be read; kept aside as ${path.basename(aside)}, starting from the defaults`);
   return { raw: undefined, plain: false };
 }
 
@@ -110,23 +123,37 @@ export function decryptElectronStore8(bytes: Buffer, key: string): unknown {
   }
 }
 
-// A temporary file in the same folder, owner-only, then renamed over the old one: a crash
-// mid-write leaves the old file whole. Windows can refuse the rename for a moment while
-// another process (an antivirus, the indexer) holds the file: a few short retries.
+// A temporary file in the same folder, owner-only, flushed to disk, then renamed over the
+// old one: a crash or a power cut mid-write leaves the old file whole. The temporary name
+// carries the pid, so two instances never share it. Windows can refuse the rename for a
+// moment while another process (an antivirus, the indexer) holds the file: a few short
+// retries. Whatever fails, no temporary file is left behind.
 function writeFile(file: string, value: unknown): void {
   const temp = `${file}.tmp-${String(process.pid)}`;
-  fs.writeFileSync(temp, `${JSON.stringify(value, null, '\t')}\n`, { mode: OWNER_ONLY });
-  fs.chmodSync(temp, OWNER_ONLY);
+  try {
+    const fd = fs.openSync(temp, 'w', OWNER_ONLY);
+    try {
+      fs.writeFileSync(fd, `${JSON.stringify(value, null, '\t')}\n`);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.chmodSync(temp, OWNER_ONLY);
+    renameWithRetries(temp, file);
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
+function renameWithRetries(from: string, to: string): void {
   for (let attempt = 0; ; attempt++) {
     try {
-      fs.renameSync(temp, file);
+      fs.renameSync(from, to);
       return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (attempt >= 5 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) {
-        fs.rmSync(temp, { force: true });
-        throw error;
-      }
+      if (attempt >= 5 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
     }
   }

@@ -6,7 +6,7 @@
 
 ## Quando serve
 
-Fino alla v0.6.x l'app tiene account, impostazioni e storico nel proprio file cifrato. Dalla v0.7.0 li tiene il core, in `store.json`, nella sua cartella. Il vecchio file resta dov'è, intatto, quindi non si perde niente: lanci lo script una volta e il core ritrova tutto. Fino ad allora le Impostazioni mostrano un avviso con il link a questa guida, anche mentre il servizio del core è fermo; sparisce da solo quando il core ha tutti i tuoi account, oppure chiudilo con *Chiudi* quando hai finito.
+Fino alla v0.6.x l'app tiene account, impostazioni e storico nel proprio file cifrato. Dalla v0.7.0 li tiene il core, in `store.json`, nella sua cartella. Il vecchio file resta dov'è, quindi non si perde niente (la prima versione dell'app dopo la v0.7.1 lo riscrive una volta in JSON semplice, stesso contenuto): lanci lo script una volta e il core ritrova tutto. Fino ad allora le Impostazioni mostrano un avviso con il link a questa guida, anche mentre il servizio del core è fermo; sparisce da solo quando il core ha tutti i tuoi account, oppure chiudilo con *Chiudi* quando hai finito.
 
 | Sistema | File dell'app (solo letto) | Store del core (scritto) |
 |---|---|---|
@@ -21,7 +21,7 @@ Cosa viene copiato: gli account e le loro impostazioni (giorno di rinnovo, orari
 ## Cosa fa lo script
 
 1. Si ferma se il file dell'app manca o se il servizio del core è in esecuzione (si ferma con `aipermiler-core service stop`); ricontrolla subito prima di scrivere.
-2. Legge e decifra il file dell'app, senza modificarlo.
+2. Legge il file dell'app, decifrandolo se è ancora nella vecchia forma cifrata, senza modificarlo.
 3. Se il core ha già uno `store.json`, chiede prima di sostituirlo e lo conserva accanto come `store.json.bak-<data>`.
 4. Scrive il nuovo `store.json`, leggibile solo dal tuo utente, ed elenca quello che ha lasciato fuori o cambiato (per id di account e campo, mai con i valori).
 
