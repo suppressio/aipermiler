@@ -15,6 +15,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { at } from './support/at';
 
 // Compiled test: dist/tests/ → project root two levels up.
@@ -38,7 +39,8 @@ interface Migrate {
 process.env.TZ = 'Europe/Rome';
 
 async function load(): Promise<Migrate> {
-  return (await import(SCRIPT)) as Migrate;
+  // A file URL, not a path: a real import() of `C:\…` fails on Windows (build.yml runs the tests there).
+  return (await import(pathToFileURL(SCRIPT).href)) as Migrate;
 }
 
 const settings = (): unknown => JSON.parse(fs.readFileSync(path.join(TESTDATA, 'settings.json'), 'utf8'));
