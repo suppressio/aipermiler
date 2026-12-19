@@ -6,7 +6,7 @@
 
 ## When you need it
 
-Up to v0.6.x the app keeps accounts, settings and history in its own encrypted file. From v0.7.0 the core keeps them in `store.json`, in its own folder. The old file stays where it is, untouched, so nothing is lost: run the script once and the core gets everything back. Until then, Settings shows a notice linking this guide, also while the core service is stopped; it goes away by itself once the core has all your accounts, or close it with *Dismiss* once you are done.
+Up to v0.6.x the app keeps accounts, settings and history in its own encrypted file. From v0.7.0 the core keeps them in `store.json`, in its own folder. The old file stays where it is, so nothing is lost (the first app version after v0.7.1 rewrites it once as plain JSON, same content): run the script once and the core gets everything back. Until then, Settings shows a notice linking this guide, also while the core service is stopped; it goes away by itself once the core has all your accounts, or close it with *Dismiss* once you are done.
 
 | System | App's file (read only) | Core's store (written) |
 |---|---|---|
@@ -21,7 +21,7 @@ What is copied: accounts and their settings (renewal day, work schedule, Copilot
 ## What the script does
 
 1. Stops if the app's file is missing, or if the core service is running (stop it with `aipermiler-core service stop`); it checks again just before writing.
-2. Reads and decrypts the app's file, without changing it.
+2. Reads the app's file, decrypting it if it is still in the old encrypted form, without changing it.
 3. If the core already has a `store.json`, asks before replacing it and keeps it as `store.json.bak-<date>` next to it.
 4. Writes the new `store.json`, readable by your user only, and lists anything it left out or changed (by account id and field, never with values).
 

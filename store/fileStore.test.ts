@@ -111,3 +111,40 @@ test('fileStore: an unreadable file is kept aside and the app starts from the de
     assert.deepEqual(fs.readFileSync(path.join(path.dirname(file), kept[0] ?? '')), content);
   }
 });
+
+test('fileStore: two app instances on one file keep each other\'s writes (each set reads the file first)', () => {
+  const file = tempFile();
+  const a = open(file);
+  const b = open(file);
+  a.set('ui.language', 'it');
+  b.set('ui.compact', true);
+  a.set('accounts', [{ id: 'a' }]);
+  assert.deepEqual(open(file).store, { ui: { language: 'it', compact: true }, accounts: [{ id: 'a' }] });
+});
+
+test('fileStore: a failed write throws, leaves memory and disk as they were and no temporary file', () => {
+  if (process.platform === 'win32') return; // a read-only folder is a POSIX permission
+  const file = tempFile();
+  const store = open(file);
+  const dir = path.dirname(file);
+  fs.chmodSync(dir, 0o500);
+  try {
+    assert.throws(() => { store.set('ui.compact', true); });
+    assert.throws(() => { store.store = { ...DEFAULTS, accounts: [1] }; });
+  } finally {
+    fs.chmodSync(dir, 0o700);
+  }
+  assert.deepEqual(store.store, DEFAULTS);
+  assert.deepEqual(onDisk(file), DEFAULTS);
+  assert.deepEqual(fs.readdirSync(dir), [path.basename(file)]);
+});
+
+test('fileStore: the unreadable-file warning names the file kept aside, not its full path', () => {
+  const file = tempFile();
+  fs.writeFileSync(file, '{ not json');
+  const warnings: string[] = [];
+  open(file, warnings);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0] ?? '', /aipermiler-config\.json\.unreadable-/);
+  assert.ok(!(warnings[0] ?? '').includes(path.dirname(file)), 'no folder in the warning');
+});

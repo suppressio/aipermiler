@@ -4,7 +4,7 @@
 // screen, see AGENTS.md).
 
 import { app, dialog, BrowserWindow, Notification, shell, Menu, screen, session } from 'electron';
-import store, { DEFAULTS } from './store/index';
+import store, { DEFAULTS, openingWarnings } from './store/index';
 import { normalizeSettings } from './store/normalize';
 import { isPlainRecord } from './store/merge';
 import { applyCompact, createMainWindow, createSettingsWindow } from './main/windows';
@@ -101,6 +101,7 @@ let lastSnapshot: UsageSnapshot | null = null;
 // installed app has no visible console (diagnostics/logBuffer.ts).
 const logBuffer = new LogBuffer(50);
 captureConsole(logBuffer);
+for (const warning of openingWarnings) console.warn(warning);
 
 
 // Durations of the last refresh and of the last local insights scan, for the
@@ -774,7 +775,7 @@ function adoptServiceAccounts(doc: ServiceSettingsDocument, local: AccountConfig
   const accounts = accountsFromService(doc, local);
   const before = getAccounts();
   const mirrored = mirrorAccounts(before, accounts);
-  // The encrypted store rewrites the whole file on every set: only when something changed.
+  // The store rewrites the whole file on every set: only when something changed.
   if (JSON.stringify(mirrored) !== JSON.stringify(before)) store.set('accounts', mirrored);
   return accounts;
 }

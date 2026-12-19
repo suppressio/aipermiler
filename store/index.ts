@@ -24,11 +24,15 @@ import { DEFAULTS } from './defaults';
 export { DEFAULTS };
 export type SettingsStore = FileStore<AppSettings>;
 
+// Warnings from opening the file. This module runs before main.ts captures the console
+// for the diagnostic report, so main.ts logs them once it does.
+export const openingWarnings: string[] = [];
+
 const store: SettingsStore = openFileStore<AppSettings>({
   file: path.join(app.getPath('userData'), 'aipermiler-config.json'),
   legacyKey: 'dev-only-placeholder-change-before-release',
   normalize: (raw) => normalizeSettings(raw, DEFAULTS),
-  warn: (message) => { console.warn(message); },
+  warn: (message) => { openingWarnings.push(message); },
 });
 
 export default store;
