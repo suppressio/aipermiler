@@ -102,3 +102,27 @@ test('callouts: every text, side and anchor is valid, in both languages', () => 
     }
   }
 });
+
+// GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens.
+const slug = (heading: string): string =>
+  heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+
+const LINK = /\[([^\]]+)\]\(#([^)]+)\)/g;
+
+test('USAGE: each annotated image is followed by an index of its labels, every link resolving to a section (HYP#436)', () => {
+  for (const lang of ['en', 'it']) {
+    const file = lang === 'en' ? 'USAGE.md' : 'USAGE.it.md';
+    const lines = fs.readFileSync(path.join(ROOT, 'docs', file), 'utf8').split('\n');
+    const anchors = new Set(lines.filter((l) => /^#{1,6} /.test(l)).map((l) => slug(l.replace(/^#+ /, ''))));
+    for (const l of lines) {
+      for (const [, , anchor] of l.matchAll(LINK)) assert.ok(anchor && anchors.has(anchor), `${file}: #${String(anchor)} has no heading`);
+    }
+    for (const part of ['widget', 'tray'] as const) {
+      const image = lines.findIndex((l) => l.includes(`screenshots/usage-${part}-${lang}.png`));
+      assert.ok(image >= 0, `${file}: no ${part} image`);
+      const index = lines.slice(image + 1).find((l) => l.trim() !== '') ?? '';
+      const names = [...index.matchAll(LINK)].map(([, name]) => name);
+      assert.deepEqual(names, callouts(lang)[part].map((c) => c.name), `${file}: the ${part} index must list the image's labels, in order`);
+    }
+  }
+});
