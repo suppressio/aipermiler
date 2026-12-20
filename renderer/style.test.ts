@@ -33,3 +33,11 @@ test('style.css: every @keyframes animates only opacity/transform', () => {
     for (const property of properties) assert.ok(ALLOWED.has(property), `@keyframes ${name} animates ${property}`);
   }
 });
+
+test('style.css: a stale main value (dimmed to show it is old) never takes part in the alarm blink', () => {
+  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const selectors = Array.from(css.matchAll(/([^{}]+)\{/g), (m) => m[1] ?? '').flatMap((list) => list.split(/,(?![^(]*\))/));
+  const pulsed = selectors.filter((s) => s.includes('alarm-pulse') && s.includes('.severity-warning'));
+  assert.ok(pulsed.length > 0);
+  for (const selector of pulsed) assert.match(selector, /:not\([^)]*\.stale/, selector.trim());
+});
