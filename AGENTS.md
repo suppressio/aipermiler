@@ -27,7 +27,7 @@ The providers, the history and the pacing live in a Go core (`gocore/`): an alwa
 | UI | Vanilla HTML + CSS + SVG — no framework, no bundler. The renderer compiles to native ES modules (`<script type="module">`) |
 | i18n | No library: typed flat dictionaries (`renderer/i18n/`, `main/i18n/`) + `Intl` |
 | Persistence | Core: `store.json` (settings, accounts, history), one writer, the service. Electron: its own UI settings in a plain owner-only JSON file (`store/fileStore.ts`), normalized at startup (`store/normalize.ts`) |
-| Build | `tsc` (three configs: `tsconfig.json` main/preload/core/services/store/budget/agents/tests — CommonJS; `tsconfig.renderer.json` renderer — ES modules; `tsconfig.renderer.test.json` renderer tests only, adds Node types) + `scripts/copy-assets.js` |
+| Build | `tsc` (three configs: `tsconfig.json` main/preload/services/store/budget/agents/tests — CommonJS; `tsconfig.renderer.json` renderer — ES modules; `tsconfig.renderer.test.json` renderer tests only, adds Node types) + `scripts/copy-assets.js` |
 | Lint | ESLint + typescript-eslint `strictTypeChecked` (`eslint.config.mjs`) |
 | Tests | `node:test` + `node:assert` (no external test library); coverage via Node's built-in `--experimental-test-coverage`. Go: `go test` |
 | Packaging | electron-builder; main process and preload bundled with esbuild at pack time (`scripts/bundle-main.js`); custom Linux/macOS/Windows packaging scripts that ship the core |
@@ -48,9 +48,9 @@ aipermiler/
 │                                  UPGRADE-*, PLAN (historical), screenshots/ (synthetic data only)
 ├── .github/workflows/           ← ci.yml (lint + tests + Go checks on PRs), build.yml (packages), macos-checks.yml
 ├── build/                       ← electron-builder resources, linux/ and macos/ core scripts, windows/installer.nsi — TRACKED, not an output
-├── scripts/                     ← build, packaging, parity and user migration scripts; spikes/ = throwaway research code
+├── scripts/                     ← build, packaging and user migration scripts; spikes/ = throwaway research code
 ├── gocore/
-│   ├── cmd/aipermiler/          ← the binary; cmd/pacingcheck, cmd/pacingparity
+│   ├── cmd/aipermiler/          ← the binary; cmd/pacingcheck
 │   ├── contract/v1/             ← normative JSON fixtures shared by Go and the TypeScript clients; service/ = the service's documents
 │   └── internal/                ← claude, codex, copilot, glm (provider adapters, registered in provider.Default()),
 │                                  pacing/ (quotaperiod, history, pace, outlook, advice, insights, snapshot), refresh/ (service loop
@@ -69,8 +69,8 @@ aipermiler/
 ├── services/                    ← _http.ts (fetch with timeout), _shape.ts (FormatDriftError, shapes), updates.ts, githubHost.ts
 ├── diagnostics/                 ← format-drift issue drafts, manual diagnostic report, log buffer
 ├── store/                       ← Electron's settings file (fileStore), defaults, merge, normalize, legacy migration
-├── budget.ts, core/usage.ts     ← legacy TypeScript pacing: a few helpers the app still imports, and the reference side
-│                                  of the pacing parity (`npm run parity:pacing`). No new pacing logic here
+├── budget.ts                    ← a few helpers the app still imports (local day keys, window utilization, critical
+│                                  window). No pacing logic here: the Go core computes it
 ├── agents/advisor.ts            ← dormant stub (HYP#29)
 └── tests/                       ← IPC contract guard, migration script tests, helpers
 ```

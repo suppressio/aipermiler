@@ -531,7 +531,7 @@ Regole: un calcolo **legge** lo stato e non lo scrive mai; lo snapshot inviato a
 
 ## 9. Disallineamenti noti del codice TypeScript (input di #75)
 
-Emersi scrivendo il modello, quando il pacing era ancora `budget.ts`; sono stati l'input del refactoring nel core Go (#75, concluso). Ogni voce dice se è stata corretta o tenuta come voluta; `cmd/pacingcheck` fallisce su una voce che non dice né l'una né l'altra.
+Emersi scrivendo il modello, quando il pacing era ancora `budget.ts`; sono stati l'input del refactoring nel core Go (#75, concluso). Il pacing TypeScript e il suo script di parità sono stati poi rimossi (HYP#467): le voci qui sotto descrivono il codice di allora. Ogni voce dice se è stata corretta o tenuta come voluta; `cmd/pacingcheck` fallisce su una voce che non dice né l'una né l'altra.
 
 1. **Target = tetto** (`sustainableHourlyRate` restituisce `C`): G-7 dà 0,87 invece di 0,57, G-12 dà 331 invece di 0,57. Solo il ripiego sul calendario evita il caso a zero ore. — risolto (#275): in Go `pace.Target` è `min(C, s_h)`, composto dallo snapshot (#322; G-12 ed E2 da capo a fondo).
 2. **Target con inizio periodo ignoto** è il tetto di calendario (crediti una tantum); il modello non ne ha (I-6). — risolto (#322): senza inizio periodo lo snapshot non ha target (E9, I-6).

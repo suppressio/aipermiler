@@ -531,7 +531,7 @@ Rules: a computation **reads** state and never writes it; the snapshot sent to t
 
 ## 9. Known deviations of the TypeScript code (input of #75)
 
-Found while writing the model, when the pacing was still `budget.ts`; they were the input of the refactoring into the Go core (#75, done). Each item says whether it was fixed or kept as intended; `cmd/pacingcheck` fails on an item that says neither.
+Found while writing the model, when the pacing was still `budget.ts`; they were the input of the refactoring into the Go core (#75, done). The TypeScript pacing and its parity script were removed afterwards (HYP#467): the items below describe the code of that time. Each item says whether it was fixed or kept as intended; `cmd/pacingcheck` fails on an item that says neither.
 
 1. **Target = ceiling** (`sustainableHourlyRate` returns `C`): G-7 gives 0.87 instead of 0.57, G-12 gives 331 instead of 0.57. Only the calendar fallback prevents the zero-hours case. — fixed (#275): the Go `pace.Target` is `min(C, s_h)`, composed by the snapshot (#322; G-12 and E2 end to end).
 2. **Target for an unknown period start** is the calendar ceiling (one-off credits); the model has none (I-6). — fixed (#322): without a period start the snapshot has no target (E9, I-6).
