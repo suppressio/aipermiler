@@ -46,8 +46,8 @@ test('alarm pulse: stopping clears both timers, including a pulse in progress; r
   assert.deepEqual(changes, [true, false]);
 });
 
-test('alarm pulse text: the bright copy shows the value, not the odometer strips mid-roll', () => {
-  assert.equal(pulseText({ dataset: { odometerValue: '92%' }, textContent: '92%0123456789' }), '92%');
-  assert.equal(pulseText({ dataset: {}, textContent: 'At risk' }), 'At risk');
-  assert.equal(pulseText({ dataset: {}, textContent: null }), '');
+test('alarm pulse text: a plain-text value is copied; a rolling odometer (child elements) gets no copy, so it only dims', () => {
+  assert.equal(pulseText({ childElementCount: 0, textContent: 'At risk' }), 'At risk');
+  assert.equal(pulseText({ childElementCount: 2, textContent: '92%0123456789' }), '');
+  assert.equal(pulseText({ childElementCount: 0, textContent: null }), '');
 });

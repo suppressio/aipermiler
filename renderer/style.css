@@ -460,8 +460,8 @@ body.single-window.alarm:not(.compact) .current-label::before { content: "● ";
 /* The blink (bright with a glow, then darker, three times in 1.5 s) animates only opacity
    (HYP#447): animating color and text-shadow repainted the text on every frame, in software.
    Each red value gets a ::after copy of its text (data-pulse-text, set by app.ts at every pulse)
-   in the pulse colour with its own glow; both layers are painted once, then only their opacity
-   changes. Dark skins: the copy goes towards white and the value fades towards the background
+   in the pulse colour with its own glow, hidden from screen readers (the empty alternative text
+   after "/"); both layers are painted once, then only their opacity changes. Dark skins: the copy goes towards white and the value fades towards the background
    for the darker beats. The light skin never goes white (it would vanish): the copy is the
    darker tone. */
 body.alarm-pulse {
@@ -487,7 +487,7 @@ body.alarm-pulse #app .severity-warning:not(.window-row-bar > span)::after,
 body.alarm-pulse .window-row.verdict-at-risk .window-row-verdict::after,
 body.alarm-pulse .window-row.verdict-exhausted .window-row-verdict::after,
 body.single-window.alarm.alarm-pulse:not(.compact) .current-label::after {
-  content: attr(data-pulse-text);
+  content: attr(data-pulse-text) / "";
   position: absolute;
   inset: 0;
   color: var(--alarm-layer);
@@ -496,7 +496,7 @@ body.single-window.alarm.alarm-pulse:not(.compact) .current-label::after {
   pointer-events: none;
   animation: var(--alarm-layer-pulse) 1500ms ease-in-out;
 }
-body.single-window.alarm.alarm-pulse:not(.compact) .current-label::after { content: "● " attr(data-pulse-text); }
+body.single-window.alarm.alarm-pulse:not(.compact) .current-label::after { content: "● " attr(data-pulse-text) / ""; }
 /* Compact: the account name is itself a ::before, which cannot carry a copy: it only dims. */
 body.compact.alarm.alarm-pulse .current-label[data-account]::before { animation: alarm-pulse-dim 1500ms ease-in-out; }
 @keyframes alarm-pulse-dim {
