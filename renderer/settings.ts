@@ -519,7 +519,7 @@ function showFieldError(error: CoreSettingsFieldError): void {
 
 // When an account's work schedule is disabled (e.g. a personal account with no fixed
 // days/hours — user feedback), its day selectors and hours/day no longer affect pacing
-// (see budget.getDayUnit): they are disabled instead of editable without effect.
+// (see pacing/quotaperiod.WorkingUnitsBetween): they are disabled instead of editable without effect.
 function applyScheduleLock(account: AccountConfig, detail: HTMLElement): void {
   const enabled = account.workSchedule.enabled;
   const summary = detail.querySelector<HTMLElement>('[data-role="schedule-summary"]');
@@ -533,7 +533,7 @@ function applyScheduleLock(account: AccountConfig, detail: HTMLElement): void {
     .forEach((el) => { el.disabled = !enabled; });
 }
 
-// The renewal day entered by hand is only a fallback (main.ts resolvePeriodBounds):
+// The renewal day entered by hand is only a fallback (the core's pacing/quotaperiod.ResolvePeriod):
 // when the provider reports the reset of every paced window (Claude 5h/7d windows,
 // Copilot quotas and billing report) the field is locked and shows the date read; it
 // stays editable when some window has no date anywhere (e.g. the Claude company spend

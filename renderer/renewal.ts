@@ -1,7 +1,7 @@
 // renderer/renewal.ts — is the account's renewal day needed, or does the provider
 // report the reset? The main process resolves a window's period end as: its own
 // resetsAt, then the provider's subscriptionRenewsAt, then the renewal day entered by
-// hand (main.ts resolvePeriodBounds). The manual field is editable only when some
+// hand (the core's pacing/quotaperiod.ResolvePeriod). The manual field is editable only when some
 // paced window would fall back to it.
 
 import type { QuotaWindow, RawAccountUsage } from '../types/index';

@@ -267,7 +267,7 @@ export function parseServiceSnapshot(status: number, body: string, provider: str
 
 // The verdict's numbers, by the rule that decided it (docs/PACING.md §3.10): the
 // renderer's sentence (renderer/app.ts formatVerdict) picks its form from which ones
-// are there, as it did with budget.windowVerdict.
+// are there, as it did with pacing/outlook.Judge.
 function verdictOf(w: SnapshotWindow): WindowVerdict {
   const { verdict, reason } = w.judgement;
   const r = w.redistribution;
@@ -287,7 +287,7 @@ const round1 = (value: number): number => Math.round(value * 10) / 10;
 
 // The params a tip's text names, from the ones the core sends (contract/v1/service/
 // tip-params.json): the core keeps them exact (I-4) under its own names, the texts
-// (renderer/i18n, `tips.<key>`) show them rounded as budget.generateDailyTip did (#376).
+// (renderer/i18n, `tips.<key>`) show them rounded as pacing/advice.PickTip did (#376).
 // `days` is the window's whole calendar days, as the text says. A tip missing a number
 // its text needs is no tip: never a sentence with a raw placeholder.
 function tipOf(tip: DailyTip | null, wholeDays: number | null): DailyTip {
