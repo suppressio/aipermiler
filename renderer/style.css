@@ -444,8 +444,8 @@ body.compact.alarm .current-label[data-account]::before {
 }
 
 /* ---------- Optional window state animations ---------- */
-/* Alarm glow on the red values (#125): a static text-shadow painted once, plus a colour
-   blink every 10 s. Bars are clipped by their track, so only text glows. */
+/* Alarm glow on the red values (#125): a static text-shadow painted once, plus a blink every
+   10 s. Bars are clipped by their track, so only text glows. */
 #app .severity-warning:not(.window-row-bar > span),
 .window-row.verdict-at-risk .window-row-verdict,
 .window-row.verdict-exhausted .window-row-verdict {
@@ -457,29 +457,59 @@ body.single-window.alarm:not(.compact) .current-label {
   text-shadow: 0 0 6px color-mix(in srgb, var(--warning) 75%, transparent);
 }
 body.single-window.alarm:not(.compact) .current-label::before { content: "● "; }
+/* The blink (bright with a glow, then darker, three times in 1.5 s) animates only opacity
+   (HYP#447): animating color and text-shadow repainted the text on every frame, in software.
+   Each red value gets a ::after copy of its text (data-pulse-text, set by app.ts at every pulse)
+   in the pulse colour with its own glow; both layers are painted once, then only their opacity
+   changes. Dark skins: the copy goes towards white and the value fades towards the background
+   for the darker beats. The light skin never goes white (it would vanish): the copy is the
+   darker tone. */
+body.alarm-pulse {
+  --alarm-layer: color-mix(in srgb, var(--warning) 25%, white);
+  --alarm-layer-glow: 0 0 10px var(--warning);
+  --alarm-layer-pulse: alarm-pulse-bright;
+  --alarm-value-pulse: alarm-pulse-dim;
+}
+body.alarm-pulse.style-filled {
+  --alarm-layer: color-mix(in srgb, var(--warning) 45%, black);
+  --alarm-layer-glow: none;
+  --alarm-layer-pulse: alarm-pulse-dark;
+  --alarm-value-pulse: none;
+}
 body.alarm-pulse #app .severity-warning:not(.window-row-bar > span),
 body.alarm-pulse .window-row.verdict-at-risk .window-row-verdict,
 body.alarm-pulse .window-row.verdict-exhausted .window-row-verdict,
-body.compact.alarm.alarm-pulse .current-label[data-account]::before,
-body.single-window.alarm.alarm-pulse:not(.compact) .current-label { animation: alarm-pulse 1500ms ease-in-out; }
-/* A colour blink (bright with a glow, then darker, three times) eased so it is softer than a hard
-   jump yet still a blink. Dark skins go towards white; the light skin never does (it would vanish on
-   white): full warning colour with a glow against a darker tone. Colour repaints only these few short
-   values for 1.5 s every 10 s, the one exception to opacity/transform. */
-body.alarm-pulse {
-  --alarm-bright: color-mix(in srgb, var(--warning) 25%, white);
-  --alarm-bright-glow: 0 0 10px var(--warning);
-  --alarm-dark: color-mix(in srgb, var(--warning) 60%, black);
+body.single-window.alarm.alarm-pulse:not(.compact) .current-label {
+  position: relative;
+  animation: var(--alarm-value-pulse) 1500ms ease-in-out;
 }
-body.alarm-pulse.style-filled {
-  --alarm-bright: var(--warning);
-  --alarm-bright-glow: 0 0 8px color-mix(in srgb, var(--warning) 85%, transparent);
-  --alarm-dark: color-mix(in srgb, var(--warning) 45%, black);
+body.alarm-pulse #app .severity-warning:not(.window-row-bar > span)::after,
+body.alarm-pulse .window-row.verdict-at-risk .window-row-verdict::after,
+body.alarm-pulse .window-row.verdict-exhausted .window-row-verdict::after,
+body.single-window.alarm.alarm-pulse:not(.compact) .current-label::after {
+  content: attr(data-pulse-text);
+  position: absolute;
+  inset: 0;
+  color: var(--alarm-layer);
+  text-shadow: var(--alarm-layer-glow);
+  opacity: 0;
+  pointer-events: none;
+  animation: var(--alarm-layer-pulse) 1500ms ease-in-out;
 }
-@keyframes alarm-pulse {
-  0%, 100% { color: var(--warning); }
-  15%, 45%, 75% { color: var(--alarm-bright); text-shadow: var(--alarm-bright-glow); }
-  30%, 60%, 90% { color: var(--alarm-dark); text-shadow: none; }
+body.single-window.alarm.alarm-pulse:not(.compact) .current-label::after { content: "● " attr(data-pulse-text); }
+/* Compact: the account name is itself a ::before, which cannot carry a copy: it only dims. */
+body.compact.alarm.alarm-pulse .current-label[data-account]::before { animation: alarm-pulse-dim 1500ms ease-in-out; }
+@keyframes alarm-pulse-dim {
+  0%, 15%, 45%, 75%, 100% { opacity: 1; }
+  30%, 60%, 90% { opacity: 0.55; }
+}
+@keyframes alarm-pulse-bright {
+  0%, 30%, 60%, 90%, 100% { opacity: 0; }
+  15%, 45%, 75% { opacity: 1; }
+}
+@keyframes alarm-pulse-dark {
+  0%, 15%, 45%, 75%, 100% { opacity: 0; }
+  30%, 60%, 90% { opacity: 1; }
 }
 
 .odometer-digit {

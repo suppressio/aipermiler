@@ -23,7 +23,7 @@ import { applyPaceTone, extrapolatedTone, markerPosition, paceHintKey, paceTone 
 import { GAUGE_TARGET_POSITION, GAUGE_TICK_RATIOS, gaugeLabelParts, gaugePosition } from './gauge.js';
 import { localDateKey, parseDateKey } from './dates.js';
 import { showAutonomy, showPeakAvg, showStreak } from './visibility.js';
-import { createAlarmPulse, motionState } from './motion.js';
+import { createAlarmPulse, motionState, PULSE_TEXT_SELECTOR, pulseText } from './motion.js';
 import { finishOdometer, renderOdometer } from './odometer.js';
 import { createCompactTransition, createLayoutAnimation, fadeSlide, initDetailsMotion } from './layoutMotion.js';
 import { trendFlow } from './instantFlow.js';
@@ -67,7 +67,11 @@ const state: RendererState = {
 };
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const alarmPulse = createAlarmPulse((active) => { document.body.classList.toggle('alarm-pulse', active); });
+const alarmPulse = createAlarmPulse((active) => {
+  // The pre-painted copy each red value blinks with (style.css, HYP#447).
+  if (active) for (const element of document.querySelectorAll<HTMLElement>(PULSE_TEXT_SELECTOR)) element.dataset.pulseText = pulseText(element);
+  document.body.classList.toggle('alarm-pulse', active);
+});
 let alarmed = false;
 let refreshing = false;
 let valueContext: string | null = null;
