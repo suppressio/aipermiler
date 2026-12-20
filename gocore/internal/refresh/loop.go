@@ -23,7 +23,7 @@ const (
 	// reads at once (#246: refresh at start and after a resume).
 	resumeGap = 3 * heartbeat
 	// riseThreshold is the rise in percentage points that counts as consumption
-	// (D-3.3, budget.ACTIVITY_EPSILON); riseTolerance absorbs float rounding.
+	// (D-3.3); riseTolerance absorbs float rounding.
 	riseThreshold = 0.05
 	riseTolerance = 1e-9
 )
@@ -407,8 +407,8 @@ func (l *Loop) record(read store.Account, values usage.Usage, at time.Time) (boo
 	return rose && err == nil, err
 }
 
-// utilization is the window's value in percentage points, as
-// budget.normalizedUtilization computes it today; false without a total.
+// utilization is the window's value in percentage points (D-3.1), the same
+// normalization as the app's budget.normalizedUtilization; false without a total.
 func utilization(w usage.QuotaWindow) (float64, bool) {
 	if w.Unit == usage.UnitPercentage {
 		return w.Used, true
@@ -420,7 +420,7 @@ func utilization(w usage.QuotaWindow) (float64, bool) {
 }
 
 // historySettings gives history.Record the calendar, the retention and the
-// window's period, resolved as core/usage.ts resolvePeriodBounds does.
+// window's period (quotaperiod.ResolvePeriod).
 func (l *Loop) historySettings(s store.State, account store.Account, w usage.QuotaWindow, values usage.Usage, at time.Time) history.Settings {
 	retention := s.Settings.RetentionDays
 	if retention <= 0 {
@@ -443,8 +443,7 @@ func (l *Loop) historySettings(s store.State, account store.Account, w usage.Quo
 		settings.Period.Start = period.Start
 	}
 	// The last point of an earlier day. Its time is not stored: the end of its
-	// day stands for it, so "before the period start" compares days, as
-	// budget.updateDailyPoint does.
+	// day stands for it, so "before the period start" compares days.
 	today := startOfDay(at, l.cfg.Location)
 	var previous *history.DailyPoint
 	for i, point := range account.History[w.ID].DailyUsage {

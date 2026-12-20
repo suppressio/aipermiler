@@ -3,7 +3,7 @@
 // loop, keeps the history and computes the pace; Electron only reads its pacing
 // snapshot per account (main/serviceSnapshot.ts) and, for a refresh, asks the loop for
 // a run (`POST /api/v1/refresh`). No history, no refresh policy, no pacing in Electron
-// (main/refreshPolicy.ts is gone, core/usage.ts is only the parity's reference).
+// (main/refreshPolicy.ts and the TypeScript pacing are gone, HYP#467).
 //
 // Without a service (owner decision D1 on #181: a message only, autostart is #152) the
 // accounts are read through the CLI at the configured interval and shown with their raw

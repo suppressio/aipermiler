@@ -19,7 +19,7 @@ export const DEFAULT_WORK_SCHEDULE: WorkSchedule = {
     sun: 'off',
   },
   // Hours of a full working day: today's elapsed part = time since the first activity
-  // of the day over these hours (budget.todayElapsedUnits). A single number, not a
+  // of the day over these hours (Go core, docs/PACING.md). A single number, not a
   // start/end range (user feedback): the start of the day is inferred from the data.
   hoursPerDay: 8,
 };
