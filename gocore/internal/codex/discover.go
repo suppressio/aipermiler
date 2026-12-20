@@ -7,12 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
-	"strconv"
 	"strings"
 
-	"github.com/suppressio/aipermiler/gocore/internal/nodemanager"
-	"github.com/suppressio/aipermiler/gocore/internal/pathlist"
+	"github.com/suppressio/aipermiler/gocore/internal/bindiscovery"
 )
 
 type discovery struct {
@@ -155,18 +152,14 @@ func (d discovery) discover(explicit string) (string, error) {
 		}
 		return "", notInstalled("Codex binary not found or not executable at --codex-bin")
 	}
-	for _, dir := range pathlist.Split(d.Getenv("PATH"), d.GOOS) {
-		// Never execute from an implicit current directory or a relative PATH entry.
-		if !filepath.IsAbs(dir) {
-			continue
-		}
+	for _, dir := range bindiscovery.PathDirs(d.Getenv("PATH"), d.GOOS) {
 		if found := d.candidate(filepath.Join(dir, d.filename())); found != "" {
 			return found, nil
 		}
 	}
 	if d.GOOS == "darwin" {
-		for _, prefix := range []string{filepath.Join(string(filepath.Separator), "opt", "homebrew"), filepath.Join(string(filepath.Separator), "usr", "local")} {
-			if found := d.candidate(filepath.Join(prefix, "bin", "codex")); found != "" {
+		for _, dir := range bindiscovery.MacBinDirs() {
+			if found := d.candidate(filepath.Join(dir, "codex")); found != "" {
 				return found, nil
 			}
 		}
@@ -205,37 +198,25 @@ func (d discovery) npmRoots(home string) []string {
 	var roots []string
 	for _, key := range []string{"NPM_CONFIG_PREFIX", "npm_config_prefix"} {
 		if prefix := d.Getenv(key); filepath.IsAbs(prefix) {
-			if d.GOOS == "windows" {
-				roots = append(roots, filepath.Join(prefix, "node_modules"))
-			} else {
-				roots = append(roots, filepath.Join(prefix, "lib", "node_modules"))
-			}
+			roots = append(roots, bindiscovery.GlobalModules(prefix, d.GOOS))
 		}
 	}
-	root := string(filepath.Separator)
 	switch d.GOOS {
 	case "windows":
-		if appdata := d.Getenv("APPDATA"); filepath.IsAbs(appdata) {
-			roots = append(roots, filepath.Join(appdata, "npm", "node_modules"))
+		if appdata := bindiscovery.AppDataModules(d.Getenv); appdata != "" {
+			roots = append(roots, appdata)
 		}
 	case "linux":
-		roots = append(roots, filepath.Join(root, "usr", "lib", "node_modules"), filepath.Join(root, "usr", "local", "lib", "node_modules"))
+		usr := filepath.Join(string(filepath.Separator), "usr")
+		roots = append(roots, bindiscovery.GlobalModules(usr, d.GOOS), bindiscovery.GlobalModules(filepath.Join(usr, "local"), d.GOOS))
 		if home != "" {
-			roots = append(roots, filepath.Join(home, ".npm-global", "lib", "node_modules"))
+			roots = append(roots, bindiscovery.GlobalModules(filepath.Join(home, ".npm-global"), d.GOOS))
 		}
 	case "darwin":
-		roots = append(roots, filepath.Join(root, "usr", "local", "lib", "node_modules"), filepath.Join(root, "opt", "homebrew", "lib", "node_modules"))
+		roots = append(roots, bindiscovery.MacModules()...)
 	}
 	// npm under a Node version manager: not on the service's PATH (#411).
-	for _, prefix := range nodemanager.Prefixes(home, d.GOOS, d.Getenv, d.ReadDir, "@openai/codex") {
-		roots = append(roots, filepath.Join(prefix, "lib", "node_modules"))
-	}
-	return roots
-}
-
-type extensionCandidate struct {
-	path    string
-	version []uint64
+	return append(roots, bindiscovery.NodeManagerModules(home, d.GOOS, d.Getenv, d.ReadDir, "@openai/codex")...)
 }
 
 func extensionVersion(name string) []uint64 {
@@ -244,31 +225,7 @@ func extensionVersion(name string) []uint64 {
 		return nil
 	}
 	version, _, _ = strings.Cut(version, "-")
-	var numbers []uint64
-	for _, part := range strings.Split(version, ".") {
-		n, err := strconv.ParseUint(part, 10, 64)
-		if err != nil {
-			return nil
-		}
-		numbers = append(numbers, n)
-	}
-	return numbers
-}
-
-func newer(a, b []uint64) bool {
-	for i := 0; i < len(a) || i < len(b); i++ {
-		var av, bv uint64
-		if i < len(a) {
-			av = a[i]
-		}
-		if i < len(b) {
-			bv = b[i]
-		}
-		if av != bv {
-			return av > bv
-		}
-	}
-	return false
+	return bindiscovery.ParseVersion(version)
 }
 
 func (d discovery) extension(home string) string {
@@ -280,23 +237,10 @@ func (d discovery) extension(home string) string {
 	if d.GOOS == "darwin" {
 		platforms = []string{"macos-" + arch, "darwin-" + arch}
 	}
-	var candidates []extensionCandidate
-	for _, editor := range []string{".vscode", ".vscode-server", ".vscode-insiders", ".cursor", ".windsurf", ".vscode-oss"} {
-		dir := filepath.Join(home, editor, "extensions")
-		entries, err := d.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			if version := extensionVersion(entry.Name()); entry.IsDir() && version != nil {
-				candidates = append(candidates, extensionCandidate{filepath.Join(dir, entry.Name()), version})
-			}
-		}
-	}
-	sort.SliceStable(candidates, func(i, j int) bool { return newer(candidates[i].version, candidates[j].version) })
-	for _, candidate := range candidates {
+	editors := []string{".vscode", ".vscode-server", ".vscode-insiders", ".cursor", ".windsurf", ".vscode-oss"}
+	for _, dir := range bindiscovery.Extensions(home, editors, d.ReadDir, extensionVersion) {
 		for _, platform := range platforms {
-			path := filepath.Join(candidate.path, "bin", platform, d.filename())
+			path := filepath.Join(dir, "bin", platform, d.filename())
 			if d.nativeExecutable(path) {
 				return path
 			}

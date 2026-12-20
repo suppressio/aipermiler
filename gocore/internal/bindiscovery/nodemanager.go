@@ -1,5 +1,5 @@
-// Package nodemanager lists the npm global prefixes of the Node version managers
-// (nvm, fnm, volta, asdf, mise) in the user's home (#411).
+// The Node version managers (nvm, fnm, volta, asdf, mise) keep npm's global prefix
+// in the user's home (#411).
 //
 // The core's service runs with launchd's or systemd's PATH, never the user's shell
 // one, so a CLI installed with `npm i -g` under a version manager is not on it: the
@@ -7,22 +7,21 @@
 // is the folder that holds `lib/node_modules` (and `bin`) on macOS and Linux.
 // Windows is left out: the service starts from the user's Run key with the user's
 // own PATH, where npm's global folder already is.
-package nodemanager
+
+package bindiscovery
 
 import (
 	"os"
 	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
 )
 
-// Prefixes returns the npm global prefixes found under home, manager by manager
-// (nvm, fnm, volta, asdf, mise), newest Node version first within each one. pkg is
-// the npm package name (e.g. "@openai/codex"): volta installs each global package
-// in a prefix of its own. Folders that do not exist are skipped; a relative home or
+// NodeManagerPrefixes returns the npm global prefixes found under home, manager by
+// manager (nvm, fnm, volta, asdf, mise), newest Node version first within each one.
+// pkg is the npm package name (e.g. "@openai/codex"): volta installs each global
+// package in a prefix of its own. Folders that do not exist are skipped; a relative home or
 // manager variable gives nothing, so nothing is ever read from the current folder.
-func Prefixes(home, goos string, getenv func(string) string, readDir func(string) ([]os.DirEntry, error), pkg string) []string {
+func NodeManagerPrefixes(home, goos string, getenv func(string) string, readDir func(string) ([]os.DirEntry, error), pkg string) []string {
 	if goos == "windows" || !filepath.IsAbs(home) {
 		return nil
 	}
@@ -41,20 +40,13 @@ func Prefixes(home, goos string, getenv func(string) string, readDir func(string
 		if err != nil {
 			return
 		}
-		type found struct {
-			path    string
-			version []uint64
-		}
-		var list []found
+		var list []Versioned
 		for _, entry := range entries {
-			if version := parseVersion(entry.Name()); entry.IsDir() && version != nil {
-				list = append(list, found{filepath.Join(parent, entry.Name(), suffix), version})
+			if version := ParseVersion(strings.TrimPrefix(entry.Name(), "v")); entry.IsDir() && version != nil {
+				list = append(list, Versioned{filepath.Join(parent, entry.Name(), suffix), version})
 			}
 		}
-		sort.SliceStable(list, func(i, j int) bool { return newer(list[i].version, list[j].version) })
-		for _, f := range list {
-			out = append(out, f.path)
-		}
+		out = append(out, NewestFirst(list)...)
 	}
 
 	for _, nvm := range dir("NVM_DIR", filepath.Join(home, ".nvm")) {
@@ -82,33 +74,12 @@ func Prefixes(home, goos string, getenv func(string) string, readDir func(string
 	return out
 }
 
-// parseVersion reads "v22.12.0" or "22.12.0"; anything else (aliases such as "lts",
-// "default", symlinks named after them) is nil and skipped.
-func parseVersion(name string) []uint64 {
-	name = strings.TrimPrefix(name, "v")
-	var numbers []uint64
-	for _, part := range strings.Split(name, ".") {
-		n, err := strconv.ParseUint(part, 10, 64)
-		if err != nil {
-			return nil
-		}
-		numbers = append(numbers, n)
+// NodeManagerModules is NodeManagerPrefixes as npm global module folders, where
+// pkg is installed as <folder>/<pkg>.
+func NodeManagerModules(home, goos string, getenv func(string) string, readDir func(string) ([]os.DirEntry, error), pkg string) []string {
+	var out []string
+	for _, prefix := range NodeManagerPrefixes(home, goos, getenv, readDir, pkg) {
+		out = append(out, GlobalModules(prefix, goos))
 	}
-	return numbers
-}
-
-func newer(a, b []uint64) bool {
-	for i := 0; i < len(a) || i < len(b); i++ {
-		var av, bv uint64
-		if i < len(a) {
-			av = a[i]
-		}
-		if i < len(b) {
-			bv = b[i]
-		}
-		if av != bv {
-			return av > bv
-		}
-	}
-	return false
+	return out
 }

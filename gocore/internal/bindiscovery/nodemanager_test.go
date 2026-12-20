@@ -1,4 +1,4 @@
-package nodemanager_test
+package bindiscovery_test
 
 import (
 	"os"
@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/suppressio/aipermiler/gocore/internal/nodemanager"
+	"github.com/suppressio/aipermiler/gocore/internal/bindiscovery"
 )
 
 func mkdirs(t *testing.T, paths ...string) {
@@ -22,7 +22,7 @@ func env(values map[string]string) func(string) string {
 	return func(key string) string { return values[key] }
 }
 
-func TestPrefixesNewestFirstPerManager(t *testing.T) {
+func TestNodeManagerPrefixesNewestFirstPerManager(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	nvm := filepath.Join(home, ".nvm", "versions", "node")
@@ -35,7 +35,7 @@ func TestPrefixesNewestFirstPerManager(t *testing.T) {
 		filepath.Join(asdf, "20.10.0"),
 		filepath.Join(mise, "22.1.0"), filepath.Join(mise, "lts"),
 	)
-	got := nodemanager.Prefixes(home, "linux", env(nil), os.ReadDir, "@openai/codex")
+	got := bindiscovery.NodeManagerPrefixes(home, "linux", env(nil), os.ReadDir, "@openai/codex")
 	want := []string{
 		// Numeric, not lexical: 22.12 before 22.9, 20 before 9.
 		filepath.Join(nvm, "v22.12.0"), filepath.Join(nvm, "v22.9.0"), filepath.Join(nvm, "v20.18.1"), filepath.Join(nvm, "v9.11.2"),
@@ -44,11 +44,11 @@ func TestPrefixesNewestFirstPerManager(t *testing.T) {
 		filepath.Join(mise, "22.1.0"),
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Prefixes =\n%q\nwant\n%q", got, want)
+		t.Fatalf("NodeManagerPrefixes =\n%q\nwant\n%q", got, want)
 	}
 }
 
-func TestPrefixesHonourManagerVariables(t *testing.T) {
+func TestNodeManagerPrefixesHonourManagerVariables(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
@@ -66,7 +66,7 @@ func TestPrefixesHonourManagerVariables(t *testing.T) {
 		// The default folders are ignored when the variable points elsewhere.
 		filepath.Join(home, ".nvm", "versions", "node", "v18.0.0"),
 	)
-	got := nodemanager.Prefixes(home, "darwin", env(custom), os.ReadDir, "@openai/codex")
+	got := bindiscovery.NodeManagerPrefixes(home, "darwin", env(custom), os.ReadDir, "@openai/codex")
 	want := []string{
 		filepath.Join(custom["NVM_DIR"], "versions", "node", "v22.0.0"),
 		filepath.Join(custom["FNM_DIR"], "node-versions", "v22.0.0", "installation"),
@@ -74,34 +74,34 @@ func TestPrefixesHonourManagerVariables(t *testing.T) {
 		filepath.Join(custom["ASDF_DATA_DIR"], "installs", "nodejs", "22.0.0"),
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Prefixes =\n%q\nwant\n%q", got, want)
+		t.Fatalf("NodeManagerPrefixes =\n%q\nwant\n%q", got, want)
 	}
 }
 
-func TestPrefixesMacFnmFolder(t *testing.T) {
+func TestNodeManagerPrefixesMacFnmFolder(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	mac := filepath.Join(home, "Library", "Application Support", "fnm", "node-versions", "v22.0.0", "installation")
 	mkdirs(t, mac)
-	if got := nodemanager.Prefixes(home, "darwin", env(nil), os.ReadDir, "@anthropic-ai/claude-code"); !reflect.DeepEqual(got, []string{mac}) {
-		t.Fatalf("Prefixes = %q, want %q", got, mac)
+	if got := bindiscovery.NodeManagerPrefixes(home, "darwin", env(nil), os.ReadDir, "@anthropic-ai/claude-code"); !reflect.DeepEqual(got, []string{mac}) {
+		t.Fatalf("NodeManagerPrefixes = %q, want %q", got, mac)
 	}
-	if got := nodemanager.Prefixes(home, "linux", env(nil), os.ReadDir, "@anthropic-ai/claude-code"); len(got) != 0 {
-		t.Fatalf("linux Prefixes = %q, want none", got)
+	if got := bindiscovery.NodeManagerPrefixes(home, "linux", env(nil), os.ReadDir, "@anthropic-ai/claude-code"); len(got) != 0 {
+		t.Fatalf("linux NodeManagerPrefixes = %q, want none", got)
 	}
 }
 
-func TestPrefixesNothingOnWindowsOrWithoutHome(t *testing.T) {
+func TestNodeManagerPrefixesNothingOnWindowsOrWithoutHome(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	mkdirs(t, filepath.Join(home, ".nvm", "versions", "node", "v22.0.0"))
-	if got := nodemanager.Prefixes(home, "windows", env(nil), os.ReadDir, "@openai/codex"); len(got) != 0 {
-		t.Fatalf("windows Prefixes = %q, want none", got)
+	if got := bindiscovery.NodeManagerPrefixes(home, "windows", env(nil), os.ReadDir, "@openai/codex"); len(got) != 0 {
+		t.Fatalf("windows NodeManagerPrefixes = %q, want none", got)
 	}
-	if got := nodemanager.Prefixes("", "linux", env(nil), os.ReadDir, "@openai/codex"); len(got) != 0 {
-		t.Fatalf("no home: Prefixes = %q, want none", got)
+	if got := bindiscovery.NodeManagerPrefixes("", "linux", env(nil), os.ReadDir, "@openai/codex"); len(got) != 0 {
+		t.Fatalf("no home: NodeManagerPrefixes = %q, want none", got)
 	}
-	if got := nodemanager.Prefixes("relative", "linux", env(map[string]string{"NVM_DIR": "also-relative"}), os.ReadDir, "@openai/codex"); len(got) != 0 {
-		t.Fatalf("relative folders: Prefixes = %q, want none", got)
+	if got := bindiscovery.NodeManagerPrefixes("relative", "linux", env(map[string]string{"NVM_DIR": "also-relative"}), os.ReadDir, "@openai/codex"); len(got) != 0 {
+		t.Fatalf("relative folders: NodeManagerPrefixes = %q, want none", got)
 	}
 }
