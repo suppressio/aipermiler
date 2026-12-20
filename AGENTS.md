@@ -55,7 +55,7 @@ aipermiler/
 │   └── internal/                ← claude, codex, copilot, glm (provider adapters, registered in provider.Default()),
 │                                  pacing/ (quotaperiod, history, pace, outlook, advice, insights, snapshot), refresh/ (service loop
 │                                  and policy), service/ (lock, loopback API, api.json), autostart/, store/, secrets/ (keyring),
-│                                  insights/ (Claude Code session JSONL), usage/ (model and contract), nodemanager/, pathlist/, …
+│                                  insights/ (Claude Code session JSONL), usage/ (model and contract), bindiscovery/ (CLI binary discovery shared by codex and claude), pathlist/, …
 ├── types/index.ts, types/ipc.ts ← shared types and the IPC contract (runtime-free)
 ├── main.ts                      ← Electron main process: wiring only
 ├── preload.ts                   ← contextBridge renderer ↔ main

@@ -8,12 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
-	"strconv"
 	"strings"
 
-	"github.com/suppressio/aipermiler/gocore/internal/nodemanager"
-	"github.com/suppressio/aipermiler/gocore/internal/pathlist"
+	"github.com/suppressio/aipermiler/gocore/internal/bindiscovery"
 	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
 
@@ -116,9 +113,7 @@ func (d discovery) candidates() []string {
 			out = append(out, found)
 		}
 	}
-	for _, dir := range pathlist.Split(d.Getenv("PATH"), d.GOOS) {
-		// Never execute from an implicit current directory or a relative PATH entry:
-		// native rejects relative paths.
+	for _, dir := range bindiscovery.PathDirs(d.Getenv("PATH"), d.GOOS) {
 		add(filepath.Join(dir, d.filename()))
 		if d.GOOS == "windows" {
 			// An npm prefix in PATH holds only the claude.cmd shim; the native binary
@@ -138,8 +133,8 @@ func (d discovery) candidates() []string {
 		add(path)
 	}
 	// npm under a Node version manager: not on the service's PATH (#411).
-	for _, prefix := range nodemanager.Prefixes(home, d.GOOS, d.Getenv, d.ReadDir, "@anthropic-ai/claude-code") {
-		add(npmBinary(filepath.Join(prefix, "lib", "node_modules")))
+	for _, modules := range bindiscovery.NodeManagerModules(home, d.GOOS, d.Getenv, d.ReadDir, "@anthropic-ai/claude-code") {
+		add(npmBinary(modules))
 	}
 	if home != "" {
 		for _, path := range d.extensions(home) {
@@ -149,39 +144,34 @@ func (d discovery) candidates() []string {
 	return out
 }
 
-// fixedPrefixes are searched whatever PATH says: on macOS the launchd PATH of a GUI
-// app has neither /opt/homebrew/bin nor /usr/local/bin.
 // npmBinary is the native binary npm's postinstall links into the package.
 func npmBinary(modules string) string {
 	return filepath.Join(modules, "@anthropic-ai", "claude-code", "bin", "claude.exe")
 }
 
+// fixedPrefixes are searched whatever PATH says.
 func (d discovery) fixedPrefixes() []string {
-	root := string(filepath.Separator)
+	var out []string
 	switch d.GOOS {
 	case "windows":
-		var out []string
-		if appdata := d.Getenv("APPDATA"); filepath.IsAbs(appdata) {
-			out = append(out, npmBinary(filepath.Join(appdata, "npm", "node_modules")))
+		if appdata := bindiscovery.AppDataModules(d.Getenv); appdata != "" {
+			out = append(out, npmBinary(appdata))
 		}
 		if local := d.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) {
 			out = append(out, d.winget(filepath.Join(local, "Microsoft", "WinGet", "Packages"))...)
 		}
-		return out
 	case "darwin":
-		return []string{
-			filepath.Join(root, "opt", "homebrew", "bin", "claude"),
-			filepath.Join(root, "usr", "local", "bin", "claude"),
-			npmBinary(filepath.Join(root, "usr", "local", "lib", "node_modules")),
-			npmBinary(filepath.Join(root, "opt", "homebrew", "lib", "node_modules")),
+		for _, dir := range bindiscovery.MacBinDirs() {
+			out = append(out, filepath.Join(dir, "claude"))
+		}
+		for _, modules := range bindiscovery.MacModules() {
+			out = append(out, npmBinary(modules))
 		}
 	case "linux":
-		return []string{
-			npmBinary(filepath.Join(root, "usr", "local", "lib", "node_modules")),
-			npmBinary(filepath.Join(root, "usr", "lib", "node_modules")),
-		}
+		usr := filepath.Join(string(filepath.Separator), "usr")
+		out = append(out, npmBinary(bindiscovery.GlobalModules(filepath.Join(usr, "local"), d.GOOS)), npmBinary(bindiscovery.GlobalModules(usr, d.GOOS)))
 	}
-	return nil
+	return out
 }
 
 // winget lists claude.exe in the winget package folders (Anthropic.ClaudeCode_<source>).
@@ -197,11 +187,6 @@ func (d discovery) winget(packages string) []string {
 		}
 	}
 	return out
-}
-
-type extension struct {
-	path    string
-	version []uint64
 }
 
 // extensionPlatform is the suffix of the extension folder for the current OS and
@@ -226,31 +211,7 @@ func extensionVersion(name, platform string) []uint64 {
 	if !ok {
 		return nil
 	}
-	var numbers []uint64
-	for _, part := range strings.Split(version, ".") {
-		n, err := strconv.ParseUint(part, 10, 64)
-		if err != nil {
-			return nil
-		}
-		numbers = append(numbers, n)
-	}
-	return numbers
-}
-
-func newer(a, b []uint64) bool {
-	for i := 0; i < len(a) || i < len(b); i++ {
-		var av, bv uint64
-		if i < len(a) {
-			av = a[i]
-		}
-		if i < len(b) {
-			bv = b[i]
-		}
-		if av != bv {
-			return av > bv
-		}
-	}
-	return false
+	return bindiscovery.ParseVersion(version)
 }
 
 // extensions lists the bundled binaries of the VS Code-family extensions, newest
@@ -260,23 +221,11 @@ func (d discovery) extensions(home string) []string {
 	if platform == "" {
 		return nil
 	}
-	var found []extension
-	for _, editor := range []string{".vscode", ".vscode-insiders", ".cursor", ".windsurf", ".vscode-server"} {
-		dir := filepath.Join(home, editor, "extensions")
-		entries, err := d.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			if version := extensionVersion(entry.Name(), platform); entry.IsDir() && version != nil {
-				found = append(found, extension{filepath.Join(dir, entry.Name()), version})
-			}
-		}
-	}
-	sort.SliceStable(found, func(i, j int) bool { return newer(found[i].version, found[j].version) })
-	out := make([]string, 0, len(found))
-	for _, ext := range found {
-		out = append(out, filepath.Join(ext.path, "resources", "native-binary", d.filename()))
+	editors := []string{".vscode", ".vscode-insiders", ".cursor", ".windsurf", ".vscode-server"}
+	version := func(name string) []uint64 { return extensionVersion(name, platform) }
+	var out []string
+	for _, dir := range bindiscovery.Extensions(home, editors, d.ReadDir, version) {
+		out = append(out, filepath.Join(dir, "resources", "native-binary", d.filename()))
 	}
 	return out
 }
