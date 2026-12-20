@@ -386,7 +386,7 @@ func aggregate(data []*fileData, opts Options, win window) (*Result, error) {
 		sessions++
 		duration[d.session] = d.last.Sub(d.first)
 		// A session counts on the day it started, as `createdAt` did in TypeScript: lines
-		// written after midnight do not start the next day (budget.todayActivitySpan).
+		// written after midnight do not start the next day (pacing/pace.TodayActivity).
 		// No window check on the start, also as in TypeScript.
 		if !d.first.IsZero() {
 			day := win.day(d.first)

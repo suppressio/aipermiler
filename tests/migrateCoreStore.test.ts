@@ -69,7 +69,7 @@ test('decrypt reads an electron-store 8 file whose IV also passes the padding ch
 test('decrypt: plain JSON is read as conf does, an old createDecipher file is unsupported, a wrong key fails', async () => {
   const m = await load();
   assert.deepEqual(m.decrypt(Buffer.from('{"accounts":[]}'), APP_KEY), { accounts: [] });
-  // Fixed bytes, not random ones: random bytes with ':' at offset 16 (1 run in ~300) look
+  // Fixed bytes, not random ones: random bytes with ':' at offset 16 (1 run in 256) look
   // like the encrypted form and fail as DecryptError, which made this test flaky.
   assert.throws(() => m.decrypt(Buffer.alloc(64, 0x01), APP_KEY), m.UnsupportedFormatError);
   const data = fs.readFileSync(path.join(TESTDATA, 'iv-ascii.bin'));

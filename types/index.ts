@@ -64,13 +64,13 @@ export interface WorkScheduleDays {
 
 export interface WorkSchedule {
   // When false, pacing ignores `days` and treats every calendar day as a full
-  // working day (see budget.getDayUnit) — meant for a personal account, where limiting
+  // working day (see pacing/quotaperiod.WorkingUnitsBetween) — meant for a personal account, where limiting
   // to specific days/hours of the week makes no sense, unlike a company account (user
   // feedback).
   enabled: boolean;
   days: WorkScheduleDays;
   // Hours of a full working day: today's elapsed part is the span worked today, from
-  // the day's samples, over these hours (budget.todayActivitySpan/todayElapsedUnits),
+  // the day's samples, over these hours (pacing/pace.TodayActivity),
   // and the sustainable %/h is spread over remaining working hours.
   hoursPerDay: number;
 }
@@ -101,13 +101,13 @@ export interface DailyUsagePoint {
   accountId: AccountId;
   windowId: string;
   used: number;
-  // Consumption at the start of the day (see budget.updateDailyPoint). Missing on
+  // Consumption at the start of the day (see pacing/history.Record). Missing on
   // points recorded before it existed.
   dayStartUsed?: number;
   meta?: Record<string, unknown>;
 }
 
-/** Today's budget vs today's consumption, quota percentage points (budget.todayBudget). */
+/** Today's budget vs today's consumption, quota percentage points (pacing/outlook.TodayBudget). */
 export interface TodayBudget {
   budget: number;
   usedToday: number;
@@ -116,7 +116,7 @@ export interface TodayBudget {
 /**
  * The remaining quota spread over the working units from today on (perUnit, % per
  * full working day) next to the even share of the whole period (idealPerUnit) — see
- * budget.redistributedQuota.
+ * pacing/outlook.Redistribute.
  */
 export interface Redistribution {
   perUnit: number;
@@ -126,7 +126,7 @@ export interface Redistribution {
 
 /**
  * Raw sample with a precise timestamp (not a calendar date), used only by the
- * instant consumption gauge (see budget.instantaneousRate). Unlike DailyUsagePoint,
+ * instant consumption gauge (see pacing/pace.InstantPace). Unlike DailyUsagePoint,
  * every successful refresh appends a point here, while DailyUsagePoint keeps one value
  * per day (overwritten on every refresh).
  */
@@ -147,7 +147,7 @@ export interface EfficiencyRating {
   avgRatio: number;
 }
 
-/** Consumption of one day vs the ideal share — see budget.dailyDeltas. */
+/** Consumption of one day vs the ideal share — see pacing/advice.Deltas. */
 export interface DailyDelta {
   date: string;
   delta: number | null;
@@ -155,7 +155,7 @@ export interface DailyDelta {
 }
 
 /**
- * One slot of the daily chart — see budget.chartDays:
+ * One slot of the daily chart — see pacing/advice.Chart:
  * - `delta`: that day's consumption (null: no data, reset in between, or a day to come);
  * - `fullShare`: the even share of a full working day (100 / working units of the
  *   period), null without pacing or outside the current period; `dayUnit` (1/0.5/0) says how much of it is a working
@@ -177,30 +177,30 @@ export interface ChartDay {
   overBudget: boolean;
 }
 
-/** Daily consumption statistics — see budget.deltaStats. */
+/** Daily consumption statistics — see pacing/advice.Summarize. */
 export interface DeltaStats {
   peak: number | null;
   avg: number | null;
   streakUnderBudget: number | null;
 }
 
-/** Short verdict of a window — see budget.windowVerdict. */
+/** Short verdict of a window — see pacing/outlook.Judge. */
 export interface WindowVerdict {
   kind: 'exhausted' | 'at-risk' | 'behind' | 'on-track' | 'ahead' | 'no-pacing';
   autonomyWorkingDays?: number;
   projectedUsage?: number;
-  // From the redistribution (budget.windowVerdict), when the verdict rests on it.
+  // From the redistribution (pacing/outlook.Judge), when the verdict rests on it.
   perUnit?: number;
   idealPerUnit?: number;
   // At risk because the current pace (% per working day) is well above `perUnit`.
   pacePerUnit?: number;
-  // Rolling-hours windows: hours of autonomy at the instant pace (budget.hourlyOutlook).
+  // Rolling-hours windows: hours of autonomy at the instant pace (pacing/outlook.HourlyOutlook).
   autonomyHours?: number;
 }
 
 /**
  * A window of a few hours (rolling-hours) read in hours, not working days — see
- * budget.hourlyOutlook.
+ * pacing/outlook.HourlyOutlook.
  */
 export interface HourlyOutlook {
   hoursLeft: number;
@@ -210,7 +210,7 @@ export interface HourlyOutlook {
 }
 
 /**
- * Daily tip as data (see budget.generateDailyTip): a message key plus the
+ * Daily tip as data (see pacing/advice.PickTip): a message key plus the
  * numbers it states; the renderer renders it in the active language.
  */
 export interface DailyTip {
@@ -220,7 +220,7 @@ export interface DailyTip {
 }
 
 /**
- * Metrics computed for ONE quota window (see main.ts, computeWindowSnapshot).
+ * Metrics computed for ONE quota window (mapped from the core's snapshot by main/serviceSnapshot.ts).
  * An account can have several active windows at the same time (e.g. Claude: standard
  * limit + one-off extra credit) — the widget lists them separately instead of
  * flattening them to a single "critical window".
@@ -228,7 +228,7 @@ export interface DailyTip {
 export interface QuotaWindowSnapshot {
   window: QuotaWindow;
   dailyHistory: DailyUsagePoint[];
-  // Daily consumption vs budget (widget chart, budget.chartDays) and related statistics.
+  // Daily consumption vs budget (widget chart, pacing/advice.Chart) and related statistics.
   chart: ChartDay[];
   deltaStats: DeltaStats;
   verdict: WindowVerdict;
@@ -241,7 +241,7 @@ export interface QuotaWindowSnapshot {
   daysUntilReset: number | null;
   workingDaysUntilReset: number | null;
   estimatedAutonomyWorkingDays: number | null;
-  // Today's budget and consumption (budget.todayBudget), null without pacing.
+  // Today's budget and consumption (pacing/outlook.TodayBudget), null without pacing.
   todayBudget: TodayBudget | null;
   // Today's consumption well above today's budget (PACE_ALERT_RATIO, from the core's
   // snapshot): the pace notification.
@@ -251,18 +251,18 @@ export interface QuotaWindowSnapshot {
   underuse: PaceUnderuse | null;
   // 98 ≤ used < 100 (D-3.34): the last warning before the quota ends.
   almostOut: boolean;
-  // The remaining quota per working day vs the even share (budget.redistributedQuota),
+  // The remaining quota per working day vs the even share (pacing/outlook.Redistribute),
   // null without pacing or on rolling-hours windows. Drives the verdict.
   redistribution: Redistribution | null;
   // Rolling-hours windows only (null otherwise): the reading in hours that replaces the
-  // working-day metrics there (budget.hourlyOutlook).
+  // working-day metrics there (pacing/outlook.HourlyOutlook).
   hourly: HourlyOutlook | null;
   // Fewer than 2 working units elapsed in the period: projection and autonomy rest on
   // too little data and are shown as a preliminary estimate.
   preliminary: boolean;
   // Instant consumption (%/h, from recent samples) and sustainable hourly pace to
-  // reach exactly 100% at the reset — see budget.instantaneousRate /
-  // budget.sustainableHourlyRate.
+  // reach exactly 100% at the reset — see pacing/pace.InstantPace /
+  // pacing/pace.Target.
   instantRate: number | null;
   // The gauge's reference: the target T of D-3.13 from the core (never above the
   // ceiling, never rising because the reset is near, #72).
@@ -277,12 +277,12 @@ export interface QuotaWindowSnapshot {
   // The instant trend (D-3.28, the core's snapshot): the gauge arrows (#304). null when
   // it cannot be measured, also while the last read failed.
   trend: 'accelerating' | 'slowing-down' | 'steady' | null;
-  // Star efficiency rating over the last days (see budget.efficiencyRating).
+  // Star efficiency rating over the last days (see pacing/advice.Rate).
   efficiencyRating: EfficiencyRating | null;
   // "Tip of the day": derived from real facts about this window's data, never a
-  // generic sentence — see budget.generateDailyTip.
+  // generic sentence — see pacing/advice.PickTip.
   dailyTip: DailyTip;
-  // Only for the Claude account with local insights enabled (null otherwise) — see budget.tokenYield.
+  // Only for the Claude account with local insights enabled (null otherwise) — see pacing/insights.TokenYield.
   tokenYield: TokenYield | null;
 }
 
@@ -324,7 +324,7 @@ export interface LocalDailyTokens {
   highContextOutputTokens: number;
 }
 
-/** "Yield": output tokens per 1% of quota used — see budget.tokenYield. */
+/** "Yield": output tokens per 1% of quota used — see pacing/insights.TokenYield. */
 export interface TokenYield {
   tokensPerPercent: number;
   // % change of the yield between the second and the first half of the compared days (null when not computable).
@@ -332,7 +332,7 @@ export interface TokenYield {
   daysCompared: number;
 }
 
-/** Observed link between high-consumption days and large context — see budget.consumptionCause. */
+/** Observed link between high-consumption days and large context — see pacing/insights.ConsumptionCause. */
 export interface ConsumptionCause {
   highDaysHighContextPercent: number;
   lowDaysHighContextPercent: number;

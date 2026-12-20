@@ -279,7 +279,7 @@ func TestFirstSessionStartByDay(t *testing.T) {
 }
 
 // A session still writing after midnight did not start the next day: pacing would read
-// the working day as starting at 00:xx (budget.todayActivitySpan).
+// the working day as starting at 00:xx (pacing/pace.TodayActivity).
 func TestFirstSessionStartIgnoresLinesAfterMidnight(t *testing.T) {
 	t.Parallel()
 	tr := newTree(t)

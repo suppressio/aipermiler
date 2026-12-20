@@ -215,11 +215,11 @@ function formatPercent(value: number | null | undefined): string {
   return `${formatNumber(value, 1)}%`;
 }
 
-// Same as budget.NEGLIGIBLE_UTILIZATION (the renderer tsconfig is isolated).
+// Same as pacing/pace negligibleUtilization (the renderer tsconfig is isolated).
 const NEGLIGIBLE_UTILIZATION = 0.1;
 
 
-// Hours and minutes ("1 h 36 min"), for windows of a few hours (budget.hourlyOutlook).
+// Hours and minutes ("1 h 36 min"), for windows of a few hours (pacing/outlook.HourlyOutlook).
 function formatHours(hours: number): string {
   const totalMinutes = Math.max(0, Math.round(hours * 60));
   return t('unit.hoursMinutes', { h: Math.floor(totalMinutes / 60), m: totalMinutes % 60 });
@@ -244,7 +244,7 @@ function formatRate(value: number | null | undefined): string {
   return t('unit.ratePerHour', { n: formatNumber(value, 2) });
 }
 
-// Tip of the day: budget.generateDailyTip returns a key + numbers, the sentence
+// Tip of the day: pacing/advice.PickTip returns a key + numbers, the sentence
 // is composed here so it follows the active language without a refresh.
 function formatTip(tip: DailyTip, win: QuotaWindow, provider: ProviderId): string {
   const window = windowLabel(win, provider);
@@ -264,7 +264,7 @@ function formatTip(tip: DailyTip, win: QuotaWindow, provider: ProviderId): strin
 
 function formatVerdict(verdict: WindowVerdict, win: QuotaWindow): string {
   const moment = win.resetsAt ? formatResetMoment(win.resetsAt) : null;
-  // Verdicts resting on the redistribution (budget.windowVerdict) carry the quota per
+  // Verdicts resting on the redistribution (pacing/outlook.Judge) carry the quota per
   // working day left and the even share.
   const quota = verdict.perUnit !== undefined && verdict.idealPerUnit !== undefined
     ? { perUnit: formatPercent(verdict.perUnit), ideal: formatPercent(verdict.idealPerUnit) }
@@ -284,10 +284,10 @@ function formatVerdict(verdict: WindowVerdict, win: QuotaWindow): string {
   }
 }
 
-// Today's budget (budget.todayBudget): today's consumption against the share of the
+// Today's budget (pacing/outlook.TodayBudget): today's consumption against the share of the
 // quota today can use, with what is left or how far over. Red over budget, orange
 // near it (renderer/severity.ts todaySeverity). The hint also carries the remaining quota redistributed per
-// working day (budget.redistributedQuota), also on a non-working day.
+// working day (pacing/outlook.Redistribute), also on a non-working day.
 function renderTodayBudget(winSnap: QuotaWindowSnapshot | undefined): void {
   const valueEl = byId('metric-today', HTMLElement);
   const hintEl = byId('metric-today-hint', HTMLElement);
@@ -321,7 +321,7 @@ function renderTodayBudget(winSnap: QuotaWindowSnapshot | undefined): void {
 // --- Daily chart -------------------------------------------------------------------
 
 // "Daily consumption vs budget" chart (docs/EVOLUTION.md point 1), one slot per day from
-// winSnap.chart (budget.chartDays: the last 7 or 30 days, then 2 or 5 days to come):
+// winSnap.chart (pacing/advice.Chart: the last 7 or 30 days, then 2 or 5 days to come):
 // - wide bar: the consumption of THAT day (not the cumulative % of the provider
 //   dashboard), --warning above that day's budget; faint when there is no data;
 // - thin bar beside it: the even share of a full working day, coloured for the part
@@ -597,7 +597,7 @@ function renderConsistency(winSnap: QuotaWindowSnapshot | undefined, chartDays: 
 
 // --- Local insights (Claude Code sessions on this machine) ---------------------------
 
-// Yield (docs/EVOLUTION.md point 4, budget.tokenYield): tokens produced per 1% of quota
+// Yield (docs/EVOLUTION.md point 4, pacing/insights.TokenYield): tokens produced per 1% of quota
 // of the selected window, with the trend between the second and first half.
 function renderTokenYield(winSnap: QuotaWindowSnapshot | undefined): void {
   const valueEl = byId('local-insights-yield', HTMLElement);
@@ -744,7 +744,7 @@ function renderAccountTabs(snapshot: UsageSnapshot): void {
 
 // Quota windows of the active account (docs/EVOLUTION.md point 1), replacing tabs that
 // only lined up the provider's metrics: one row per window with a verdict computed
-// by the app (budget.windowVerdict), the critical one first. Clicking a row shows
+// by the app (pacing/outlook.Judge), the critical one first. Clicking a row shows
 // that window in the rest of the widget. Hidden when the account has one window.
 function renderWindowList(account: AccountSnapshot): void {
   const list = byId('window-list', HTMLElement);
@@ -830,7 +830,7 @@ function selectWindowSnapshot(account: AccountSnapshot): QuotaWindowSnapshot | u
 }
 
 // Projection, time to reset and autonomy. A window of a few hours (winSnap.hourly,
-// budget.hourlyOutlook) is read in hours, and the metrics that only make sense per
+// pacing/outlook.HourlyOutlook) is read in hours, and the metrics that only make sense per
 // working day (today's budget, efficiency, peak/average, streak) are hidden there
 // instead of showing "--" or "0 days".
 function setMetricVisible(id: string, visible: boolean): void {
@@ -983,7 +983,7 @@ function renderSnapshotContent(snapshot: UsageSnapshot): void {
   byId('chart-title').textContent = t('widget.chart.title', { days: chartDays });
   renderChart(winSnap);
 
-  // No tip section when there is nothing to add (budget.generateDailyTip: `none`).
+  // No tip section when there is nothing to add (pacing/advice.PickTip: `none`).
   const tip = winSnap?.dailyTip ?? null;
   setTipsVisible(tip === null || tip.key !== 'none');
   byId('tips-text').textContent = winSnap && win && tip
