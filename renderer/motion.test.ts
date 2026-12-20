@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAlarmPulse, motionState } from './motion.js';
+import { createAlarmPulse, motionState, pulseText } from './motion.js';
 
 test('motion policy: setting off keeps only refresh rotation; reduced motion and hidden windows stop everything', () => {
   assert.deepEqual(motionState(true, false, true), { effects: true, rotateRefresh: false });
@@ -44,4 +44,10 @@ test('alarm pulse: stopping clears both timers, including a pulse in progress; r
   pulse.setActive(false);
   context.mock.timers.tick(30000);
   assert.deepEqual(changes, [true, false]);
+});
+
+test('alarm pulse text: the bright copy shows the value, not the odometer strips mid-roll', () => {
+  assert.equal(pulseText({ dataset: { odometerValue: '92%' }, textContent: '92%0123456789' }), '92%');
+  assert.equal(pulseText({ dataset: {}, textContent: 'At risk' }), 'At risk');
+  assert.equal(pulseText({ dataset: {}, textContent: null }), '');
 });
