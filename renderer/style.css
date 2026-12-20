@@ -463,7 +463,8 @@ body.single-window.alarm:not(.compact) .current-label::before { content: "● ";
    in the pulse colour with its own glow, hidden from screen readers (the empty alternative text
    after "/"); both layers are painted once, then only their opacity changes. Dark skins: the copy goes towards white and the value fades towards the background
    for the darker beats. The light skin never goes white (it would vanish): the copy is the
-   darker tone. */
+   darker tone. A stale main value stays dimmed (opacity 0.45) and does not blink: the animation's
+   opacity would override its dimming. */
 body.alarm-pulse {
   --alarm-layer: color-mix(in srgb, var(--warning) 25%, white);
   --alarm-layer-glow: 0 0 10px var(--warning);
@@ -476,14 +477,14 @@ body.alarm-pulse.style-filled {
   --alarm-layer-pulse: alarm-pulse-dark;
   --alarm-value-pulse: none;
 }
-body.alarm-pulse #app .severity-warning:not(.window-row-bar > span),
+body.alarm-pulse #app .severity-warning:not(.window-row-bar > span, .stale),
 body.alarm-pulse .window-row.verdict-at-risk .window-row-verdict,
 body.alarm-pulse .window-row.verdict-exhausted .window-row-verdict,
 body.single-window.alarm.alarm-pulse:not(.compact) .current-label {
   position: relative;
   animation: var(--alarm-value-pulse) 1500ms ease-in-out;
 }
-body.alarm-pulse #app .severity-warning:not(.window-row-bar > span)::after,
+body.alarm-pulse #app .severity-warning:not(.window-row-bar > span, .stale)::after,
 body.alarm-pulse .window-row.verdict-at-risk .window-row-verdict::after,
 body.alarm-pulse .window-row.verdict-exhausted .window-row-verdict::after,
 body.single-window.alarm.alarm-pulse:not(.compact) .current-label::after {
