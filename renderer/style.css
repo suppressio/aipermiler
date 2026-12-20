@@ -444,7 +444,7 @@ body.compact.alarm .current-label[data-account]::before {
 }
 
 /* ---------- Optional window state animations ---------- */
-/* Alarm glow on the red values (#125): a static text-shadow painted once, plus a colour
+/* Alarm glow on the red values (#125): a static text-shadow painted once, plus a brightness
    blink every 10 s. Bars are clipped by their track, so only text glows. */
 #app .severity-warning:not(.window-row-bar > span),
 .window-row.verdict-at-risk .window-row-verdict,
@@ -457,29 +457,20 @@ body.single-window.alarm:not(.compact) .current-label {
   text-shadow: 0 0 6px color-mix(in srgb, var(--warning) 75%, transparent);
 }
 body.single-window.alarm:not(.compact) .current-label::before { content: "● "; }
-body.alarm-pulse #app .severity-warning:not(.window-row-bar > span),
+body.alarm-pulse #app .severity-warning:not(.window-row-bar > span, .stale),
 body.alarm-pulse .window-row.verdict-at-risk .window-row-verdict,
 body.alarm-pulse .window-row.verdict-exhausted .window-row-verdict,
 body.compact.alarm.alarm-pulse .current-label[data-account]::before,
 body.single-window.alarm.alarm-pulse:not(.compact) .current-label { animation: alarm-pulse 1500ms ease-in-out; }
-/* A colour blink (bright with a glow, then darker, three times) eased so it is softer than a hard
-   jump yet still a blink. Dark skins go towards white; the light skin never does (it would vanish on
-   white): full warning colour with a glow against a darker tone. Colour repaints only these few short
-   values for 1.5 s every 10 s, the one exception to opacity/transform. */
-body.alarm-pulse {
-  --alarm-bright: color-mix(in srgb, var(--warning) 25%, white);
-  --alarm-bright-glow: 0 0 10px var(--warning);
-  --alarm-dark: color-mix(in srgb, var(--warning) 60%, black);
-}
-body.alarm-pulse.style-filled {
-  --alarm-bright: var(--warning);
-  --alarm-bright-glow: 0 0 8px color-mix(in srgb, var(--warning) 85%, transparent);
-  --alarm-dark: color-mix(in srgb, var(--warning) 45%, black);
-}
+/* A brightness blink (dimmed, then back to full colour with its static glow, three times) eased so
+   it is softer than a hard jump yet still a blink. Only opacity changes, so the compositor fades the
+   already painted text: animating colour or text-shadow repainted it on every frame, in software
+   with the app's GPU compositing off (#447). Its opacity: 1 would override the dimming of a stale
+   value, so a stale value does not blink. */
 @keyframes alarm-pulse {
-  0%, 100% { color: var(--warning); }
-  15%, 45%, 75% { color: var(--alarm-bright); text-shadow: var(--alarm-bright-glow); }
-  30%, 60%, 90% { color: var(--alarm-dark); text-shadow: none; }
+  0%, 100% { opacity: 1; }
+  15%, 45%, 75% { opacity: 0.35; }
+  30%, 60%, 90% { opacity: 1; }
 }
 
 .odometer-digit {
