@@ -92,7 +92,7 @@ export const en = {
   'widget.insights.tokenCount': '{count} output tokens',
   'widget.insights.topTools': 'Most used tools',
 
-  // --- Tips (pacing/advice.PickTip keys) -----------------------------------
+  // --- Tips (pacing/advice.TipCandidates keys) -----------------------------
   'tips.autonomy': 'At the current pace {window} would last about {autonomyDays} working days, but {daysToReset} are left until renewal: you need a pace about {reductionPercent}% lower to make it.',
   'tips.unused': 'At this pace about {unusedPercent}% of {window} will go unused by the reset: there is room for longer sessions.',
   'tips.nearReset': '{days} days left until {window} renews and you are already at {utilization}%: consider consolidating the remaining requests before the reset.',

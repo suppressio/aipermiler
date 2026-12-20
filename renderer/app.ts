@@ -983,7 +983,7 @@ function renderSnapshotContent(snapshot: UsageSnapshot): void {
   byId('chart-title').textContent = t('widget.chart.title', { days: chartDays });
   renderChart(winSnap);
 
-  // No tip section when there is nothing to add (pacing/advice.PickTip: `none`).
+  // No tip section when there is nothing to add (no candidate from pacing/advice.TipCandidates).
   const tip = winSnap?.dailyTip ?? null;
   setTipsVisible(tip === null || tip.key !== 'none');
   byId('tips-text').textContent = winSnap && win && tip

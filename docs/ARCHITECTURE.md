@@ -208,7 +208,7 @@ Metrics panel *(since v0.6.7 every metric is computed by the Go core, `gocore/in
 - **Peak vs daily average** *(added; computed on daily deltas, `pacing/advice.Summarize`)* — to tell whether problems are concentrated on unusual days or spread out. *(Updated:)* shown from two completed days on.
 - **Streak under budget** *(added)* — consecutive working days within the ideal budget, as light positive reinforcement (consistent with "plain": just a number, no badges/flashy gamification). *(Updated:)* hidden while it is 0; a day breaks it when it went over its moving budget — the same days drawn red in the chart.
 - **Combined multi-service view** *(added, when both Claude and Copilot are active)* — an "overall health" indicator aggregating the most critical windows of the two services, for an overview before opening the details.
-- **Tip of the day** — requested. *(Implemented:)* derived from real data by `pacing/advice.PickTip` (the Go core) (explicit conditions on the computed metrics, never a generic sentence); *(updated:)* only tips that add an action or a cause — those restating the gauge, the projection or the redistributed quota were removed, and with no tip the section is hidden; `agents/advisor.ts` (Claude Sonnet, 24h cache as in `CLAUDE.md`) is still a stub.
+- **Tip of the day** — requested. *(Implemented:)* derived from real data by `pacing/advice.TipCandidates` (the Go core) (explicit conditions on the computed metrics, never a generic sentence); *(updated:)* only tips that add an action or a cause — those restating the gauge, the projection or the redistributed quota were removed, and with no tip the section is hidden; `agents/advisor.ts` (Claude Sonnet, 24h cache as in `CLAUDE.md`) is still a stub.
 
 ---
 
