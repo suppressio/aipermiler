@@ -2,7 +2,7 @@
   "name": "aipermiler",
   "productName": "AIpermiler",
   "desktopName": "com.suppressio.aipermiler.desktop",
-  "version": "0.7.1-beta",
+  "version": "0.7.2-beta",
   "description": "Desktop widget that monitors AI token usage (Claude, GitHub Copilot and Codex) and computes an optimal daily budget.",
   "main": "dist/main.js",
   "type": "commonjs",
