@@ -64,7 +64,7 @@ export interface WorkScheduleDays {
 
 export interface WorkSchedule {
   // When false, pacing ignores `days` and treats every calendar day as a full
-  // working day (see pacing/quotaperiod.WorkingUnitsBetween) — meant for a personal account, where limiting
+  // working day (see pacing/quotaperiod Schedule.DayUnit) — meant for a personal account, where limiting
   // to specific days/hours of the week makes no sense, unlike a company account (user
   // feedback).
   enabled: boolean;
@@ -210,7 +210,7 @@ export interface HourlyOutlook {
 }
 
 /**
- * Daily tip as data (see pacing/advice.PickTip): a message key plus the
+ * Daily tip as data (see pacing/advice.TipCandidates): a message key plus the
  * numbers it states; the renderer renders it in the active language.
  */
 export interface DailyTip {
@@ -262,7 +262,7 @@ export interface QuotaWindowSnapshot {
   preliminary: boolean;
   // Instant consumption (%/h, from recent samples) and sustainable hourly pace to
   // reach exactly 100% at the reset — see pacing/pace.InstantPace /
-  // pacing/pace.Target.
+  // pacing/pace.Ceiling.
   instantRate: number | null;
   // The gauge's reference: the target T of D-3.13 from the core (never above the
   // ceiling, never rising because the reset is near, #72).
@@ -280,7 +280,7 @@ export interface QuotaWindowSnapshot {
   // Star efficiency rating over the last days (see pacing/advice.Rate).
   efficiencyRating: EfficiencyRating | null;
   // "Tip of the day": derived from real facts about this window's data, never a
-  // generic sentence — see pacing/advice.PickTip.
+  // generic sentence — see pacing/advice.TipCandidates.
   dailyTip: DailyTip;
   // Only for the Claude account with local insights enabled (null otherwise) — see pacing/insights.TokenYield.
   tokenYield: TokenYield | null;

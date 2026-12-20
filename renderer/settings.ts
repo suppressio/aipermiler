@@ -519,7 +519,7 @@ function showFieldError(error: CoreSettingsFieldError): void {
 
 // When an account's work schedule is disabled (e.g. a personal account with no fixed
 // days/hours — user feedback), its day selectors and hours/day no longer affect pacing
-// (see pacing/quotaperiod.WorkingUnitsBetween): they are disabled instead of editable without effect.
+// (see pacing/quotaperiod Schedule.DayUnit): they are disabled instead of editable without effect.
 function applyScheduleLock(account: AccountConfig, detail: HTMLElement): void {
   const enabled = account.workSchedule.enabled;
   const summary = detail.querySelector<HTMLElement>('[data-role="schedule-summary"]');
