@@ -68,10 +68,15 @@ const state: RendererState = {
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const alarmPulse = createAlarmPulse((active) => {
-  // The pre-painted copy each red value blinks with (style.css, HYP#447).
-  if (active) for (const element of document.querySelectorAll<HTMLElement>(PULSE_TEXT_SELECTOR)) element.dataset.pulseText = pulseText(element);
+  if (active) copyPulseText();
   document.body.classList.toggle('alarm-pulse', active);
 });
+
+// The pre-painted copy each red value blinks with (style.css, HYP#447): at every pulse, and again
+// when a snapshot renders during one, so the copy never shows a value that has just changed.
+function copyPulseText(): void {
+  for (const element of document.querySelectorAll<HTMLElement>(PULSE_TEXT_SELECTOR)) element.dataset.pulseText = pulseText(element);
+}
 let alarmed = false;
 let refreshing = false;
 let valueContext: string | null = null;
@@ -890,6 +895,11 @@ function renderPeriodMetrics(winSnap: QuotaWindowSnapshot | undefined): void {
 // --- Main render ------------------------------------------------------------------
 
 function renderSnapshot(snapshot: UsageSnapshot): void {
+  renderSnapshotContent(snapshot);
+  if (document.body.classList.contains('alarm-pulse')) copyPulseText();
+}
+
+function renderSnapshotContent(snapshot: UsageSnapshot): void {
   if (state.view?.selection.view.mode !== 'manual') {
     const account = selectAccount(snapshot);
     const win = account ? selectWindowSnapshot(account) : undefined;

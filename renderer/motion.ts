@@ -33,7 +33,10 @@ export function createAlarmPulse(show: (active: boolean) => void): { setActive(a
 /** Elements whose text the alarm blink copies into a pre-painted layer (style.css, `data-pulse-text`). */
 export const PULSE_TEXT_SELECTOR = '#app .severity-warning, .window-row-verdict, .current-label';
 
-/** The text a pulse layer repeats: the odometer's final value, never its rolling strips. */
-export function pulseText(element: { dataset: { odometerValue?: string }; textContent: string | null }): string {
-  return element.dataset.odometerValue ?? element.textContent ?? '';
+/**
+ * The text a pulse layer repeats: only a plain-text element. An odometer mid-roll holds its digit
+ * strips as child elements, laid out unlike the final text: no copy then, the value only dims.
+ */
+export function pulseText(element: { childElementCount: number; textContent: string | null }): string {
+  return element.childElementCount === 0 ? element.textContent ?? '' : '';
 }
