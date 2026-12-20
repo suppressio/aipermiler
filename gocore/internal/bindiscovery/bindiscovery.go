@@ -52,8 +52,8 @@ type Versioned struct {
 	Version []uint64
 }
 
-// NewestFirst returns the paths, newest version first; equal versions keep the
-// order they were found in.
+// NewestFirst sorts list in place and returns its paths, newest version first;
+// equal versions keep the order they were found in.
 func NewestFirst(list []Versioned) []string {
 	sort.SliceStable(list, func(i, j int) bool { return Newer(list[i].Version, list[j].Version) })
 	out := make([]string, 0, len(list))

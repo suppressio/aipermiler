@@ -19,8 +19,9 @@ import (
 // NodeManagerPrefixes returns the npm global prefixes found under home, manager by
 // manager (nvm, fnm, volta, asdf, mise), newest Node version first within each one.
 // pkg is the npm package name (e.g. "@openai/codex"): volta installs each global
-// package in a prefix of its own. Folders that do not exist are skipped; a relative home or
-// manager variable gives nothing, so nothing is ever read from the current folder.
+// package in a prefix of its own. Folders that do not exist are skipped; a relative
+// home or manager variable gives nothing, so nothing is ever read from the current
+// folder.
 func NodeManagerPrefixes(home, goos string, getenv func(string) string, readDir func(string) ([]os.DirEntry, error), pkg string) []string {
 	if goos == "windows" || !filepath.IsAbs(home) {
 		return nil
