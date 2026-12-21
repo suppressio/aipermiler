@@ -1,7 +1,8 @@
 name: CI
 
-# Lint and tests on every PR and on every push to next, Linux only: the
-# cross-platform packaging matrix stays in build.yml (tags and manual runs).
+# Lint and tests on every PR and on every push to next, on Linux (plus the
+# insights Go tests on Windows and macOS): the cross-platform packaging matrix
+# stays in build.yml (tags and manual runs).
 # The go-checks job gates the Go core (gocore/) the same way. Every PR, not only
 # those to next: a stacked PR (based on the branch of the previous one) gets
 # its checks too, before the stack reaches next.
@@ -116,6 +117,33 @@ jobs:
 
       - name: go test
         run: go test ./...
+
+  # The insights tests on the real Windows and macOS file systems (HYP#469):
+  # sameFolder matches the probe folder case-insensitively there, after
+  # EvalSymlinks, and Root falls back to %USERPROFILE%\.claude on Windows.
+  # GOOS=windows go vet only compiles those branches. Hosted runners only (GIT-13).
+  go-test-insights:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: gocore
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: gocore/go.mod
+          cache-dependency-path: gocore/go.mod
+
+      # -v: the log shows each probe-folder case, and any one skipped for lack of symlinks.
+      - name: go test (insights)
+        run: go test -v ./internal/insights/
 
   # The Windows installer is a custom NSIS script (build/windows/installer.nsi, #374)
   # run by electron-builder: compile it on every PR, Dependabot's electron-builder

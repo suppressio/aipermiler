@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -266,6 +267,67 @@ func TestProbeFolderSkipped(t *testing.T) {
 	}
 }
 
+// The probe folder as the sessions and the settings can spell it, on the real file
+// system (CI runs this on Linux, Windows and macOS, HYP#469): a folder that differs only
+// in case is the same folder on Windows and macOS, not on Linux.
+func TestProbeFolderMatch(t *testing.T) {
+	t.Parallel()
+	caseInsensitive := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	base := t.TempDir()
+	probe := filepath.Join(base, "claude-probe")
+	if err := os.Mkdir(probe, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(base, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Claude Code records the real path; the temp folder may not be one (/var is a
+	// symlink to /private/var on macOS, an 8.3 short name on Windows).
+	resolved, err := filepath.EvalSymlinks(probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sep := string(filepath.Separator)
+	link := filepath.Join(base, "probe-link")
+	symlinkErr := os.Symlink(probe, link)
+	cases := []struct {
+		name, cwd, probe string
+		skipped          bool
+		needsSymlink     bool
+	}{
+		{name: "same path", cwd: probe, probe: probe, skipped: true},
+		{name: "trailing separator", cwd: probe + string(filepath.Separator), probe: probe, skipped: true},
+		{name: "unclean path", cwd: base + sep + "x" + sep + ".." + sep + "claude-probe", probe: probe, skipped: true},
+		{name: "real path against the probe setting", cwd: resolved, probe: probe, skipped: true},
+		{name: "probe setting as the real path", cwd: probe, probe: resolved, skipped: true},
+		{name: "only the case differs", cwd: strings.ToUpper(probe), probe: probe, skipped: caseInsensitive},
+		{name: "probe setting in another case", cwd: probe, probe: strings.ToUpper(probe), skipped: caseInsensitive},
+		{name: "symlinked session folder", cwd: link, probe: probe, skipped: true, needsSymlink: true},
+		{name: "symlinked probe setting", cwd: probe, probe: link, skipped: true, needsSymlink: true},
+		{name: "another folder", cwd: base, probe: probe, skipped: false},
+		{name: "a sibling with the probe as prefix", cwd: probe + "-other", probe: probe, skipped: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if c.needsSymlink && symlinkErr != nil {
+				t.Skipf("no symlink on this system: %v", symlinkErr)
+			}
+			tr := newTree(t)
+			tr.write("-probe/p1.jsonl", now, user(at(5), c.cwd), assistant(at(5), "rp", 777, 1, 0))
+			tr.write("-w/w1.jsonl", now, user(at(9), "/work"), assistant(at(9), "rw", 5, 1, 0))
+			res, err := tr.compute(c.probe, time.UTC)
+			if err != nil || res == nil {
+				t.Fatalf("%v %v", res, err)
+			}
+			if skipped := res.SessionsAnalyzed == 1 && res.TotalOutputTokens == 5; skipped != c.skipped {
+				t.Errorf("on %s: skipped = %v (sessions = %d, total = %d), want %v",
+					runtime.GOOS, skipped, res.SessionsAnalyzed, res.TotalOutputTokens, c.skipped)
+			}
+		})
+	}
+}
+
 func TestFirstSessionStartByDay(t *testing.T) {
 	t.Parallel()
 	tr := newTree(t)
@@ -404,6 +466,27 @@ func TestRoot(t *testing.T) {
 	}
 	if _, err := insights.Root(env(nil), func() (string, error) { return "", errors.New("no home") }); err == nil {
 		t.Error("want an error without a home folder")
+	}
+}
+
+// Root with the real environment and home lookup, as the CLI calls it: without
+// CLAUDE_CONFIG_DIR the folder is ~/.claude, %USERPROFILE%\.claude on Windows.
+func TestRootFromTheEnvironment(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "synthetic-user")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", home)
+	} else {
+		t.Setenv("HOME", home)
+	}
+	got, err := insights.Root(os.Getenv, os.UserHomeDir)
+	if err != nil || got != filepath.Join(home, ".claude") {
+		t.Errorf("root = %q, %v; want %q", got, err, filepath.Join(home, ".claude"))
+	}
+	custom := filepath.Join(t.TempDir(), "claude-config")
+	t.Setenv("CLAUDE_CONFIG_DIR", custom)
+	if got, err := insights.Root(os.Getenv, os.UserHomeDir); err != nil || got != custom {
+		t.Errorf("root = %q, %v; want %q", got, err, custom)
 	}
 }
 
