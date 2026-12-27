@@ -133,4 +133,6 @@ The app checks for new versions at startup and every 24 hours. When one is out i
 | macOS | `~/Library/Application Support/aipermiler/store.json` | `~/Library/Application Support/AIpermiler/` |
 | Linux | `~/.config/aipermiler/store.json` | `~/.config/AIpermiler/` |
 
+Next to `store.json`, the `pacing-log` folder keeps every usage read of the last 90 days (the history retention), to tune the pace warnings. It stays on this computer and can be deleted.
+
 On Linux, `~/.config` is `$XDG_CONFIG_HOME` when that is set. The Copilot token and the GLM key are not in these files: they are in the system keyring.

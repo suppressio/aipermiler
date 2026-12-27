@@ -3,11 +3,16 @@ package refresh_test
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/history"
+	"github.com/suppressio/aipermiler/gocore/internal/pacinglog"
 	"github.com/suppressio/aipermiler/gocore/internal/refresh"
 	"github.com/suppressio/aipermiler/gocore/internal/refresh/policy"
 	"github.com/suppressio/aipermiler/gocore/internal/store"
@@ -111,6 +116,7 @@ type harness struct {
 	clock  *fakeClock
 	fetch  *fakeFetcher
 	store  *store.Store
+	dir    string
 	loop   *refresh.Loop
 	cancel context.CancelFunc
 	done   chan error
@@ -130,9 +136,9 @@ func newHarness(t *testing.T, intervalMinutes int, accounts ...store.Account) *h
 	}); err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, clock: &fakeClock{now: start}, store: st, done: make(chan error, 1),
+	h := &harness{t: t, dir: dir, clock: &fakeClock{now: start}, store: st, done: make(chan error, 1),
 		fetch: &fakeFetcher{answer: func(context.Context, store.Account) (usage.Usage, error) { return window(10), nil }}}
-	h.loop = refresh.New(refresh.Config{Store: st, Fetcher: h.fetch, Clock: h.clock, Location: time.UTC})
+	h.loop = refresh.New(refresh.Config{Store: st, Fetcher: h.fetch, Clock: h.clock, Location: time.UTC, PacingLog: pacinglog.New(dir, "test", time.UTC)})
 	return h
 }
 
@@ -593,4 +599,53 @@ func TestChangedNeverServesTheDiscardedError(t *testing.T) {
 	}
 	close(block)
 	h.waitRead("c", 3)
+}
+
+// pacingLines are the lines of the pacing log of start's month, nil without a file.
+func (h *harness) pacingLines() []string {
+	h.t.Helper()
+	data, err := os.ReadFile(filepath.Join(h.dir, "pacing-log", start.Format("2006-01")+".jsonl"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+// #512: a good read is in the pacing log with the settings before it, a
+// failed one is not.
+func TestReadsGoToThePacingLog(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 30, claude("a"), claude("b"))
+	h.fetch.answer = func(_ context.Context, account store.Account) (usage.Usage, error) {
+		if account.ID == "b" {
+			return usage.Usage{}, errors.New("unreachable")
+		}
+		return window(42.5), nil
+	}
+	h.run()
+	got := h.pacingLines()
+	if len(got) != 2 || !strings.HasPrefix(got[0], `{"type":"settings",`) ||
+		!strings.HasPrefix(got[1], `{"type":"read",`) || !strings.Contains(got[1], `"account":"a"`) || !strings.Contains(got[1], `"used":42.5,`) {
+		t.Errorf("lines = %q; want the settings and a's read", got)
+	}
+}
+
+// A log that cannot be written leaves the read as good as without it.
+func TestPacingLogFailureKeepsTheRead(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, 30, claude("a"))
+	if err := os.WriteFile(filepath.Join(h.dir, "pacing-log"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.run()
+	account := h.store.Snapshot().Account("a")
+	if account.LastGood == nil || len(account.History["claude-5h"].DailyUsage) != 1 {
+		t.Errorf("account = %+v; want the read recorded", account)
+	}
+	if err := h.loop.LastError("a"); err != nil {
+		t.Errorf("last error = %v; want none", err)
+	}
 }

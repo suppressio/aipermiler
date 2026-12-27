@@ -13,6 +13,7 @@ import (
 	"github.com/suppressio/aipermiler/gocore/internal/buildinfo"
 	"github.com/suppressio/aipermiler/gocore/internal/config"
 	"github.com/suppressio/aipermiler/gocore/internal/insights"
+	"github.com/suppressio/aipermiler/gocore/internal/pacinglog"
 	"github.com/suppressio/aipermiler/gocore/internal/refresh"
 	"github.com/suppressio/aipermiler/gocore/internal/service"
 	"github.com/suppressio/aipermiler/gocore/internal/store"
@@ -52,14 +53,15 @@ func runServe(env Env, args []string, logger *slog.Logger) int {
 		return ExitProviderError
 	}
 	fetcher := refresh.CLIFetcher{Binary: self}
+	pacingLog := pacinglog.New(dir, buildinfo.Version, time.Local)
 	err = service.Run(ctx, service.Options{
 		Dir: dir, Version: buildinfo.Version, ContractVersion: usage.SchemaVersion, Logger: logger,
 		Loop: func(st *store.Store) service.Loop {
-			return refresh.New(refresh.Config{Store: st, Fetcher: fetcher, Logger: logger})
+			return refresh.New(refresh.Config{Store: st, Fetcher: fetcher, Logger: logger, PacingLog: pacingLog})
 		},
 		Raw:           fetcher.Raw,
 		Accounts:      fetcher,
-		LocalInsights: localInsights(env, logger),
+		LocalInsights: loggedInsights(localInsights(env, logger), pacingLog, logger),
 	})
 	switch {
 	case err == nil:
@@ -70,6 +72,20 @@ func runServe(env Env, args []string, logger *slog.Logger) int {
 	default:
 		_, _ = fmt.Fprintln(env.Stderr, oneLine(err.Error()))
 		return ExitProviderError
+	}
+}
+
+// loggedInsights records the closed days of each count in the pacing log
+// (#512): the count the snapshot asks for is the only one made.
+func loggedInsights(count service.LocalInsightsFunc, log *pacinglog.Log, logger *slog.Logger) service.LocalInsightsFunc {
+	return func(ctx context.Context, windowDays int, now time.Time) (*insights.Result, error) {
+		result, err := count(ctx, windowDays, now)
+		if err == nil {
+			if logErr := log.LocalDays(now, result); logErr != nil {
+				logger.Warn("Cannot write the pacing log", "error", logErr)
+			}
+		}
+		return result, err
 	}
 }
 

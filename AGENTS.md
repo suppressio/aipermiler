@@ -56,7 +56,8 @@ aipermiler/
 │                                  pacing/ (quotaperiod, history, pace, outlook, advice, insights, snapshot), refresh/ (service loop
 │                                  and policy), service/ (lock, loopback API, api.json), autostart/, store/, secrets/ (keyring),
 │                                  insights/ (Claude Code session JSONL), usage/ (model and contract),
-│                                  bindiscovery/ (binary discovery steps shared by codex and claude), pathlist/, …
+│                                  bindiscovery/ (binary discovery steps shared by codex and claude), pathlist/,
+│                                  pacinglog/ (monthly log of the pacing's inputs, write-only), …
 ├── types/index.ts, types/ipc.ts ← shared types and the IPC contract (runtime-free)
 ├── main.ts                      ← Electron main process: wiring only
 ├── preload.ts                   ← contextBridge renderer ↔ main
