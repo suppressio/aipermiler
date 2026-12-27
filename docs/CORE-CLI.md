@@ -426,15 +426,15 @@ The core registers itself with the operating system's own manager, for the curre
 ```json
 {"type":"settings","at":"2026-12-27T10:00:00+01:00","core":"0.7.3","notifications":"all","accounts":[{"id":"codex","provider":"codex","enabled":true,"renewalDay":1,"schedule":{"enabled":true,"days":[0,1,1,1,1,1,0],"hoursPerDay":8},"localInsights":false}]}
 {"type":"read","at":"2026-12-27T10:00:00+01:00","account":"codex","subscriptionRenewsAt":null,"windows":[{"id":"codex-7d","kind":"rolling-days","length":7,"unit":"percentage","used":29,"total":100,"resetsAt":"2026-12-30T21:00:00Z"}]}
-{"type":"days","at":"2026-12-27T10:00:05+01:00","windowDays":8,"days":[{"date":"2026-12-26","outputTokens":50000,"highContextOutputTokens":12000,"firstSession":"2026-12-26T08:00:00Z"}]}
+{"type":"days","at":"2026-12-27T10:00:05+01:00","from":"2026-12-20","days":[{"date":"2026-12-26","outputTokens":50000,"highContextOutputTokens":12000,"firstSession":"2026-12-26T08:00:00Z"}]}
 ```
 
   - `settings`: before the first read of a service run or of a file, and before the first read after a change.
   - `read`: every successful read, with the values the provider adapter gave (a missing one is `null`). A failed read writes nothing. Windows without a total are there too.
-  - `days`: with an account's local insights on, the closed days of the first count of each local day. The app's snapshot asks for the count, so there is none while the app is closed. A day can come again in a later line: the last one counts. A closed day of the last `windowDays` that is not listed had no output tokens.
+  - `days`: with an account's local insights on, the closed days of the first count of each local day. The app's snapshot asks for the count, so there is none while the app is closed. `from` is the first day counted whole: one from there to the day before the line that is not listed had no output tokens. A day can come again in a later line: the last one counts.
 - **Private data:** account ids, never labels, hosts, binary paths, tokens or session content. Removing an account leaves its lines until they expire.
 - **Retention:** `retentionDays`, like the history, by whole files: a month is deleted once all of it is older. Other files in the folder are not touched. Deleting the folder by hand is safe.
-- **Failures:** a write that fails is logged as a warning, once until a write works again, and never fails the read. A line cut by a crash or a full disk stays alone on its line: a reader skips it.
+- **Failures:** a write that fails is logged as a warning (for the reads, once until one works again) and never fails the read. A line cut by a crash or a full disk stays alone on its line: a reader skips it.
 
 ## Electron client
 
