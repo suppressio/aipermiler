@@ -141,7 +141,7 @@ With **Critical alerts** enabled (default), every other view that at the current
 | **Appearance** | language, window style (light, dark, transparent), chart range (7 or 30 days), refresh interval, accent colour, what the tray icon shows and its critical alerts, always on top, window animations (on by default) |
 | **Notifications** | pace notifications: **Off**, **Excess only** or **All** (default) |
 | **Service** | the AIpermiler service, which reads your accounts in the background: install it (it then starts when you log in, for your user only, no administrator rights), start, stop, uninstall, start at login on or off. While it is not running, a notice at the top offers Install or Start, and accounts become editable as soon as it runs. The AppImage cannot install it (it runs from a temporary folder): its Start runs the service only while the app is open; to have it at login install the `.deb` package or the core archive |
-| **Updates** | installed version, check now, automatic check; **User guide** opens the README on GitHub, in the interface language |
+| **Updates** | installed version, check now, automatic check; **User guide** opens this page on GitHub, in the interface language |
 | **Diagnostics** | automatic report of a provider format change; diagnostic report file |
 
 ### Window animations

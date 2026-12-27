@@ -24,9 +24,9 @@ export const RELEASES_API_URL = `https://api.github.com/repos/${REPO}/releases?p
 /** Every URL opened by the "Download" button must be under this prefix (see main.ts). */
 export const TRUSTED_DOWNLOAD_PREFIX = `https://github.com/${REPO}/`;
 
-/** The user guide (README) on GitHub, in the interface language (Settings → Guide). */
+/** The user guide (docs/USAGE.md) on GitHub, in the interface language (Settings → Guide). */
 export function guideUrl(locale: 'en' | 'it'): string {
-  return `${TRUSTED_DOWNLOAD_PREFIX}blob/main/${locale === 'it' ? 'README.it.md' : 'README.md'}`;
+  return `${TRUSTED_DOWNLOAD_PREFIX}blob/main/docs/${locale === 'it' ? 'USAGE.it.md' : 'USAGE.md'}`;
 }
 
 // The v0.7 migration guide (docs/UPGRADE-TO-0.7.md, #311): the Settings notice links it.
