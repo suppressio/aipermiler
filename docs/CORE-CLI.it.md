@@ -25,6 +25,8 @@ aipermiler-core help
 
 I comandi della CLI recuperano i dati su richiesta e terminano. L'unica eccezione è `serve` (vedi [Servizio](#servizio)): il processo sempre attivo di #31, che legge gli account con il suo refresh loop (#283) e serve gli stessi documenti di usage via HTTP, con `refresh` e `raw` (#248), legge e scrive le impostazioni (#284), esegue le azioni sull'account Copilot (#285), serve lo snapshot del pacing (#326) e lo storico per il report diagnostico (#339). #177 aggiunge il client TypeScript. Claude (#147), Codex (#148), Copilot (#149) e GLM (#390) sono registrati; `token` e `raw` sono di Copilot e GLM, `login` di Copilot (comandi per l'account, sotto). Un provider sconosciuto come `aipermiler-core usage nope` fallisce con exit 2, `Unknown provider: nope`. I test registrano un provider sintetico chiamato `fake`.
 
+Il binario dell'app non è una CLI (#503): `aipermiler --help`, `-h` e `--version` stampano un breve testo ed escono con 0 senza avviare l'app; ogni altro flag va a Electron e l'app parte come al solito.
+
 Mettere il provider prima dei suoi flag. Argomenti posizionali inattesi e flag sconosciuti sono errori di utilizzo.
 
 | Flag comune | Comportamento |

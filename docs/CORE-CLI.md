@@ -25,6 +25,8 @@ aipermiler-core help
 
 The CLI commands fetch on demand and exit. The one exception is `serve` (see [Service](#service)): the always-on process of #31, which reads the accounts on its own refresh loop (#283) and serves the same usage documents over HTTP, with `refresh` and `raw` (#248), reads and writes the settings (#284), runs the Copilot account actions (#285), serves the pacing snapshot (#326) and the history for the diagnostic report (#339). #177 adds the TypeScript client. Claude (#147), Codex (#148), Copilot (#149) and GLM (#390) are registered; `token` and `raw` are Copilot's and GLM's, `login` Copilot's (account commands below). An unknown provider such as `aipermiler-core usage nope` fails with exit 2, `Unknown provider: nope`. Tests register a synthetic provider named `fake`.
 
+The app's own binary is not a CLI (#503): `aipermiler --help`, `-h` and `--version` print a short text and exit 0 without starting the app; every other flag goes to Electron and the app starts as usual.
+
 Put the provider before its flags. Unexpected positional arguments and unknown flags are usage errors.
 
 | Common flag | Behavior |
