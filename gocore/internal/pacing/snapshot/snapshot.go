@@ -119,7 +119,7 @@ type WindowSnapshot struct {
 	// PacePercent is π (D-3.30), shown in place of the efficiency since HYP#67.
 	PacePercent    float64
 	HasPacePercent bool
-	// Baseline is today's x0 (§7).
+	// Baseline is today's x0 (§7), 0 after a reset during the day (D-3.35).
 	Baseline    float64
 	HasBaseline bool
 	// UsedToday is defined with a baseline (D-3.16).
@@ -215,9 +215,11 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	state := record(in, w, x)
 
 	today := startOfDay(now, loc)
+	var recorded float64 // the morning's baseline, also on a reset day
 	for _, point := range state.DailyUsage {
 		if point.Day.Equal(today) {
-			snap.Baseline, snap.HasBaseline = point.DayStartUsed, true
+			snap.Baseline, snap.HasBaseline = point.Baseline(), true
+			recorded = point.DayStartUsed
 		}
 	}
 	if snap.HasBaseline {
@@ -242,7 +244,8 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 
 	var baseline *float64
 	if snap.HasBaseline {
-		baseline = &snap.Baseline
+		// The day's first sample was read before a reset (D-3.35).
+		baseline = &recorded
 	}
 	var worked *float64
 	if span, ok := pace.TodayActivity(state.RecentSamples, baseline, set.FirstSession, now, loc); ok {
@@ -356,7 +359,7 @@ func withDaysOffWorked(schedule quotaperiod.Schedule, points []history.DailyPoin
 		if !day.Before(today) || day.Before(first) || schedule.Days[day.Weekday()] > 0 {
 			continue
 		}
-		if point.Used-point.DayStartUsed > dayOffActivity {
+		if point.Used-point.Baseline() > dayOffActivity {
 			hours[quotaperiod.DayKey(day, loc)] = 0
 		}
 	}

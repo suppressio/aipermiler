@@ -148,3 +148,47 @@ func assertState(t *testing.T, got, want history.State) {
 		}
 	}
 }
+
+// D-3.35 (#509): what marks a day as a reset day, between two reads of that day.
+func TestRecordMarksAResetDay(t *testing.T) {
+	t.Parallel()
+
+	day := time.Date(2026, time.October, 14, 0, 0, 0, 0, time.UTC)
+	hour := func(h int) time.Time { return day.Add(time.Duration(h) * time.Hour) }
+	cases := []struct {
+		name           string
+		previous, used float64
+		start          time.Time
+		want           bool
+	}{
+		{"new period, lower count", 9, 1, hour(22), true},
+		{"new period, count already higher", 6, 8, hour(22), true},
+		{"drop in the same period", 97, 6, day.AddDate(0, 0, -3), true},
+		{"drop with an unknown period", 97, 6, time.Time{}, true},
+		{"drop of 1 pp is noise", 40, 39, day.AddDate(0, 0, -3), false},
+		{"rise in the same period", 6, 8, day.AddDate(0, 0, -3), false},
+		{"period started before the previous read", 6, 8, hour(21), false},
+		// A provider may report an unused window as starting now at every read.
+		{"new period with nothing used before", 0, 0, hour(22), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			settings := history.Settings{Location: time.UTC, RetentionDays: 30, Period: history.PeriodInput{Start: tc.start}}
+			state := history.State{
+				DailyUsage:    []history.DailyPoint{{Day: day, Used: tc.previous, DayStartUsed: 5}},
+				RecentSamples: []history.Reading{{At: hour(21), Used: tc.previous}},
+			}
+			state = history.Record(state, history.Sample{At: hour(23), Used: tc.used, Fresh: true}, hour(23), settings)
+			if got := state.DailyUsage[0].Reset; got != tc.want {
+				t.Fatalf("reset = %v, want %v", got, tc.want)
+			}
+			last := hour(23).Add(30 * time.Minute)
+			state = history.Record(state, history.Sample{At: last, Used: tc.used + 1, Fresh: true}, last, settings)
+			if got := state.DailyUsage[0].Reset; got != tc.want {
+				t.Fatalf("reset after the next read = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

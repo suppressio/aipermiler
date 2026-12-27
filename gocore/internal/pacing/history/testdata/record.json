@@ -412,7 +412,7 @@
   },
   {
     "id": "E12",
-    "description": "a drop during an existing day does not replace its baseline",
+    "description": "a drop during an existing day marks the reset and does not replace its baseline",
     "location": "UTC",
     "retentionDays": 30,
     "state": {
@@ -440,7 +440,8 @@
             {
               "day": "2026-10-20T00:00:00Z",
               "used": 3.5,
-              "dayStartUsed": 60
+              "dayStartUsed": 60,
+              "reset": true
             }
           ],
           "recentSamples": [

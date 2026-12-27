@@ -71,7 +71,7 @@ func Chart(in ChartInput) []Slot {
 	}
 	baselines := make(map[string]float64, len(in.Points))
 	for _, point := range in.Points {
-		baselines[point.Day.Format(time.DateOnly)] = point.DayStartUsed
+		baselines[point.Day.Format(time.DateOnly)] = point.Baseline()
 	}
 
 	slots := make([]Slot, 0, in.PastDays+in.UpcomingDays)

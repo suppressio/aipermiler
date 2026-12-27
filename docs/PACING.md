@@ -56,7 +56,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 **D-2.7 Remaining working hours** `H = R × hoursPerDay`, also with the schedule disabled (every day is then a working day of `hoursPerDay` hours). Only where a window is read in hours (§3.9) `H = calendar hours to the reset`.
 
-**D-2.8 Day off with activity** (#438): a day off on which the quota was used weighs what was worked, like a working day: `u(d) = min(1, max(2 h, worked) / hoursPerDay)`, with *worked* the day's activity span (D-3.3). A day off without activity stays 0. It applies to every day-based window, billing cycles and rolling days, to today and to past days of the period (on a rolling-days window the part of the day after the window start, D-2.2). Only days already seen weigh: future days off stay 0. Of a past day only the daily delta is kept, not its samples: it counts as activity when it rose above 0.05 pp and its *worked* is taken as 0, so the 2 h floor applies. `N`, `E` and `R` grow together, so `E + R = N` (I-8) holds, and the even share, the ideal marker and the under-use threshold follow. With the schedule disabled every day is already 1.
+**D-2.8 Day off with activity** (#438): a day off on which the quota was used weighs what was worked, like a working day: `u(d) = min(1, max(2 h, worked) / hoursPerDay)`, with *worked* the day's activity span (D-3.3). A day off without activity stays 0. It applies to every day-based window, billing cycles and rolling days, to today and to past days of the period (on a rolling-days window the part of the day after the window start, D-2.2). Only days already seen weigh: future days off stay 0. Of a past day only the daily delta is kept, not its samples: it counts as activity when it rose above 0.05 pp (from 0 on a reset day, D-3.35) and its *worked* is taken as 0, so the 2 h floor applies. `N`, `E` and `R` grow together, so `E + R = N` (I-8) holds, and the even share, the ideal marker and the under-use threshold follow. With the schedule disabled every day is already 1.
 
 | # | Input | Expected |
 |---|---|---|
@@ -189,8 +189,9 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.7 Today's budget
 
-**D-3.15 Today's budget** `B = (100 − x₀) / U × u(today)` (pp) — what was left at the **start** of the day spread over the working units from today on, times today's unit. **Fixed for the whole day.** `x₀` is the day's baseline (§7). Undefined (null) without a baseline, on a day off, outside the period, or when `U = 0`. On a rolling-days window `u(today)` is only today's part inside the window, `Wᵣ(max(start, today), min(end, today + 1))` (D-2.2, #329), like `U`: on the first and the last, partial day `B` is the share of those hours, never more than what is left, and the chart shows the same budget for the day today and once it is past (D-3.23).
-**D-3.16 Used today** `used_today = x − x₀`, never negative; if the value fell by more than **1 pp** below the baseline a reset happened in the day and `used_today = x` (the new count). Both sides retain **full precision**: a live value needs no rounding before being compared with a stored one. Rounding happens only when the result is shown, in snapshot. A drop of up to 1 pp is noise (a provider falling back to an integer percent), not a reset.
+**D-3.15 Today's budget** `B = (100 − x₀) / U × u(today)` (pp) — what was left at the **start** of the day spread over the working units from today on, times today's unit. **Fixed for the whole day**, unless the window resets during it (D-3.35). `x₀` is the day's baseline (§7). Undefined (null) without a baseline, on a day off, outside the period, or when `U = 0`. On a rolling-days window `u(today)` is only today's part inside the window, `Wᵣ(max(start, today), min(end, today + 1))` (D-2.2, #329), like `U`: on the first and the last, partial day `B` is the share of those hours, never more than what is left, and the chart shows the same budget for the day today and once it is past (D-3.23).
+**D-3.16 Used today** `used_today = x − x₀`, never negative; if the value fell by more than **1 pp** below the baseline a reset happened in the day and `used_today = x` (the new count). After a reset recorded on the day (D-3.35) `x₀` is 0, so `used_today = x` also once the new count passes the old baseline. Both sides retain **full precision**: a live value needs no rounding before being compared with a stored one. Rounding happens only when the result is shown, in snapshot. A drop of up to 1 pp is noise (a provider falling back to an integer percent), not a reset.
+**D-3.35 Reset day** (#509): the window reset during the day when, between two fresh reads of the same day, a new period started or the value fell by more than **1 pp**; a previous read of 0 has nothing to reset. It is recorded on the day's point (§7) and holds for the rest of the day and once the day is past. The baseline set in the morning belongs to the old window, so from then on `x₀ = 0` in `B`, `used_today` and the day's budget in the chart, and the day's delta is null (D-3.21). It is the one case in which `B` changes during the day. The activity span (D-3.3) still compares the day's first sample with the recorded baseline: that sample was read before the reset.
 **D-3.17 Pace alert**: `used_today > 1.5 × B`, with `B > 0`.
 
 | # | Input | Expected |
@@ -206,6 +207,11 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | B-9 | S, Friday 10-30 17:00, x₀ = 58, x = 60 | B = 42 (U = 1), used_today = 2 |
 | B-10 | rolling `[Wed 10-14 23:00, Wed 10-21 23:00)`, schedule disabled, now Wed 10-21 10:00 (last, partial day), x₀ = 80, x = 100.5 | U = 23/24, u(today) = 23/24, B = 20 (not 20.87), used_today = 20.5, chart over |
 | B-11 | same window, now Wed 10-14 23:30 (first day, 1 h inside), x₀ = 0, x = 2 | U = 7, u(today) = 1/24, B = 0.60, used_today = 2, alert (2 > 0.89) |
+| B-12 | rolling `[Wed 10-14 22:00, Wed 10-21 22:00)`, schedule disabled, read at 21:00 with x = 9 (x₀ = 6), now Wed 10-14 23:00, x = 1 | reset day: x₀ = 0, B = 100 / 7 × 2/24 = 1.19 (not 1.12), used_today = 1 |
+| B-13 | as B-12 with x = 5 / x = 8 | used_today = 5 / 8 (not 0 / 2) |
+| B-14 | rolling `[Wed 10-14 01:00, Wed 10-21 01:00)`, read at 00:05 with x = 97 (x₀ = 97), now 10:00, x = 1 | reset day: B = 100 / 7 × 23/24 = 13.69 (not 0.41), no alert |
+| B-15 | rolling `[Wed 10-14 22:00, Wed 10-21 22:00)`, Tue 10-20: x₀ = 97, 10:00 x = 97, 12:00 x = 1, now 13:00 x = 6, same period (the provider gave the quota back early) | reset day: U = 1 + 22/24, B = 52.17 (not 1.57), used_today = 6 |
+| B-16 | as B-15 with 40.0 then 39.6 | not a reset day: x₀ = 40, B = 31.30, used_today = 0 |
 
 ### 3.8 Redistributed quota
 
@@ -264,7 +270,7 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 
 ### 3.11 Rating (consistency)
 
-**D-3.21 Daily delta** of a completed day: `x_end − x₀` of that day (pp), null when negative (reset in between, not attributable); the day's baseline when recorded, otherwise the previous day's last value. **Ideal share of the day** `s × u(day)`.
+**D-3.21 Daily delta** of a completed day: `x_end − x₀` of that day (pp), null on a reset day (D-3.35) or when negative (reset in between, not attributable); the day's baseline when recorded, otherwise the previous day's last value. **Ideal share of the day** `s × u(day)`.
 **D-3.22 Rating (consistency)**: over the last 7 or 30 completed days with an ideal share > 0 and a delta: per day the deviation from the share `e = min(1, |delta − share| / share)` (so a day without use and a day at twice the share both give 1: the rating is **symmetric**, it no longer rewards saving, HYP#67), `avg = mean(e)`, stars `5` if `avg ≤ 0.10`, `4` if `≤ 0.25`, `3` if `≤ 0.50`, `2` if `≤ 0.75`, else `1`. Days off are excluded. **No rating** (null) when there is no usable day, **no consumption at all** on the rated days, or the window is rolling hours or without pacing. Today is never rated.
 
 | # | Input | Expected |
@@ -281,7 +287,7 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 ### 3.12 Chart, peak/average, streak
 
 **D-3.23 Chart slots**: the last 7 or 30 days ending today and 2 or 5 days to come. Per slot: `delta` (past and today), `fullShare = s` (inside the period only), `dayUnit`, and the **moving budget**:
-- past day with a baseline `x₀(d)`: `(100 − x₀(d)) / W(d, end) × u(d)`;
+- past day with a baseline `x₀(d)`: `(100 − x₀(d)) / W(d, end) × u(d)`, with `x₀(d) = 0` on a reset day (D-3.35);
 - today: `B`;
 - future day: `q × u(d)`;
 - outside the period or without pacing: none.
@@ -309,6 +315,7 @@ Rolling-days rows (#329): window `[Wed 10-14 23:00, Wed 10-21 23:00)`, schedule 
 | C-15 | now Wed 10-21 (last, partial day), B = 20, delta 30 | budget 20, over |
 | C-16 | now Wed 10-21, Wed 10-14 (first day, 1 h inside) with x₀ = 0, delta 2 | u = 1/24, budget = 100 / 7 × 1/24 = 0.60, over |
 | C-17 | now Mon 10-19, q = 10 | Wed 10-21 ahead: q × 23/24 = 9.58; Thu 10-22: no budget, no share |
+| C-18 | window of B-12, now Thu 10-15, Wed 10-14 a reset day with x₀ = 6 that ended at 8 | budget 1.19, the same as on the day; delta null, never over |
 
 ### 3.13 Projection summary and "preliminary"
 
@@ -470,7 +477,7 @@ Each row says what the quantities are. "—" = undefined, the indicator is hidde
 | E9 | **Unknown period start** | billing cycle `periodLength = null`, resetsAt 10-27, x = 72 | days to reset 7; idx, proj, a, B, q, T, rating **—**; verdict no pacing; v shown without target; tip `nearReset` only within 2 days |
 | E10 | **Half day** | S, Friday `half`, 10:00, 4 h worked | e = min(0.5, 4/8) = 0.5; R drops accordingly |
 | E11 | **First day of history** | no history point | baseline: 0 if the period started today, else the current value (consumption before the first refresh is unknown) |
-| E12 | **Reset during the day** | x₀ = 60, now 3.5 | used_today = 3.5; the day's delta is null (not attributable) |
+| E12 | **Reset during the day** | S, x₀ = 60, now 3.5 | reset day (D-3.35): x₀ = 0, used_today = 3.5, B = 100 / 9 = 11.11 (not 4.44); the day's delta is null (not attributable), also if the new count ends the day above 60 |
 | E13 | **Day without a refresh** | app closed all of Tue, last stored value Mon 60, Wed first refresh 64 | Wed's baseline = Mon's last value (60), so Wed's delta is 4 and includes Tue's use; Tue has no point and no bar |
 | E14 | **Count window without total** | used 12, total null | utilization —, no pacing (days and working days to the reset and the chart stay), never picked as critical over one with a value |
 
@@ -499,7 +506,7 @@ What is persisted, who writes it, when, at what precision. Everything else in th
 
 | State | Content | Single writer | When | Precision | Read by |
 |---|---|---|---|---|---|
-| `history.dailyUsage` | per account and window and local day: `used` (last value of the day), `dayStartUsed` (baseline) | the refresh (`recordDailyUsage`) | the day's point on every **fresh** refresh; `dayStartUsed` set once when the point is created | full precision (exact) | deltas, chart, rating, recent pace, today's budget |
+| `history.dailyUsage` | per account and window and local day: `used` (last value of the day), `dayStartUsed` (baseline), `reset` (the window reset during the day, D-3.35; absent when not) | the refresh (`recordDailyUsage`) | the day's point on every **fresh** refresh; `dayStartUsed` set once when the point is created; `reset` set by the refresh that sees it, then never cleared | full precision (exact) | deltas, chart, rating, recent pace, today's budget |
 | `dayStartUsed` rule | previous day's last value if inside the period and not dropped by more than 1 pp; 0 if the period started after it or a reset happened; with no history 0 when the period started today, else the current value | `updateDailyPoint` (pure) through the same writer | at creation of the day's point | full precision (exact) | B, used_today, activity span |
 | `history.recentSamples` | timestamped `used` per account and window | the refresh (`recordRecentSample`) | only a **freshly fetched** value | full precision (exact) | instant pace and trend, activity span |
 | `history.lastGood` | last successful raw response per account | the fetch path | on a successful fetch | exact | shown as stale when a fetch fails |

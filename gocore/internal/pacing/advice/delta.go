@@ -12,7 +12,7 @@ import (
 type Delta struct {
 	Day time.Time
 	// Delta is Used - DayStartUsed in pp; HasDelta is false when the window was
-	// reset in between (negative, not attributable to that day's use, D-3.21).
+	// reset in between (not attributable to that day's use, D-3.21).
 	Delta    float64
 	HasDelta bool
 	// IdealShare is s * u(day) in pp; HasShare is false without pacing
@@ -28,9 +28,7 @@ func Deltas(points []history.DailyPoint, schedule quotaperiod.Schedule, totalUni
 	result := make([]Delta, 0, len(sorted))
 	for _, point := range sorted {
 		entry := Delta{Day: point.Day}
-		if raw := point.Used - point.DayStartUsed; raw >= 0 {
-			entry.Delta, entry.HasDelta = raw, true
-		}
+		entry.Delta, entry.HasDelta = point.Delta()
 		if totalUnits > 0 {
 			entry.IdealShare, entry.HasShare = schedule.DayUnit(point.Day, loc)*(100/totalUnits), true
 		}

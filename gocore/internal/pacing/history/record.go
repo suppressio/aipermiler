@@ -10,6 +10,28 @@ type DailyPoint struct {
 	Day          time.Time `json:"day"`
 	Used         float64   `json:"used"`
 	DayStartUsed float64   `json:"dayStartUsed"`
+	// Reset is true when the window reset during the day (D-3.35): DayStartUsed
+	// then belongs to the old window and Used to the new one.
+	Reset bool `json:"reset,omitempty"`
+}
+
+// Baseline is x0, what the current window had used at the start of the day: 0
+// on a reset day (D-3.35).
+func (p DailyPoint) Baseline() float64 {
+	if p.Reset {
+		return 0
+	}
+	return p.DayStartUsed
+}
+
+// Delta is the consumption of the day in pp (D-3.21). It is false on a reset
+// day and on a drop: what was used before the reset is not known.
+func (p DailyPoint) Delta() (float64, bool) {
+	delta := p.Used - p.DayStartUsed
+	if p.Reset || delta < 0 {
+		return 0, false
+	}
+	return delta, true
 }
 
 // Reading is one timestamped utilization, including fresh readings with no rise.
@@ -66,7 +88,8 @@ type Settings struct {
 // retained sample are accepted (the caller serializes calls with increasing
 // fetch timestamps: daily points carry no timestamp of their own); ignored
 // observations do not even prune state.
-// A day's baseline is set at creation and never changed, including on a reset.
+// A day's baseline is set at creation and never changed: a reset during the day
+// marks the point instead (DailyPoint.Reset).
 func Record(state State, sample Sample, now time.Time, settings Settings) State {
 	if !sample.Fresh {
 		return state
@@ -92,6 +115,7 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 	found := false
 	for _, point := range state.DailyUsage {
 		if point.Day.Equal(day) {
+			point.Reset = point.Reset || resetSince(point.Used, state.RecentSamples, sample, settings.Period.Start)
 			point.Used = sample.Used
 			found = true
 		}
@@ -113,6 +137,27 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 		next.RecentSamples = append(next.RecentSamples, Reading{At: sample.At, Used: sample.Used})
 	}
 	return next
+}
+
+// resetSince reports whether the window reset between the day's previous read,
+// which left used, and sample (D-3.35): the value dropped, or a new period
+// started in between, which shows also when the new count is already higher.
+// With nothing used before there is nothing to reset: a provider may report an
+// unused window as starting at every read.
+func resetSince(used float64, samples []Reading, sample Sample, periodStart time.Time) bool {
+	if used <= 0 {
+		return false
+	}
+	if used-sample.Used > resetThreshold+thresholdTolerance {
+		return true
+	}
+	var previousAt time.Time
+	for _, previous := range samples {
+		if previous.At.After(previousAt) {
+			previousAt = previous.At
+		}
+	}
+	return !previousAt.IsZero() && previousAt.Before(periodStart) && !periodStart.After(sample.At)
 }
 
 func baseline(sample Sample, day time.Time, settings Settings) float64 {
