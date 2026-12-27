@@ -9,6 +9,7 @@ import (
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/history"
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
+	"github.com/suppressio/aipermiler/gocore/internal/pacinglog"
 	"github.com/suppressio/aipermiler/gocore/internal/refresh/policy"
 	"github.com/suppressio/aipermiler/gocore/internal/store"
 	"github.com/suppressio/aipermiler/gocore/internal/usage"
@@ -58,6 +59,9 @@ type Config struct {
 	Clock    Clock          // nil means the real clock
 	Location *time.Location // the local calendar of the history; nil means time.Local
 	Logger   *slog.Logger
+	// PacingLog records every good read for the tuning of the pacing (#512);
+	// nil records nothing.
+	PacingLog *pacinglog.Log
 }
 
 // Loop reads the enabled accounts at start, then at the interval of the
@@ -85,6 +89,9 @@ type Loop struct {
 	// Owned by Run's goroutine.
 	states map[string]trackedState
 	rose   bool
+	// logFailing is true from a failed write of the pacing log to the next good
+	// one: a full disk is reported once, not at every read.
+	logFailing bool
 }
 
 // trackedState is an account's policy state and the generation it was read
@@ -379,6 +386,7 @@ func (l *Loop) run(ctx context.Context, mode policy.Mode, unreadOnly bool) {
 // started (Changed) gets nothing: errAccountGone.
 func (l *Loop) record(read store.Account, values usage.Usage, at time.Time) (bool, error) {
 	rose := false
+	var committed store.State
 	err := l.cfg.Store.Update(func(s *store.State) error {
 		account := s.Account(read.ID)
 		if account == nil || !account.Enabled || !account.ReadsLike(read) {
@@ -397,6 +405,7 @@ func (l *Loop) record(read store.Account, values usage.Usage, at time.Time) (boo
 			}
 			account.Record(w.ID, history.Sample{At: at, Used: used, Fresh: true}, at, l.historySettings(*s, *account, w, values, at))
 		}
+		committed = *s
 		return nil
 	})
 	if errors.Is(err, store.ErrNotSynced) {
@@ -404,7 +413,20 @@ func (l *Loop) record(read store.Account, values usage.Usage, at time.Time) (boo
 		l.cfg.Logger.Warn("Store change saved but not synced to disk", "error", err)
 		err = nil
 	}
+	if err == nil {
+		l.logRead(at, committed, read.ID, values)
+	}
 	return rose && err == nil, err
+}
+
+// logRead adds the read to the pacing log. The log is only for a later
+// analysis: a failure is reported and changes nothing of the read.
+func (l *Loop) logRead(at time.Time, state store.State, account string, values usage.Usage) {
+	err := l.cfg.PacingLog.Read(at, state, account, values)
+	if err != nil && !l.logFailing {
+		l.cfg.Logger.Warn("Cannot write the pacing log", "error", err)
+	}
+	l.logFailing = err != nil
 }
 
 // utilization is the window's value in percentage points (D-3.1), the same
