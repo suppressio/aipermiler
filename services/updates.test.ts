@@ -135,9 +135,9 @@ test('fetchLatestUpdate: HTTP error or unexpected response → explicit error', 
   await assert.rejects(fetchLatestUpdate('0.2.1-beta', { platform: 'linux', arch: 'x64', isAppImage: true }), /not a list/);
 });
 
-test('guideUrl: the README of the repository in the interface language', () => {
-  assert.equal(guideUrl('en'), 'https://github.com/suppressio/aipermiler/blob/main/README.md');
-  assert.equal(guideUrl('it'), 'https://github.com/suppressio/aipermiler/blob/main/README.it.md');
+test('guideUrl: the usage guide of the repository in the interface language (#499)', () => {
+  assert.equal(guideUrl('en'), 'https://github.com/suppressio/aipermiler/blob/main/docs/USAGE.md');
+  assert.equal(guideUrl('it'), 'https://github.com/suppressio/aipermiler/blob/main/docs/USAGE.it.md');
   assert.ok(guideUrl('it').startsWith(TRUSTED_DOWNLOAD_PREFIX));
 });
 

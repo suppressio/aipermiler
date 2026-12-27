@@ -72,7 +72,7 @@ const bridge: AipermilerBridge = {
   checkForUpdates: () => invoke('updates:check'),
   downloadUpdate: () => invoke('updates:download'),
   openReleaseNotes: () => invoke('updates:openReleaseNotes'),
-  // Opens the user guide (README on GitHub) in the browser; the URL is fixed in main.
+  // Opens the user guide (docs/USAGE.md on GitHub) in the browser; the URL is fixed in main.
   openGuide: () => invoke('app:openGuide'),
 };
 

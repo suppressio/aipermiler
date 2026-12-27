@@ -141,7 +141,7 @@ Con **Avvisi critici** attivo (predefinito), ogni altra vista che al ritmo attua
 | **Aspetto** | lingua, stile della finestra (chiaro, scuro, trasparente), intervallo del grafico (7 o 30 giorni), intervallo di aggiornamento, colore d'accento, cosa mostra l'icona del tray e i suoi avvisi critici, sempre in primo piano, animazioni della finestra (attive di default) |
 | **Notifiche** | notifiche sul ritmo: **Off**, **Solo eccesso** o **Tutte** (predefinito) |
 | **Servizio** | il servizio di AIpermiler, che legge i tuoi account in background: installarlo (poi parte quando accedi, solo per il tuo utente, senza diritti di amministratore), avviarlo, fermarlo, disinstallarlo, avvio all'accesso sì o no. Finché non è avviato, un avviso in alto offre Installa o Avvia, e gli account diventano modificabili appena parte. L'AppImage non può installarlo (gira da una cartella temporanea): il suo Avvia fa girare il servizio solo finché l'app è aperta; per averlo all'accesso installa il pacchetto `.deb` o l'archivio del core |
-| **Aggiornamenti** | versione installata, controllo manuale e automatico; **Guida** apre il README su GitHub, nella lingua dell'interfaccia |
+| **Aggiornamenti** | versione installata, controllo manuale e automatico; **Guida** apre questa pagina su GitHub, nella lingua dell'interfaccia |
 | **Diagnostica** | segnalazione automatica di un cambio di formato del provider; file di report di diagnosi |
 
 ### Animazioni della finestra

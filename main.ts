@@ -1222,7 +1222,7 @@ function registerIpcHandlers(): void {
   };
   handle('updates:download', () => openTrustedUpdateUrl((a) => a.downloadUrl));
   handle('updates:openReleaseNotes', () => openTrustedUpdateUrl((a) => a.releaseUrl));
-  // The user guide (README on GitHub) in the interface language; fixed URL.
+  // The user guide (docs/USAGE.md on GitHub) in the interface language; fixed URL.
   handle('app:openGuide', () => shell.openExternal(guideUrl(getLocale())));
 
   // Manual diagnostic report (Settings → Diagnostics, diagnostics/report.ts): after an

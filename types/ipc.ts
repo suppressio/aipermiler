@@ -136,7 +136,7 @@ export interface IpcInvokeChannels {
   'updates:check': { args: []; result: UpdateSettings };
   'updates:download': { args: []; result: NoResult };
   'updates:openReleaseNotes': { args: []; result: NoResult };
-  // Opens the user guide (README on GitHub) in the browser; the URL is fixed in main.
+  // Opens the user guide (docs/USAGE.md on GitHub) in the browser; the URL is fixed in main.
   'app:openGuide': { args: []; result: NoResult };
 }
 
