@@ -50,6 +50,6 @@ test('style.css: the trend arrows are always shown and move only with the animat
   for (const { selector, body } of rules) {
     assert.doesNotMatch(body, /display:\s*none|visibility:\s*hidden/, `${selector} hides the arrows`);
   }
-  const moving = rules.filter(({ body }) => /animation:/.test(body));
+  const moving = rules.filter(({ body }) => /animation:(?!\s*none)/.test(body));
   assert.deepEqual(moving.map(({ selector }) => selector), ['.motion-effects .gauge-flow']);
 });
