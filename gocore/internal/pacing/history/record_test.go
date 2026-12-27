@@ -137,7 +137,7 @@ func assertState(t *testing.T, got, want history.State) {
 	}
 	for i, point := range got.DailyUsage {
 		other := want.DailyUsage[i]
-		if !point.Day.Equal(other.Day) || point.Used != other.Used || point.DayStartUsed != other.DayStartUsed {
+		if !point.Day.Equal(other.Day) || point.Used != other.Used || point.DayStartUsed != other.DayStartUsed || point.Reset != other.Reset {
 			t.Fatalf("daily point %d: got %+v; want %+v", i, point, other)
 		}
 	}

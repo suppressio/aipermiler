@@ -33,6 +33,7 @@ type historyDailyDoc struct {
 	Day          string  `json:"day"`
 	Used         float64 `json:"used"`
 	DayStartUsed float64 `json:"dayStartUsed"`
+	Reset        bool    `json:"reset,omitempty"`
 }
 
 type historySampleDoc struct {
@@ -96,7 +97,7 @@ func historyWindow(id string, state history.State, cutoff, today time.Time, loc 
 	doc := historyWindowDoc{ID: id, Daily: []historyDailyDoc{}, SamplesToday: []historySampleDoc{}}
 	for _, p := range state.DailyUsage {
 		if !p.Day.Before(cutoff) {
-			doc.Daily = append(doc.Daily, historyDailyDoc{Day: p.Day.In(loc).Format(time.DateOnly), Used: p.Used, DayStartUsed: p.DayStartUsed})
+			doc.Daily = append(doc.Daily, historyDailyDoc{Day: p.Day.In(loc).Format(time.DateOnly), Used: p.Used, DayStartUsed: p.DayStartUsed, Reset: p.Reset})
 		}
 	}
 	tomorrow := today.AddDate(0, 0, 1)

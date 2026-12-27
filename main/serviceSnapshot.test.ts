@@ -350,6 +350,8 @@ test('history fixture: daily points and today\'s samples per window', () => {
   assert.equal(five.id, 'five-hour');
   assert.deepEqual(at(five.daily, 0), { day: '2026-11-04', used: 30, dayStartUsed: 10 });
   assert.deepEqual(at(five.samplesToday, 0), { at: '2026-11-04T13:40:00Z', used: 18 });
+  const reset = parseServiceHistory(200, fixture('service/history').replace('"dayStartUsed":10}', '"dayStartUsed":10,"reset":true}'), 'fake');
+  assert.deepEqual(at(at(reset.windows, 0).daily, 0), { day: '2026-11-04', used: 30, dayStartUsed: 10, reset: true });
   assert.equal(unusableReason(() => parseServiceHistory(200, fixture('service/history').replace('"provider":"fake"', '"provider":"codex"'), 'fake')), 'malformed');
   assert.equal(unusableReason(() => parseServiceHistory(404, fixture('error-usage'), 'fake')), 'unknown_account');
   assert.equal(unusableReason(() => parseServiceHistory(500, '', 'fake')), 'failed');

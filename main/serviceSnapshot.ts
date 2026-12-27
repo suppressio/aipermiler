@@ -484,7 +484,7 @@ export function lastGoodView(snapshot: UsageSnapshot | null): NonNullable<Histor
 
 export interface ServiceHistory {
   days: number;
-  windows: { id: string; daily: { day: string; used: number; dayStartUsed: number | null }[]; samplesToday: { at: string; used: number }[] }[];
+  windows: { id: string; daily: { day: string; used: number; dayStartUsed: number | null; reset?: true }[]; samplesToday: { at: string; used: number }[] }[];
 }
 
 /** `GET /accounts/{id}/history`: 200 is the history; anything else means no usable service. */
@@ -505,7 +505,7 @@ export function parseServiceHistory(status: number, body: string, provider: stri
           id: str(w.id, `${at}.id`),
           daily: list(w.daily, `${at}.daily`).map((p, j) => {
             const d = record(p, `${at}.daily[${String(j)}]`);
-            return { day: str(d.day, `${at}.daily.day`), used: num(d.used, `${at}.daily.used`), dayStartUsed: d.dayStartUsed === undefined ? null : numOrNull(d.dayStartUsed, `${at}.daily.dayStartUsed`) };
+            return { day: str(d.day, `${at}.daily.day`), used: num(d.used, `${at}.daily.used`), dayStartUsed: d.dayStartUsed === undefined ? null : numOrNull(d.dayStartUsed, `${at}.daily.dayStartUsed`), ...(d.reset === true ? { reset: true as const } : {}) };
           }),
           samplesToday: list(w.samplesToday, `${at}.samplesToday`).map((p, j) => {
             const s = record(p, `${at}.samplesToday[${String(j)}]`);

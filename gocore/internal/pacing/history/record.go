@@ -143,7 +143,9 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 // which left used, and sample (D-3.35): the value dropped, or a new period
 // started in between, which shows also when the new count is already higher.
 // With nothing used before there is nothing to reset: a provider may report an
-// unused window as starting at every read.
+// unused window as starting at every read. While a window is in use the adapter
+// must report the provider's own reset time: one derived from the read's time
+// would look like a new period at every read.
 func resetSince(used float64, samples []Reading, sample Sample, periodStart time.Time) bool {
 	if used <= 0 {
 		return false
