@@ -150,6 +150,7 @@ Computed by the Go core (`gocore/internal/pacing`), specified in `docs/PACING.md
 - Level **Off / Excess only / All** (default All), a core setting (`notifications` in `store.json`).
 - Over-use: a window of the snapshot has `overuse` (projection ≥ 115, steps of 10, with the run-out day or time): a higher step than the last one notified, at most once a day on day-based windows, every step on rolling-hours ones. Almost out (Excess only and All): `almostOut` (98 ≤ used < 100), once per window and period. Under-use (All only): `underuse` (three quarters of the period gone, projection < 80), once per window and period. `main/paceNotices.ts` decides, with `store.meta.paceNotices` (per account, window and reset).
 - Today's pace: a window has `paceAlert` (today's consumption above 1.5× today's budget), at most once per day per account (`store.meta.notifiedToday`); not at level Off.
+- Every pace notification shown is recorded by `main/noticeLog.ts` (`pace-notices.jsonl` in userData), for the tuning of the constants.
 - The tray's critical alert follows the over-use; today's used/budget turns orange at a fixed 80% of the budget.
 
 ### Auto-refresh

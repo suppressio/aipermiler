@@ -37,6 +37,7 @@ import os from 'os';
 import { writeFile } from 'fs/promises';
 import { formatDay, formatNumber, formatTime, getLocale, resolveLocale, setLocale, t } from './main/i18n/index';
 import { paceNotices, type NoticeWindow, type PaceNotice } from './main/paceNotices';
+import { recordNotice, type LoggedNotice } from './main/noticeLog';
 import { windowLabel } from './main/windowLabel';
 import { randomUUID } from 'crypto';
 import {
@@ -477,8 +478,22 @@ function maybeNotifyPaceNotices(snapshot: UsageSnapshot): void {
     if (!account || !w || !Notification.isSupported()) continue;
     const names = { account: account.label, window: windowLabel(w.window, account.provider) };
     new Notification({ title: 'AIpermiler', body: paceNoticeText(notice, names, w.window.resetsAt) }).show();
+    logNotice({
+      kind: notice.kind, accountId: notice.window.accountId, windowId: notice.window.windowId,
+      ...(notice.kind === 'overuse' ? { step: notice.overuse.step } : {}),
+    }, now);
   }
   if (JSON.stringify(state) !== JSON.stringify(store.get('meta').paceNotices)) store.set('meta.paceNotices', state);
+}
+
+// Keeps the notifications shown for the tuning of the pacing (HYP#513): one that cannot be
+// recorded was shown all the same.
+function logNotice(notice: LoggedNotice, now: Date): void {
+  try {
+    recordNotice(path.join(app.getPath('userData'), 'pace-notices.jsonl'), notice, store.get('history').retentionDays, now);
+  } catch (err) {
+    console.error('[main] could not record a pace notification:', (err as Error).message);
+  }
 }
 
 function isoOf(at: string | Date | null): string {
@@ -507,20 +522,23 @@ function paceNoticeText(notice: PaceNotice, names: { account: string; window: st
 // ---------------------------------------------------------------------------
 function maybeNotifyPace(snapshot: UsageSnapshot): void {
   if (store.get('ui').notifications === 'off') return;
-  const todayKey = budget.localDateKey(new Date());
+  const now = new Date();
+  const todayKey = budget.localDateKey(now);
   const notifiedToday = flagsOfToday(todayKey);
 
   for (const account of snapshot.accounts) {
     const flagKey = `${account.accountId}:pace:${todayKey}`;
     if (notifiedToday[flagKey]) continue;
-    const over = account.windows.find((w) => w.paceAlert)?.todayBudget;
-    if (!over) continue;
+    const paced = account.windows.find((w) => w.paceAlert);
+    const over = paced?.todayBudget;
+    if (!paced || !over) continue;
 
     if (Notification.isSupported()) {
       new Notification({
         title: 'AIpermiler',
         body: t('notify.pace', { account: account.label, used: formatNumber(over.usedToday), budget: formatNumber(over.budget) }),
       }).show();
+      logNotice({ kind: 'today', accountId: account.accountId, windowId: paced.window.id }, now);
     }
     notifiedToday[flagKey] = true;
   }
