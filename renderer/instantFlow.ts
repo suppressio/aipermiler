@@ -3,8 +3,9 @@
 // the pace an hour's samples give now against the one 30 minutes earlier. They span the
 // whole bar and point the way the pace is going: right while it is accelerating, left
 // while it is slowing down; none when it is steady or cannot be measured. No gap to the
-// target and no day-off rule any more (approach of #302). The renderer shows them only
-// with the window animations on and no reduced motion (style.css, `.motion-effects`).
+// target and no day-off rule any more (approach of #302). They move only
+// with the window animations on and no reduced motion (style.css, `.motion-effects`);
+// otherwise they are shown still (#477).
 
 import type { QuotaWindowSnapshot } from '../types/index';
 

@@ -518,8 +518,8 @@ function renderInstantGauge(winSnap: QuotaWindowSnapshot | undefined): void {
 
   container.appendChild(svg);
 
-  // The arrows show the core's instant trend across the whole bar (#304); style.css shows
-  // them only with the animations on and no reduced motion.
+  // The arrows show the core's instant trend across the whole bar (#304); style.css moves
+  // them only with the animations on and no reduced motion, else they are still (#477).
   const flow = trendFlow(winSnap?.trend ?? null);
   if (flow) {
     const gap = document.createElement('div');

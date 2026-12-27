@@ -41,3 +41,15 @@ test('style.css: a stale main value (dimmed to show it is old) never takes part 
   assert.ok(pulsed.length > 0);
   for (const selector of pulsed) assert.match(selector, /:not\([^)]*\.stale/, selector.trim());
 });
+
+test('style.css: the trend arrows are always shown and move only with the animations on (#477)', () => {
+  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g), (m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }))
+    .filter(({ selector }) => selector.includes('.gauge-flow'));
+  assert.ok(rules.length > 0);
+  for (const { selector, body } of rules) {
+    assert.doesNotMatch(body, /display:\s*none|visibility:\s*hidden/, `${selector} hides the arrows`);
+  }
+  const moving = rules.filter(({ body }) => /animation:/.test(body));
+  assert.deepEqual(moving.map(({ selector }) => selector), ['.motion-effects .gauge-flow']);
+});
