@@ -239,3 +239,18 @@ func TestHistoryNeedsTheSameGates(t *testing.T) {
 		}
 	}
 }
+
+// A reset day carries its flag, a normal day no field at all (#509).
+func TestHistoryResetDay(t *testing.T) {
+	t.Parallel()
+	account := fake("a1", nil)
+	account.History = map[string]history.State{"w": {DailyUsage: []history.DailyPoint{
+		{Day: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC), Used: 5, DayStartUsed: 2},
+		{Day: time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC), Used: 8, DayStartUsed: 6, Reset: true},
+	}}}
+	body := newAPI(t, account).history(t, "a1/history", time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC), time.UTC).Body.String()
+	want := `"daily":[{"day":"2026-11-03","used":5,"dayStartUsed":2},{"day":"2026-11-04","used":8,"dayStartUsed":6,"reset":true}]`
+	if !strings.Contains(body, want) {
+		t.Errorf("body = %s; want %s", body, want)
+	}
+}

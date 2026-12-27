@@ -63,7 +63,7 @@ One slot per day: the last 7 or 30 days (Settings → Chart range), then the nex
 
 ### Today: used / budget
 
-What you have used today against **today's budget**: what was left this morning, divided by the working days until the reset (today included), times today's share (half on a half day). It stays fixed for the day.
+What you have used today against **today's budget**: what was left this morning, divided by the working days until the reset (today included), times today's share (half on a half day). It stays fixed for the day, unless the quota resets during the day: from then on it starts from the full new quota.
 
 Below it: the quota left per working day from now on, next to the ideal one, and what is left today or how far over you are.
 

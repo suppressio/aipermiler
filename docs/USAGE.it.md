@@ -63,7 +63,7 @@ Uno spazio per giorno: gli ultimi 7 o 30 giorni (Impostazioni → Intervallo gra
 
 ### Oggi: usato / budget
 
-Quanto hai usato oggi rispetto al **budget di oggi**: quello che restava stamattina, diviso per i giorni lavorativi fino al reset (oggi compreso), per la quota di oggi (metà in una mezza giornata). Resta fisso per tutta la giornata.
+Quanto hai usato oggi rispetto al **budget di oggi**: quello che restava stamattina, diviso per i giorni lavorativi fino al reset (oggi compreso), per la quota di oggi (metà in una mezza giornata). Resta fisso per tutta la giornata, a meno che la quota si azzeri durante il giorno: da quel momento riparte dalla nuova quota piena.
 
 Sotto: la quota che resta per giorno lavorativo da ora in poi, accanto a quella ideale, e quanto ti resta oggi o di quanto sei oltre.
 
