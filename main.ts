@@ -36,7 +36,7 @@ import { copilotAccountFlags } from './main/coreRequests';
 import { buildFormatDriftIssueUrl, buildReportIssueUrl, shortError } from './diagnostics/githubIssue';
 import { buildDiagnosticReport, neutralize } from './diagnostics/report';
 import type { ReportAccount } from './diagnostics/report';
-import { LogBuffer, captureConsole } from './diagnostics/logBuffer';
+import { LogBuffer, captureConsole, ignoreConsoleWriteErrors } from './diagnostics/logBuffer';
 import os from 'os';
 import { writeFile } from 'fs/promises';
 import { formatDay, formatNumber, formatTime, getLocale, resolveLocale, setLocale, t } from './main/i18n/index';
@@ -106,6 +106,9 @@ let lastSnapshot: UsageSnapshot | null = null;
 // installed app has no visible console (diagnostics/logBuffer.ts).
 const logBuffer = new LogBuffer(50);
 captureConsole(logBuffer);
+// A console nobody reads any more (EPIPE) must not end in the blocking "JavaScript error
+// in the main process" dialog (HYP#359): installed before the first line.
+ignoreConsoleWriteErrors();
 for (const warning of openingWarnings) console.warn(warning);
 
 

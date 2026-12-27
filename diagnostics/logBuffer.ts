@@ -46,3 +46,22 @@ export function captureConsole(buffer: LogBuffer): void {
   console.error = (...args: unknown[]) => { buffer.push('error', args); error(...args); };
   console.warn = (...args: unknown[]) => { buffer.push('warn', args); warn(...args); };
 }
+
+/**
+ * A log line that cannot be written must not take the app down (HYP#359). With nobody
+ * reading the console any more (a launcher that exited, a closed terminal) a write to
+ * stdout or stderr fails with EPIPE: an 'error' event on the stream. Node's console
+ * absorbs the first one, the next is an uncaught exception, which Electron answers with
+ * a blocking "JavaScript error in the main process" dialog. Nothing is left to print the
+ * failure on, so the line is only dropped from the console (console.error and
+ * console.warn keep their copy in the log buffer). Only these two streams: every other
+ * uncaught exception behaves as before.
+ */
+export function ignoreConsoleWriteErrors(): void {
+  process.stdout.on('error', dropWriteError);
+  process.stderr.on('error', dropWriteError);
+}
+
+function dropWriteError(): void {
+  // The console is the thing that failed: there is nowhere else to report it.
+}
