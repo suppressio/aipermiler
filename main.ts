@@ -3,6 +3,10 @@
 // When a fetch fails, the last known data is shown with its timestamp (never a blank
 // screen, see AGENTS.md).
 
+// --help, -h and --version: prints and exits before anything else runs (#503). Keep
+// this the first import: the ones below act as they load (store/index.ts opens and
+// may rewrite the settings file).
+import './main/exitOnCliFlag';
 import { app, dialog, BrowserWindow, Notification, shell, Menu, screen, session } from 'electron';
 import store, { DEFAULTS, openingWarnings } from './store/index';
 import { normalizeSettings } from './store/normalize';
