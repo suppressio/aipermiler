@@ -130,7 +130,8 @@ func TestSettingsLines(t *testing.T) {
 	}
 }
 
-// The closed days of the count are written with the first one of each day.
+// The closed days of the count are written with the first one of each day. The
+// count starts 8x24 hours back, inside the 19th: that day is not whole.
 func TestLocalDays(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -138,6 +139,7 @@ func TestLocalDays(t *testing.T) {
 	result := &insights.Result{
 		WindowDays: 8, SessionsAnalyzed: 3, TopTools: []insights.ToolShare{{Name: "Secret tool"}},
 		Daily: []insights.DailyTokens{
+			{Date: "2026-12-19", OutputTokens: 3},
 			{Date: "2026-12-25", OutputTokens: 100, HighContextOutputTokens: 40},
 			{Date: "2026-12-26", OutputTokens: 50},
 			{Date: "2026-12-27", OutputTokens: 7}, // today, still running
@@ -149,7 +151,7 @@ func TestLocalDays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := `{"type":"days","at":"2026-12-27T10:00:00+01:00","windowDays":8,"days":[{"date":"2026-12-25","outputTokens":100,"highContextOutputTokens":40,"firstSession":"2026-12-25T08:00:00Z"},{"date":"2026-12-26","outputTokens":50,"highContextOutputTokens":0}]}`
+	want := `{"type":"days","at":"2026-12-27T10:00:00+01:00","from":"2026-12-20","days":[{"date":"2026-12-25","outputTokens":100,"highContextOutputTokens":40,"firstSession":"2026-12-25T08:00:00Z"},{"date":"2026-12-26","outputTokens":50,"highContextOutputTokens":0}]}`
 	if got := lines(t, dir, "2026-12"); !slices.Equal(got, []string{want}) {
 		t.Errorf("lines %s; want one: %s", got, want)
 	}
@@ -197,6 +199,16 @@ func TestRetention(t *testing.T) {
 	mustRead(t, log, at(12, 30, 10), state(), 1)
 	if slices.Contains(names(), "2026-09.jsonl") {
 		t.Error("September is still there the day it is wholly older than 90 days")
+	}
+	// No retention (a hand-edited store) is the default one, as for the history.
+	if err := os.WriteFile(filepath.Join(folder, "2026-09.jsonl"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := state()
+	s.Settings.RetentionDays = 0
+	mustRead(t, log, at(12, 31, 10), s, 1)
+	if got, want := names(), []string{"2026-08.jsonl.bak", "2026-10.jsonl", "2026-12.jsonl", "2026-13.jsonl", "notes.jsonl"}; !slices.Equal(got, want) {
+		t.Errorf("files with no retention = %v; want %v", got, want)
 	}
 }
 

@@ -426,15 +426,15 @@ Il core si registra presso il gestore del sistema operativo, per l'utente corren
 ```json
 {"type":"settings","at":"2026-12-27T10:00:00+01:00","core":"0.7.3","notifications":"all","accounts":[{"id":"codex","provider":"codex","enabled":true,"renewalDay":1,"schedule":{"enabled":true,"days":[0,1,1,1,1,1,0],"hoursPerDay":8},"localInsights":false}]}
 {"type":"read","at":"2026-12-27T10:00:00+01:00","account":"codex","subscriptionRenewsAt":null,"windows":[{"id":"codex-7d","kind":"rolling-days","length":7,"unit":"percentage","used":29,"total":100,"resetsAt":"2026-12-30T21:00:00Z"}]}
-{"type":"days","at":"2026-12-27T10:00:05+01:00","windowDays":8,"days":[{"date":"2026-12-26","outputTokens":50000,"highContextOutputTokens":12000,"firstSession":"2026-12-26T08:00:00Z"}]}
+{"type":"days","at":"2026-12-27T10:00:05+01:00","from":"2026-12-20","days":[{"date":"2026-12-26","outputTokens":50000,"highContextOutputTokens":12000,"firstSession":"2026-12-26T08:00:00Z"}]}
 ```
 
   - `settings`: prima della prima lettura di un avvio del servizio o di un file, e prima della prima lettura dopo una modifica.
   - `read`: ogni lettura riuscita, con i valori dati dall'adapter del provider (quello che manca è `null`). Una lettura fallita non scrive nulla. Ci sono anche le finestre senza totale.
-  - `days`: con le statistiche locali di un account attive, i giorni chiusi del primo conteggio di ogni giorno locale. Il conteggio lo chiede lo snapshot dell'app, quindi ad app chiusa non c'è. Un giorno può tornare in una riga successiva: vale l'ultima. Un giorno chiuso degli ultimi `windowDays` che non è elencato non ha avuto token di output.
+  - `days`: con le statistiche locali di un account attive, i giorni chiusi del primo conteggio di ogni giorno locale. Il conteggio lo chiede lo snapshot dell'app, quindi ad app chiusa non c'è. `from` è il primo giorno contato per intero: uno da lì al giorno prima della riga che non è elencato non ha avuto token di output. Un giorno può tornare in una riga successiva: vale l'ultima.
 - **Dati privati:** gli id degli account, mai etichette, host, percorsi dei binari, token o contenuto delle sessioni. Se si rimuove un account, le sue righe restano fino alla scadenza.
 - **Conservazione:** `retentionDays`, come lo storico, a file interi: un mese si cancella quando è tutto più vecchio. Gli altri file nella cartella non si toccano. Cancellare la cartella a mano non crea problemi.
-- **Errori:** una scrittura fallita dà un avviso nel log, uno solo finché una scrittura non riesce di nuovo, e non fa mai fallire la lettura. Una riga troncata da un crash o dal disco pieno resta sola sulla sua riga: chi legge la salta.
+- **Errori:** una scrittura fallita dà un avviso nel log (per le letture, uno solo finché una non riesce di nuovo) e non fa mai fallire la lettura. Una riga troncata da un crash o dal disco pieno resta sola sulla sua riga: chi legge la salta.
 
 ## Client Electron
 

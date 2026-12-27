@@ -81,8 +81,9 @@ type windowDoc struct {
 }
 
 type daysLine struct {
-	WindowDays int      `json:"windowDays"`
-	Days       []dayDoc `json:"days"`
+	// From is the first day counted whole; the last one is the day before the line.
+	From string   `json:"from"`
+	Days []dayDoc `json:"days"`
 }
 
 type dayDoc struct {
@@ -123,17 +124,19 @@ func (l *Log) Read(at time.Time, state store.State, account string, values usage
 
 // LocalDays records the closed days of a count of the local sessions, with the
 // first count of each local day: the session files behind it are deleted after
-// a while (Claude Code's cleanupPeriodDays). A day may come again in a later
-// line with more in it: the last one counts. A day of the window that is not
-// listed had no output tokens.
+// a while (Claude Code's cleanupPeriodDays). The count starts WindowDays times
+// 24 hours before at (insights.Compute), so its first day is not whole and is
+// left out: the last line with a day must not have less of it. A day from From
+// on that is not listed had no output tokens.
 func (l *Log) LocalDays(at time.Time, result *insights.Result) error {
 	if l == nil || result == nil {
 		return nil
 	}
 	today := at.In(l.location).Format(time.DateOnly)
-	line := daysLine{WindowDays: result.WindowDays, Days: make([]dayDoc, 0, len(result.Daily))}
+	partial := at.Add(-time.Duration(result.WindowDays) * 24 * time.Hour).In(l.location)
+	line := daysLine{From: partial.AddDate(0, 0, 1).Format(time.DateOnly), Days: make([]dayDoc, 0, len(result.Daily))}
 	for _, d := range result.Daily {
-		if d.Date < today {
+		if d.Date >= line.From && d.Date < today {
 			line.Days = append(line.Days, dayDoc{DailyTokens: d, FirstSession: result.FirstSessionStartByDay[d.Date]})
 		}
 	}
@@ -213,10 +216,13 @@ func ending(file *os.File) (empty, cut bool, err error) {
 // prune deletes the months that ended more than retentionDays ago, once a day
 // and when the retention changes. Called with l.mu held.
 func (l *Log) prune(at time.Time, retentionDays int) error {
+	if retentionDays <= 0 { // as for the history
+		retentionDays = store.Empty().Settings.RetentionDays
+	}
 	y, m, d := at.In(l.location).Date()
 	day := time.Date(y, m, d, 0, 0, 0, 0, l.location)
 	key := day.Format(time.DateOnly) + "/" + strconv.Itoa(retentionDays)
-	if retentionDays <= 0 || l.pruned == key {
+	if l.pruned == key {
 		return nil
 	}
 	entries, err := os.ReadDir(l.folder)
