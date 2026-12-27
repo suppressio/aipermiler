@@ -56,7 +56,7 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 **D-2.7 Ore lavorative rimanenti** `H = R × hoursPerDay`, anche con l'orario disattivato (ogni giorno è allora un giorno lavorativo di `hoursPerDay` ore). Solo dove una finestra si legge in ore (§3.9) `H = ore di calendario al reset`.
 
-**D-2.8 Giorno libero con attività** (#438): un giorno libero in cui la quota è stata usata pesa quanto si è lavorato, come un giorno lavorativo: `u(d) = min(1, max(2 h, lavorate) / hoursPerDay)`, con *lavorate* l’intervallo di attività del giorno (D-3.3). Un giorno libero senza attività resta 0. Vale per ogni finestra a giorni, cicli di fatturazione e giorni mobili, per oggi e per i giorni passati del periodo (nei giorni mobili la parte del giorno dopo l’inizio della finestra, D-2.2). Pesano solo i giorni già visti: i giorni liberi futuri restano 0. Di un giorno passato si conserva solo il delta giornaliero, non i campioni: conta come attività se è salito oltre 0,05 pp e le sue *lavorate* valgono 0, quindi vale il minimo di 2 ore. `N`, `E` e `R` crescono insieme, quindi `E + R = N` (I-8) resta valido, e la quota uniforme, il segnaposto ideale e la soglia di sotto-uso seguono. Con l’orario disattivato ogni giorno vale già 1.
+**D-2.8 Giorno libero con attività** (#438): un giorno libero in cui la quota è stata usata pesa quanto si è lavorato, come un giorno lavorativo: `u(d) = min(1, max(2 h, lavorate) / hoursPerDay)`, con *lavorate* l’intervallo di attività del giorno (D-3.3). Un giorno libero senza attività resta 0. Vale per ogni finestra a giorni, cicli di fatturazione e giorni mobili, per oggi e per i giorni passati del periodo (nei giorni mobili la parte del giorno dopo l’inizio della finestra, D-2.2). Pesano solo i giorni già visti: i giorni liberi futuri restano 0. Di un giorno passato si conserva solo il delta giornaliero, non i campioni: conta come attività se è salito oltre 0,05 pp (da 0 in un giorno di reset, D-3.35) e le sue *lavorate* valgono 0, quindi vale il minimo di 2 ore. `N`, `E` e `R` crescono insieme, quindi `E + R = N` (I-8) resta valido, e la quota uniforme, il segnaposto ideale e la soglia di sotto-uso seguono. Con l’orario disattivato ogni giorno vale già 1.
 
 | # | Input | Atteso |
 |---|---|---|
@@ -189,8 +189,9 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.7 Budget di oggi
 
-**D-3.15 Budget di oggi** `B = (100 − x₀) / U × u(oggi)` (pp) — ciò che restava all'**inizio** del giorno ripartito sulle unità lavorative da oggi in poi, per l'unità di oggi. **Fisso per tutto il giorno.** `x₀` è la base del giorno (§7). Indefinito (nullo) senza base, in un giorno libero, fuori dal periodo o con `U = 0`. In una finestra a giorni mobili `u(oggi)` è solo la parte di oggi dentro la finestra, `Wᵣ(max(start, oggi), min(end, oggi + 1))` (D-2.2, #329), come `U`: nel primo e nell'ultimo giorno, parziali, `B` è la quota di quelle ore, mai più di ciò che resta, e il grafico mostra per il giorno lo stesso budget oggi e quando è passato (D-3.23).
-**D-3.16 Usato oggi** `used_today = x − x₀`, mai negativo; se il valore è sceso di **più di 1 pp** sotto la base nel giorno c'è stato un reset e `used_today = x` (il nuovo conteggio). Entrambi i lati mantengono la **precisione piena**: un valore vivo non richiede arrotondamento prima del confronto con uno salvato. Si arrotonda solo quando si mostra il risultato, in snapshot. Un calo fino a 1 pp è rumore (un provider che ripiega su una percentuale intera), non un reset.
+**D-3.15 Budget di oggi** `B = (100 − x₀) / U × u(oggi)` (pp) — ciò che restava all'**inizio** del giorno ripartito sulle unità lavorative da oggi in poi, per l'unità di oggi. **Fisso per tutto il giorno**, salvo un reset durante il giorno (D-3.35). `x₀` è la base del giorno (§7). Indefinito (nullo) senza base, in un giorno libero, fuori dal periodo o con `U = 0`. In una finestra a giorni mobili `u(oggi)` è solo la parte di oggi dentro la finestra, `Wᵣ(max(start, oggi), min(end, oggi + 1))` (D-2.2, #329), come `U`: nel primo e nell'ultimo giorno, parziali, `B` è la quota di quelle ore, mai più di ciò che resta, e il grafico mostra per il giorno lo stesso budget oggi e quando è passato (D-3.23).
+**D-3.16 Usato oggi** `used_today = x − x₀`, mai negativo; se il valore è sceso di **più di 1 pp** sotto la base nel giorno c'è stato un reset e `used_today = x` (il nuovo conteggio). Dopo un reset registrato nel giorno (D-3.35) `x₀` è 0, quindi `used_today = x` anche quando il nuovo conteggio supera la vecchia base. Entrambi i lati mantengono la **precisione piena**: un valore vivo non richiede arrotondamento prima del confronto con uno salvato. Si arrotonda solo quando si mostra il risultato, in snapshot. Un calo fino a 1 pp è rumore (un provider che ripiega su una percentuale intera), non un reset.
+**D-3.35 Giorno di reset** (#509): la finestra si è azzerata durante il giorno quando, tra due letture fresche dello stesso giorno, è iniziato un nuovo periodo o il valore è sceso di più di **1 pp**; una lettura precedente a 0 non ha nulla da azzerare. Si registra nel punto del giorno (§7) e vale per il resto del giorno e quando il giorno è passato. La base fissata al mattino appartiene alla vecchia finestra, quindi da lì in poi `x₀ = 0` in `B`, in `used_today` e nel budget del giorno nel grafico, e il delta del giorno è nullo (D-3.21). È l'unico caso in cui `B` cambia durante il giorno. L'intervallo di attività (D-3.3) confronta ancora il primo campione del giorno con la base registrata: quel campione è stato letto prima del reset.
 **D-3.17 Allarme di ritmo**: `used_today > 1,5 × B`, con `B > 0`.
 
 | # | Input | Atteso |
@@ -206,6 +207,11 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | B-9 | S, venerdì 10-30 17:00, x₀ = 58, x = 60 | B = 42 (U = 1), used_today = 2 |
 | B-10 | mobile `[mer 10-14 23:00, mer 10-21 23:00)`, pianificazione disattivata, ora mer 10-21 10:00 (ultimo giorno, parziale), x₀ = 80, x = 100,5 | U = 23/24, u(oggi) = 23/24, B = 20 (non 20,87), used_today = 20,5, grafico oltre |
 | B-11 | stessa finestra, ora mer 10-14 23:30 (primo giorno, 1 h dentro), x₀ = 0, x = 2 | U = 7, u(oggi) = 1/24, B = 0,60, used_today = 2, avviso (2 > 0,89) |
+| B-12 | giorni mobili `[mer 10-14 22:00, mer 10-21 22:00)`, orario disattivato, lettura alle 21:00 con x = 9 (x₀ = 6), ora mer 10-14 23:00, x = 1 | giorno di reset: x₀ = 0, B = 100 / 7 × 2/24 = 1,19 (non 1,12), used_today = 1 |
+| B-13 | come B-12 con x = 5 / x = 8 | used_today = 5 / 8 (non 0 / 2) |
+| B-14 | giorni mobili `[mer 10-14 01:00, mer 10-21 01:00)`, lettura alle 00:05 con x = 97 (x₀ = 97), ora 10:00, x = 1 | giorno di reset: B = 100 / 7 × 23/24 = 13,69 (non 0,41), nessun avviso |
+| B-15 | giorni mobili `[mer 10-14 22:00, mer 10-21 22:00)`, mar 10-20: x₀ = 97, 10:00 x = 97, 12:00 x = 1, ora 13:00 x = 6, stesso periodo (il provider ha restituito la quota in anticipo) | giorno di reset: U = 1 + 22/24, B = 52,17 (non 1,57), used_today = 6 |
+| B-16 | come B-15 con 40,0 poi 39,6 | non è un giorno di reset: x₀ = 40, B = 31,30, used_today = 0 |
 
 ### 3.8 Quota ridistribuita
 
@@ -264,7 +270,7 @@ Il widget si apre prima su una finestra esaurita o a rischio, poi sulla più usa
 
 ### 3.11 Valutazione (costanza)
 
-**D-3.21 Delta giornaliero** di un giorno completato: `x_fine − x₀` di quel giorno (pp), nullo se negativo (reset nel mezzo, non attribuibile); la base del giorno se registrata, altrimenti l'ultimo valore del giorno prima. **Quota ideale del giorno** `s × u(giorno)`.
+**D-3.21 Delta giornaliero** di un giorno completato: `x_fine − x₀` di quel giorno (pp), nullo in un giorno di reset (D-3.35) o se negativo (reset nel mezzo, non attribuibile); la base del giorno se registrata, altrimenti l'ultimo valore del giorno prima. **Quota ideale del giorno** `s × u(giorno)`.
 **D-3.22 Valutazione (costanza)**: sugli ultimi 7 o 30 giorni completati con quota ideale > 0 e un delta: per giorno lo scarto dalla quota `e = min(1, |delta − quota| / quota)` (un giorno senza uso e un giorno al doppio della quota valgono entrambi 1: la valutazione è **simmetrica**, non premia più il risparmio, HYP#67), `avg = media(e)`, stelle `5` se `avg ≤ 0,10`, `4` se `≤ 0,25`, `3` se `≤ 0,50`, `2` se `≤ 0,75`, altrimenti `1`. I giorni liberi sono esclusi. **Nessuna valutazione** (nulla) senza giorni utilizzabili, **senza alcun consumo** nei giorni valutati, o se la finestra è a ore mobili o senza pacing. Oggi non si valuta mai.
 
 | # | Input | Atteso |
@@ -281,7 +287,7 @@ Il widget si apre prima su una finestra esaurita o a rischio, poi sulla più usa
 ### 3.12 Grafico, picco/media, serie
 
 **D-3.23 Slot del grafico**: gli ultimi 7 o 30 giorni che terminano oggi e 2 o 5 giorni a venire. Per slot: `delta` (passato e oggi), `fullShare = s` (solo dentro il periodo), `dayUnit` e il **budget mobile**:
-- giorno passato con una base `x₀(d)`: `(100 − x₀(d)) / W(d, end) × u(d)`;
+- giorno passato con una base `x₀(d)`: `(100 − x₀(d)) / W(d, end) × u(d)`, con `x₀(d) = 0` in un giorno di reset (D-3.35);
 - oggi: `B`;
 - giorno futuro: `q × u(d)`;
 - fuori dal periodo o senza pacing: nessuno.
@@ -309,6 +315,7 @@ Righe a giorni mobili (#329): finestra `[mer 10-14 23:00, mer 10-21 23:00)`, pia
 | C-15 | ora mer 10-21 (ultimo giorno, parziale), B = 20, delta 30 | budget 20, oltre |
 | C-16 | ora mer 10-21, mer 10-14 (primo giorno, 1 h dentro) con x₀ = 0, delta 2 | u = 1/24, budget = 100 / 7 × 1/24 = 0,60, oltre |
 | C-17 | ora lun 10-19, q = 10 | mer 10-21 a venire: q × 23/24 = 9,58; gio 10-22: nessun budget, nessuna quota |
+| C-18 | finestra di B-12, ora gio 10-15, mer 10-14 giorno di reset con x₀ = 6 chiuso a 8 | budget 1,19, lo stesso di quel giorno; delta nullo, mai sopra |
 
 ### 3.13 Riepilogo proiezione e «preliminare»
 
@@ -470,7 +477,7 @@ Ogni riga dice quanto valgono le quantità. «—» = indefinito, l'indicatore �
 | E9 | **Inizio periodo ignoto** | ciclo `periodLength = null`, resetsAt 10-27, x = 72 | giorni al reset 7; idx, proj, a, B, q, T, valutazione **—**; verdetto nessun pacing; v mostrato senza target; consiglio `nearReset` solo entro 2 giorni |
 | E10 | **Mezza giornata** | S, venerdì `half`, 10:00, 4 h lavorate | e = min(0,5, 4/8) = 0,5; R scende di conseguenza |
 | E11 | **Primo giorno di storico** | nessun punto storico | base: 0 se il periodo è iniziato oggi, altrimenti il valore attuale (il consumo prima della prima lettura è ignoto) |
-| E12 | **Reset durante il giorno** | x₀ = 60, ora 3,5 | used_today = 3,5; il delta del giorno è nullo (non attribuibile) |
+| E12 | **Reset durante il giorno** | S, x₀ = 60, ora 3,5 | giorno di reset (D-3.35): x₀ = 0, used_today = 3,5, B = 100 / 9 = 11,11 (non 4,44); il delta del giorno è nullo (non attribuibile), anche se il nuovo conteggio chiude il giorno sopra 60 |
 | E13 | **Giorno senza letture** | app chiusa tutto il martedì, ultimo valore salvato lun 60, prima lettura di mer 64 | la base di mer = ultimo valore di lun (60), quindi il delta di mer è 4 e include l'uso di mar; mar non ha punto né barra |
 | E14 | **Finestra count senza totale** | usato 12, totale nullo | utilizzo —, nessun pacing (restano giorni e giorni lavorativi al reset e il grafico), mai scelta come critica rispetto a una con un valore |
 
@@ -499,7 +506,7 @@ Cosa è persistito, chi lo scrive, quando, con quale precisione. Tutto il resto 
 
 | Stato | Contenuto | Unico scrittore | Quando | Precisione | Letto da |
 |---|---|---|---|---|---|
-| `history.dailyUsage` | per account, finestra e giorno locale: `used` (ultimo valore del giorno), `dayStartUsed` (base) | l'aggiornamento (`recordDailyUsage`) | il punto del giorno a ogni aggiornamento **fresco**; `dayStartUsed` fissato una volta alla creazione del punto | precisione piena (esatta) | delta, grafico, valutazione, ritmo recente, budget di oggi |
+| `history.dailyUsage` | per account, finestra e giorno locale: `used` (ultimo valore del giorno), `dayStartUsed` (base), `reset` (la finestra si è azzerata durante il giorno, D-3.35; assente se no) | l'aggiornamento (`recordDailyUsage`) | il punto del giorno a ogni aggiornamento **fresco**; `dayStartUsed` fissato una volta alla creazione del punto; `reset` messo dall'aggiornamento che lo vede, poi mai tolto | precisione piena (esatta) | delta, grafico, valutazione, ritmo recente, budget di oggi |
 | regola di `dayStartUsed` | ultimo valore del giorno prima se dentro il periodo e non sceso di più di 1 pp; 0 se il periodo è iniziato dopo o c'è stato un reset; senza storico 0 se il periodo è iniziato oggi, altrimenti il valore attuale | `updateDailyPoint` (pura) tramite lo stesso scrittore | alla creazione del punto del giorno | precisione piena (esatta) | B, used_today, intervallo di attività |
 | `history.recentSamples` | `used` con timestamp per account e finestra | l'aggiornamento (`recordRecentSample`) | solo un valore **appena letto** | precisione piena (esatta) | ritmo e tendenza istantanei, intervallo di attività |
 | `history.lastGood` | ultima risposta grezza riuscita per account | il percorso di lettura | a una lettura riuscita | esatta | mostrata come non aggiornata se una lettura fallisce |

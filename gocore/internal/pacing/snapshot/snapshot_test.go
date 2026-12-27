@@ -358,6 +358,7 @@ func TestEdgeCases(t *testing.T) {
 		today(t, &in, 60, time.Time{})
 		w := build(t, in)
 		exact(t, "used today", w.UsedToday, 3.5)
+		exact(t, "B", w.TodayBudget, 100.0/9)
 		if slot := slotOn(t, w, startOfDay(now, rome(t))); slot.HasDelta {
 			t.Errorf("delta of a reset day = %v, want none", slot.Delta)
 		}
