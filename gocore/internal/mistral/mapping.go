@@ -48,6 +48,11 @@ type budgetResponse struct {
 	InitialBudget   *float64   `json:"initial_budget"`
 	ResetAt         *time.Time `json:"reset_at"`
 	UsagePercentage *float64   `json:"usage_percentage"`
+
+	currencyPresent        bool
+	initialBudgetPresent   bool
+	resetAtPresent         bool
+	usagePercentagePresent bool
 }
 
 func (b *budgetResponse) UnmarshalJSON(data []byte) error {
@@ -55,7 +60,18 @@ func (b *budgetResponse) UnmarshalJSON(data []byte) error {
 	if err := allowFields(data, "api_budget", "vibe_budget", "merged", "currency", "initial_budget", "reset_at", "usage_percentage"); err != nil {
 		return err
 	}
-	return json.Unmarshal(data, (*plain)(b))
+	if err := json.Unmarshal(data, (*plain)(b)); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	_, b.currencyPresent = fields["currency"]
+	_, b.initialBudgetPresent = fields["initial_budget"]
+	_, b.resetAtPresent = fields["reset_at"]
+	_, b.usagePercentagePresent = fields["usage_percentage"]
+	return nil
 }
 
 // budgetDetail declares stable fields and the deprecated/optional fields that
@@ -232,22 +248,22 @@ func mapWindow(entry budgetWindow, prefix, innerLabel string, allowInner bool) (
 }
 
 func validRootAlias(budget *budgetResponse) bool {
-	return matchStringAlias(budget.Currency, budget.API.Currency) &&
-		matchFloatAlias(budget.InitialBudget, budget.API.InitialBudget) &&
-		matchTimeAlias(budget.ResetAt, budget.API.ResetAt) &&
-		matchFloatAlias(budget.UsagePercentage, budget.API.UsagePercentage)
+	return matchStringAlias(budget.Currency, budget.API.Currency, budget.currencyPresent) &&
+		matchFloatAlias(budget.InitialBudget, budget.API.InitialBudget, budget.initialBudgetPresent) &&
+		matchTimeAlias(budget.ResetAt, budget.API.ResetAt, budget.resetAtPresent) &&
+		matchFloatAlias(budget.UsagePercentage, budget.API.UsagePercentage, budget.usagePercentagePresent)
 }
 
-func matchStringAlias(root, api *string) bool {
-	return root == nil || (api != nil && *root == *api)
+func matchStringAlias(root, api *string, present bool) bool {
+	return !present || (root != nil && api != nil && *root == *api)
 }
 
-func matchFloatAlias(root, api *float64) bool {
-	return root == nil || (api != nil && *root == *api)
+func matchFloatAlias(root, api *float64, present bool) bool {
+	return !present || (root != nil && api != nil && *root == *api)
 }
 
-func matchTimeAlias(root, api *time.Time) bool {
-	return root == nil || (api != nil && root.Equal(*api))
+func matchTimeAlias(root, api *time.Time, present bool) bool {
+	return !present || (root != nil && api != nil && root.Equal(*api))
 }
 
 func equalWindows(a, b []usage.QuotaWindow) bool {

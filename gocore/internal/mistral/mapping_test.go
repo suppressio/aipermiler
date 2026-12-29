@@ -137,6 +137,7 @@ func TestMappingRejectsUnknownAndInvalidShapes(t *testing.T) {
 	}{
 		{"unknown root field", `{` + api + `,` + vibe + `,"surprise":true}`},
 		{"root alias differs from API", `{` + api + `,` + vibe + `,"usage_percentage":99}`},
+		{"null root alias", `{` + api + `,` + vibe + `,"usage_percentage":null}`},
 		{"unknown detail field", `{"api_budget":{"included":true,"reset_at":"2027-01-01T00:00:00Z","usage_percentage":1,"windows":[],"surprise":true},` + vibe + `}`},
 		{"unknown window field", `{` + api + `,"vibe_budget":{"included":true,"reset_at":"2027-01-01T00:00:00Z","usage_percentage":2,"windows":[{"counts_for":"user","included":true,"name":"week","resets_at":"2026-12-30T09:00:00Z","usage_percentage":1,"surprise":true}]}}`},
 		{"missing required percentage", `{` + api + `,"vibe_budget":{"included":true,"reset_at":"2027-01-01T00:00:00Z","windows":[]}}`},
