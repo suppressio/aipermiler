@@ -42,11 +42,17 @@ type budgetResponse struct {
 	API    *budgetDetail `json:"api_budget"`
 	Vibe   *budgetDetail `json:"vibe_budget"`
 	Merged *bool         `json:"merged"`
+	// Legacy top-level aliases of api_budget: optional, validated when present
+	// and never mapped as an independent quota.
+	Currency        *string    `json:"currency"`
+	InitialBudget   *float64   `json:"initial_budget"`
+	ResetAt         *time.Time `json:"reset_at"`
+	UsagePercentage *float64   `json:"usage_percentage"`
 }
 
 func (b *budgetResponse) UnmarshalJSON(data []byte) error {
 	type plain budgetResponse
-	if err := allowFields(data, "api_budget", "vibe_budget", "merged"); err != nil {
+	if err := allowFields(data, "api_budget", "vibe_budget", "merged", "currency", "initial_budget", "reset_at", "usage_percentage"); err != nil {
 		return err
 	}
 	return json.Unmarshal(data, (*plain)(b))
@@ -122,6 +128,9 @@ func mapResponse(subscriptionData, budgetData []byte) (usage.Usage, error) {
 	}
 	var budget budgetResponse
 	if err := json.Unmarshal(budgetData, &budget); err != nil || budget.API == nil || budget.Vibe == nil {
+		return usage.Usage{}, drift(budgetData, BudgetEndpoint)
+	}
+	if !validRootAlias(&budget) {
 		return usage.Usage{}, drift(budgetData, BudgetEndpoint)
 	}
 	result := usage.Usage{PlanTier: subscription.PlanName, QuotaWindows: []usage.QuotaWindow{}}
@@ -220,6 +229,25 @@ func mapWindow(entry budgetWindow, prefix, innerLabel string, allowInner bool) (
 	return usage.QuotaWindow{ID: prefix + scope + "-" + name, Label: innerLabel + label + labelScope,
 		PeriodType: period, PeriodLength: &length, Unit: usage.UnitPercentage,
 		Used: *entry.UsagePercentage, Total: &total, ResetsAt: entry.ResetsAt}, true, nil
+}
+
+func validRootAlias(budget *budgetResponse) bool {
+	return matchStringAlias(budget.Currency, budget.API.Currency) &&
+		matchFloatAlias(budget.InitialBudget, budget.API.InitialBudget) &&
+		matchTimeAlias(budget.ResetAt, budget.API.ResetAt) &&
+		matchFloatAlias(budget.UsagePercentage, budget.API.UsagePercentage)
+}
+
+func matchStringAlias(root, api *string) bool {
+	return root == nil || (api != nil && *root == *api)
+}
+
+func matchFloatAlias(root, api *float64) bool {
+	return root == nil || (api != nil && *root == *api)
+}
+
+func matchTimeAlias(root, api *time.Time) bool {
+	return root == nil || (api != nil && root.Equal(*api))
 }
 
 func equalWindows(a, b []usage.QuotaWindow) bool {
