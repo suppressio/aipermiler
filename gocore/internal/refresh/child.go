@@ -41,7 +41,8 @@ var ErrChildTimeout = errors.New("core CLI did not answer in time")
 // CLIFetcher reads an account by running the core's binary (`usage <provider>
 // --json`): a hang or crash in a provider adapter ends the child, not the
 // service (#246, decision 1). No secret goes to the child: the Copilot token
-// and the GLM plan key are in the keyring the child reads itself (#179, #390).
+// and the GLM and Mistral plan keys are in the keyring the child reads itself
+// (#179, #390, HYP#525).
 type CLIFetcher struct {
 	Binary  string        // the core's own executable (os.Executable)
 	Timeout time.Duration // the CLI's --timeout of a usage read; zero means DefaultCLITimeout
@@ -198,7 +199,7 @@ func UsageArgs(account store.Account, timeout time.Duration) ([]string, error) {
 		if account.Scope == "" || account.Scope == "personal" {
 			args = append(args, "--manual-quota", strconv.FormatFloat(account.ManualQuota, 'f', -1, 64))
 		}
-	case "glm":
+	case "glm", "mistral":
 		args = append(args, "--account", account.ID)
 	default:
 		return nil, fmt.Errorf("unknown provider %q", account.Provider)
@@ -207,7 +208,7 @@ func UsageArgs(account store.Account, timeout time.Duration) ([]string, error) {
 }
 
 // RawArgs are the CLI arguments of the diagnostic read: the provider and, for
-// the keyring providers (Copilot, GLM), the account the key is stored under.
+// the keyring providers (Copilot, GLM, Mistral), the account the key is stored under.
 func RawArgs(account store.Account, timeout time.Duration) ([]string, error) {
 	args := []string{"raw", account.Provider, "--json", "--timeout", timeout.String()}
 	switch account.Provider {
@@ -220,7 +221,7 @@ func RawArgs(account store.Account, timeout time.Duration) ([]string, error) {
 		if account.Scope != "" {
 			args = append(args, "--scope", account.Scope)
 		}
-	case "glm":
+	case "glm", "mistral":
 		args = append(args, "--account", account.ID)
 	default:
 		return nil, fmt.Errorf("unknown provider %q", account.Provider)

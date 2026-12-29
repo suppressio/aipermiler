@@ -21,9 +21,10 @@ func TestValidAccount(t *testing.T) {
 
 func TestKeys(t *testing.T) {
 	t.Parallel()
-	// One entry per provider and account: a GLM key can never address a Copilot token.
-	if secrets.CopilotKey("copilot-1") != "copilot/copilot-1" || secrets.GLMKey("glm-1") != "glm/glm-1" {
-		t.Errorf("keys %q, %q", secrets.CopilotKey("copilot-1"), secrets.GLMKey("glm-1"))
+	// One entry per provider and account: provider keys can never address each other.
+	if secrets.CopilotKey("copilot-1") != "copilot/copilot-1" || secrets.GLMKey("glm-1") != "glm/glm-1" ||
+		secrets.MistralKey("mistral-1") != "mistral/mistral-1" {
+		t.Errorf("keys %q, %q, %q", secrets.CopilotKey("copilot-1"), secrets.GLMKey("glm-1"), secrets.MistralKey("mistral-1"))
 	}
 }
 

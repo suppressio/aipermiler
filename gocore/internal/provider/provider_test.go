@@ -11,7 +11,7 @@ import (
 func TestDefaultRegistry(t *testing.T) {
 	t.Parallel()
 	reg := provider.Default()
-	for _, id := range []string{"claude", "codex", "copilot", "glm"} {
+	for _, id := range []string{"claude", "codex", "copilot", "glm", "mistral"} {
 		factory, ok := reg[id]
 		if !ok {
 			t.Fatalf("provider %q is not registered", id)
@@ -36,5 +36,21 @@ func TestDefaultRegistry(t *testing.T) {
 	}
 	if _, ok := glm.(provider.Loginer); ok {
 		t.Error("glm has no OAuth login")
+	}
+	mistral := reg["mistral"]()
+	if _, ok := mistral.(provider.Validator); !ok {
+		t.Error("mistral: no Validator")
+	}
+	if mistral.DisplayName() != "Mistral" || mistral.AcceptsSecret() {
+		t.Errorf("mistral: display name %q, AcceptsSecret %v", mistral.DisplayName(), mistral.AcceptsSecret())
+	}
+	if _, ok := mistral.(provider.TokenManager); !ok {
+		t.Error("mistral keeps its key in the keyring: it must be a TokenManager")
+	}
+	if _, ok := mistral.(provider.RawReader); !ok {
+		t.Error("mistral must serve its raw response for the diagnostic report")
+	}
+	if _, ok := mistral.(provider.Loginer); ok {
+		t.Error("mistral has no OAuth login")
 	}
 }
