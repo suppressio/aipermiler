@@ -110,11 +110,12 @@ func TestAccountCommandsRejectABadDocument(t *testing.T) { //nolint:paralleltest
 	}
 }
 
-// Tokens: Copilot and GLM (both keep a key in the keyring); login: Copilot only.
+// Tokens: Copilot, GLM and Mistral (all keep a key in the keyring); login: Copilot only.
 func TestAccountCommandsPerProvider(t *testing.T) { //nolint:paralleltest // fakeAccountCLI sets the environment
 	claude := store.Account{ID: "c", Provider: "claude"}
 	glm := store.Account{ID: "z", Provider: "glm", Host: "github.com", Scope: "organization"}
-	for _, account := range []store.Account{claude, glm} {
+	mistral := store.Account{ID: "m", Provider: "mistral", Host: "github.com", Scope: "organization"}
+	for _, account := range []store.Account{claude, glm, mistral} {
 		if _, _, err := accountFetcher().Login(context.Background(), account, refresh.LoginRequest{ClientID: "a", ClientSecret: "b"}, func([]byte) {}); err == nil {
 			t.Errorf("login on %s", account.Provider)
 		}
@@ -140,6 +141,23 @@ func TestAccountCommandsPerProvider(t *testing.T) { //nolint:paralleltest // fak
 		t.Fatalf("code %q, err %v", code, err)
 	}
 	if args := readFile(t, argsFile); args != "token\ndelete\nglm\n--json\n--timeout\n2s\n--account\nz" {
+		t.Errorf("args = %q", args)
+	}
+	argsFile, stdinFile = fakeAccountCLI(t, "account", connectedLine)
+	if _, code, err := accountFetcher().SetToken(context.Background(), mistral, "synthetic-mistral-key"); err != nil || code != "" {
+		t.Fatalf("code %q, err %v", code, err)
+	}
+	if args := readFile(t, argsFile); args != "token\nset\nmistral\n--json\n--timeout\n2s\n--account\nm" {
+		t.Errorf("args = %q; want the account only, no Copilot flag", args)
+	}
+	if got := readFile(t, stdinFile); got != "synthetic-mistral-key" {
+		t.Errorf("stdin = %q", got)
+	}
+	argsFile, _ = fakeAccountCLI(t, "account", deletedLine)
+	if _, code, err := accountFetcher().DeleteToken(context.Background(), mistral); err != nil || code != "" {
+		t.Fatalf("code %q, err %v", code, err)
+	}
+	if args := readFile(t, argsFile); args != "token\ndelete\nmistral\n--json\n--timeout\n2s\n--account\nm" {
 		t.Errorf("args = %q", args)
 	}
 }

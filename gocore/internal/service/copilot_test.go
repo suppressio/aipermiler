@@ -291,6 +291,49 @@ func TestRemovingAGlmAccountDeletesItsKey(t *testing.T) {
 	}
 }
 
+// A Mistral account has the same keyring token actions as GLM and no login.
+func TestMistralTokenActions(t *testing.T) {
+	t.Parallel()
+	mistralAccount := store.Account{ID: "m1", Provider: "mistral", Label: "m1", Enabled: true}
+	api := newAccountAPI(t, mistralAccount)
+	connected := `{"schemaVersion":1,"provider":"mistral","username":"INDIVIDUAL"}` + "\n"
+	api.commands.setDoc = []byte(connected)
+	w := api.call(t, http.MethodPut, "/api/v1/accounts/m1/token", `{"token":"synthetic-mistral-key"}`)
+	if w.Code != http.StatusOK || w.Body.String() != connected {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	if !reflect.DeepEqual(api.commands.tokens, []string{"synthetic-mistral-key"}) {
+		t.Errorf("tokens = %q", api.commands.tokens)
+	}
+	w = api.call(t, http.MethodDelete, "/api/v1/accounts/m1/token", "")
+	if w.Code != http.StatusOK || !reflect.DeepEqual(api.commands.deleted, []string{"m1"}) {
+		t.Errorf("delete: status %d body %s, deleted %v", w.Code, w.Body, api.commands.deleted)
+	}
+	w = api.call(t, http.MethodPost, "/api/v1/accounts/m1/login", loginBody)
+	if code, _ := errorOf(t, w.Body.Bytes()); w.Code != http.StatusBadRequest || code != usage.CodeUsage {
+		t.Errorf("login on mistral: status %d body %s", w.Code, w.Body)
+	}
+}
+
+// Removing a Mistral account through the settings deletes its key.
+func TestRemovingAMistralAccountDeletesItsKey(t *testing.T) {
+	t.Parallel()
+	every := store.Schedule{Days: [7]float64{1, 1, 1, 1, 1, 1, 1}, HoursPerDay: 8}
+	m1, m2 := store.Account{ID: "m1", Provider: "mistral", Schedule: every}, store.Account{ID: "m2", Provider: "mistral", Schedule: every}
+	api := newAccountAPI(t, m1, m2)
+	if err := api.st.Update(func(s *store.State) error { s.Settings = store.Empty().Settings; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80},"accounts":[` +
+		`{"id":"m2","provider":"mistral","label":"m2","enabled":true,"renewalDay":0,"schedule":{"enabled":false,"days":[1,1,1,1,1,1,1],"hoursPerDay":8}}]}`
+	if w := api.call(t, http.MethodPut, "/api/v1/settings", body); w.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	if !reflect.DeepEqual(api.commands.deleted, []string{"m1"}) {
+		t.Errorf("deleted = %v; want only the removed mistral account", api.commands.deleted)
+	}
+}
+
 // A token that cannot be deleted does not undo the removal: it is logged.
 func TestRemovalLogsATokenItCannotDelete(t *testing.T) {
 	t.Parallel()

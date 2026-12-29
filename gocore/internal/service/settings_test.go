@@ -177,6 +177,26 @@ func TestPutSettingsAcceptsAGlmAccount(t *testing.T) {
 	}
 }
 
+// A Mistral account is a plain keyring account: no Copilot-only field is accepted.
+func TestPutSettingsAcceptsAMistralAccount(t *testing.T) {
+	t.Parallel()
+	api := newSettingsAPI(t, store.Empty().Settings)
+	schedule := `"schedule":{"enabled":false,"days":[1,1,1,1,1,1,1],"hoursPerDay":8}`
+	body := `{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80},"accounts":[` +
+		`{"id":"m1","provider":"mistral","label":"Mistral","enabled":true,"renewalDay":0,` + schedule + `}]}`
+	w := api.do(t, http.MethodPut, "/api/v1/settings", body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	account := api.st.Snapshot().Account("m1")
+	if account == nil || account.Provider != "mistral" || account.Host != "" || account.Scope != "" || !account.Enabled {
+		t.Fatalf("m1 stored as %+v", account)
+	}
+	if got := accountOf(decode(t, w.Body.Bytes()), 0); got["provider"] != "mistral" || got["host"] != nil {
+		t.Errorf("GET document: %s", w.Body)
+	}
+}
+
 func decode(t *testing.T, body []byte) map[string]any {
 	t.Helper()
 	var doc map[string]any

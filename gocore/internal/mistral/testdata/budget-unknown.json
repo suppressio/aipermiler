@@ -1,0 +1,1 @@
+{"api_budget":{"included":true,"reset_at":"2027-01-01T00:00:00Z","usage_percentage":3.5,"windows":[]},"vibe_budget":{"included":true,"reset_at":"2027-01-01T00:00:00Z","usage_percentage":42.5,"windows":[{"counts_for":"user","included":true,"name":"day","resets_at":"2026-12-30T09:00:00Z","usage_percentage":40}]},"merged":false}

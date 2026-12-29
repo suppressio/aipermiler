@@ -9,6 +9,7 @@ import (
 	"github.com/suppressio/aipermiler/gocore/internal/codex"
 	"github.com/suppressio/aipermiler/gocore/internal/copilot"
 	"github.com/suppressio/aipermiler/gocore/internal/glm"
+	"github.com/suppressio/aipermiler/gocore/internal/mistral"
 	"github.com/suppressio/aipermiler/gocore/internal/secrets"
 	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
@@ -59,5 +60,6 @@ func Default() Registry {
 		"codex":   func() Provider { return codex.New() },
 		"copilot": func() Provider { return copilot.New(secrets.OSKeyring{}) },
 		"glm":     func() Provider { return glm.New(secrets.OSKeyring{}) },
+		"mistral": func() Provider { return mistral.New(secrets.OSKeyring{}) },
 	}
 }
