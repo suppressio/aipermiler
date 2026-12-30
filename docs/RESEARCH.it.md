@@ -16,6 +16,7 @@
 | **GitHub Copilot** | **Sì con piano personale** · **Solo con workaround non ufficiale se il seat è assegnato dall'azienda** | Piano personale: endpoint ufficiale `premium_request/usage`. Seat aziendale: nessun endpoint pubblico self-service; unica fonte reale è l'endpoint interno non documentato `copilot_internal/user` (stesso usato dall'indicatore quota in VS Code) |
 | **OpenAI / Codex** | **Sì**, per l'account ChatGPT (verificato con Plus) | Endpoint interno `chatgpt.com/backend-api/wham/usage` con l'access token della propria sessione web chatgpt.com (login integrato, Google compreso). Codex CLI non necessaria. *Da #178: tramite il proprio accesso a Codex, `codex app-server` ([CODEX-USAGE-SOURCE](CODEX-USAGE-SOURCE.it.md))* |
 | **GLM Coding Plan di z.ai** | **Sì**, con la chiave API del piano (verificato con Lite) | `GET api.z.ai/api/monitor/usage/quota/limit`, l'API di utilizzo della console, con una chiave *Personal Coding Plan* (§7, #389). Nessuna sessione, nessuna CLI |
+| **Mistral** | **Sì**, con la chiave API del piano (verificato con Pro) | `GET api.mistral.ai/v1/billing/subscription` e `/v1/billing/budget`, l'API pubblica di fatturazione (**Beta**), con una chiave API standard (§8, #522). Nessuna sessione, nessuna CLI |
 
 Dettagli e fonti sotto.
 
@@ -257,6 +258,36 @@ Endpoint interno non documentato, come quello di Claude: può cambiare senza pre
 - L'endpoint è cambiato una volta senza preavviso (luglio 2026, da token a crediti): un cambio di formato è il rischio reale, coperto da `format_drift` e dalla bozza di drift come per ogni provider.
 - bigmodel.cn (la piattaforma di Zhipu in Cina): gli stessi percorsi su `open.bigmodel.cn` secondo il plugin, host e account diversi, fuori ambito (#393).
 
+## 8. Mistral — quote API e Vibe del piano con la chiave API del piano (Addendo 2026-12-29, #522)
+
+**Verdetto: GO, solo valutazione personale/interna.** Una chiave API standard legge entrambe le quote API e Vibe di un piano Pro tramite l'API pubblica di fatturazione di Mistral: nessuna sessione di console, nessun PTY, nessuna ricostruzione locale. Verificato il 2026-12-29 con l'account Pro del proprietario (research #522; adapter core #525; app Electron #523). La decisione del proprietario sulle condizioni Beta è registrata in §8.4.
+
+### 8.1 Da dove arrivano i dati
+[Beta Billing](https://docs.mistral.ai/api/endpoint/beta/billing) documenta `GET https://api.mistral.ai/v1/billing/subscription` e `GET https://api.mistral.ai/v1/billing/budget`, lette con `Authorization: Bearer <api-key>`. Il client ufficiale [mistral-vibe](https://github.com/mistralai/mistral-vibe) (Apache-2.0) legge gli stessi due endpoint ([`_billing.py`](https://github.com/mistralai/mistral-vibe/blob/main/vibe/app_server/_billing.py), [provider di credenziali API-key](https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/platform_auth/_api_key.py), [test](https://github.com/mistralai/mistral-vibe/blob/main/tests/app_server/test_billing.py)). Entrambe le letture condividono una scadenza di 10 s e un redirect non viene seguito, quindi la chiave va solo ad `api.mistral.ai`. L'[Admin API](https://docs.mistral.ai/admin/admin-api/authentication) è solo Enterprise e non è la fonte; gli [header di rate-limit dell'inference](https://docs.mistral.ai/inference/rate-limits) descrivono le velocità di richieste/token, non la quota mensile. [Subscriptions](https://docs.mistral.ai/admin/billing-usage/subscriptions) documenta le quote mensili API e Vibe separate su Pro, il limite settimanale Vibe su Pro/Max, e gli strumenti di coding di terze parti che contano sulla quota mensile API.
+
+### 8.2 Forma della risposta (Pro, verificato 2026-12-29, redatto)
+`subscription`: `enterprise`, `payg_enabled`, `plan_name`, `vibe_payg_enabled` — l'account reale ha risposto `plan_name: "INDIVIDUAL"`. `budget`: `api_budget` e `vibe_budget`, ciascuno con `currency`, `included`, `initial_budget` (deprecato), `payg_enabled`, `reset_at`, `usage_percentage` e `windows[]`; ogni finestra ha `amount`/`used` (deprecati), `counts_for`, `included`, `name`, `resets_at` (nullable) e `usage_percentage`; più `merged` alla radice e gli alias legacy di radice `currency`, `initial_budget`, `reset_at`, `usage_percentage`.
+
+Risposta Pro reale, solo struttura: `merged: false`; i mesi API e Vibe hanno `counts_for: "customer"`, la settimana Vibe `counts_for: "user"`; finestre `month` su entrambi i lati e `week` sul lato Vibe. Mappatura (contratto in [CORE-CLI.md](CORE-CLI.it.md) §Mistral): `api_budget` → `mistral-api-month`, `vibe_budget` → `mistral-vibe-month` (ciclo di fatturazione di 1 mese, percentuale); `week` → rolling-days 7, `5h` → rolling-hours 5; le finestre `counts_for: "member"` mantengono un id con `-member-`, distinto da `user`; gli aggregati `customer` e l'amministrazione dei seat `member_month` sono omessi; `included: false` non emette finestre; un `resets_at` interno nullo omette la finestra finché Mistral non ne comunica uno; `merged: true` emette un solo `mistral-merged-month`, dopo aver verificato che i due lati concordino. Gli alias di radice sono accettati solo se presenti, non nulli ed esattamente uguali ai campi di `api_budget`: un mismatch o un nullo presente è `format_drift`.
+
+### 8.3 Campi deprecati
+`initial_budget`, `used` e `amount` delle finestre sono documentati come deprecati e in rimozione: la mappatura usa solo `included` e `usage_percentage`, mai gli importi in denaro.
+
+### 8.4 Condizioni d'uso e decisione del proprietario
+[Commercial Terms §2.3](https://legal.mistral.ai/terms/commercial-terms-of-service) descrive i prodotti Beta come solo per valutazione/test interni e ne limita la fornitura a terzi; l'API di fatturazione è Beta. **Decisione del proprietario (2026-12-29, #522):** l'ambito dell'integrazione è la **valutazione personale/interna**; la distribuzione pubblica resta fuori ambito finché Mistral non chiarisce le condizioni Beta. Le stesse condizioni dichiarano i dati di uso aggregati/anonimizzati di proprietà di Mistral e richiedono che le credenziali restino riservate: la chiave vive nel keyring dell'OS (`mistral/<id account>`), e viene tenuto solo lo storico numerico delle quote, nessun identificativo raw dell'account. Nessun obbligo di attribuzione o limite di traffico specifico dell'endpoint è stato trovato nelle pagine lette — non è prova che non esista.
+
+### 8.5 Alternative rifiutate
+- **Admin API Enterprise:** non disponibile su questo piano Pro.
+- **Header `x-ratelimit-*` dell'inference:** velocità di richieste/token, non la quota mensile.
+- **Scraping PTY interattivo di Vibe:** fragile e non necessario con l'API pubblica di fatturazione.
+- **Log di pi o conteggi locali delle richieste:** incompleti tra strumenti e dispositivi; leggere i file di credenziali di pi è vietato.
+- **Importi in denaro deprecati:** in rimozione; le percentuali stanno nel contratto v1 senza totali inventati.
+
+### 8.6 Non verificato, e rischi
+- La fatturazione è **Beta**: forma e disponibilità possono cambiare → `format_drift` e bozza di drift, come per ogni provider.
+- Mappatura degli errori: 401 → `signed_out`/`token_rejected`, 403 → `permission_denied`, 404 → `endpoint_unavailable` seguono il comportamento del client ufficiale; non ogni coppia status/body è stata esercitata contro l'account reale.
+- Piani diversi dal Pro del proprietario (seat di team, amministrazione `member_month`, Enterprise): fuori ambito, non verificati.
+
 ## Fonti
 
 **Claude / Anthropic**
@@ -294,6 +325,16 @@ Endpoint interno non documentato, come quello di Claude: può cambiare senza pre
 - [z.ai — Subscriptions, Fees, and Payment, §4 Usage rules](https://docs.z.ai/legal-agreement/subscription-terms#4-usage-rules)
 - [z.ai — Terms of Use, §II Registration and Security](https://docs.z.ai/legal-agreement/terms-of-use#ii-registration-and-security)
 - [zai-org/zai-coding-plugins — plugin glm-plan-usage](https://github.com/zai-org/zai-coding-plugins)
+
+**Mistral (Addendo 2026-12-29, §8)**
+- [Mistral — Beta Billing](https://docs.mistral.ai/api/endpoint/beta/billing)
+- [Mistral — Subscriptions](https://docs.mistral.ai/admin/billing-usage/subscriptions)
+- [mistralai/mistral-vibe — _billing.py](https://github.com/mistralai/mistral-vibe/blob/main/vibe/app_server/_billing.py)
+- [mistralai/mistral-vibe — provider di credenziali API-key](https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/platform_auth/_api_key.py)
+- [mistralai/mistral-vibe — test di fatturazione](https://github.com/mistralai/mistral-vibe/blob/main/tests/app_server/test_billing.py)
+- [Mistral — autenticazione Admin API](https://docs.mistral.ai/admin/admin-api/authentication)
+- [Mistral — rate limit dell'inference](https://docs.mistral.ai/inference/rate-limits)
+- [Mistral — Commercial Terms of Service](https://legal.mistral.ai/terms/commercial-terms-of-service)
 
 **OpenAI / Codex (Addendum 2026-10-18, §6)**
 - [openai/codex#54219 — token sharing cannot read plan usage](https://github.com/openai/codex/issues/54219)

@@ -2,7 +2,7 @@
 
 # AIpermiler
 
-Un piccolo widget sempre in primo piano per Windows, macOS e Linux che mostra quanto in fretta stai usando le quote di **Claude**, **GitHub Copilot**, **Codex** (abbonamento ChatGPT) e **GLM** (z.ai GLM Coding Plan), e quanto puoi ancora usare oggi perché ogni quota duri fino al rinnovo.
+Un piccolo widget sempre in primo piano per Windows, macOS e Linux che mostra quanto in fretta stai usando le quote di **Claude**, **GitHub Copilot**, **Codex** (abbonamento ChatGPT), **GLM** (z.ai GLM Coding Plan) e **Mistral** (piano Pro), e quanto puoi ancora usare oggi perché ogni quota duri fino al rinnovo.
 
 Un servizio in background sul tuo computer legge ogni quota, tiene lo storico e calcola il tuo ritmo sui giorni lavorativi; widget, icona nel tray e notifiche mostrano il risultato.
 
@@ -12,7 +12,7 @@ Un servizio in background sul tuo computer legge ogni quota, tiene lo storico e 
 
 <sub>Dati di esempio, non un account reale.</sub>
 
-- **Claude, Copilot, Codex e GLM** in un solo widget, ognuno con le sue quote.
+- **Claude, Copilot, Codex, GLM e Mistral** in un solo widget, ognuno con le sue quote.
 - **I tuoi giorni lavorativi**: ogni account può seguire un suo orario (giornata intera, mezza o libera per ogni giorno della settimana), così i weekend non contano come tempo in cui avresti potuto usare la quota.
 - **Un budget per oggi**, ricalcolato ogni mattina da quanto resta.
 - **Notifiche** quando al ritmo attuale un limite si esaurisce prima del suo reset, quando è quasi finito, quando il consumo di oggi va molto oltre il budget di oggi, e quando una buona parte di un limite settimanale o mensile resterebbe inutilizzata.
@@ -78,6 +78,13 @@ Il token resta nel keyring di sistema (Gestione credenziali di Windows, Portachi
 1. Nella console di z.ai, API Keys → crea una chiave di tipo *Personal Coding Plan* (una chiave Standard non legge il piano).
 2. Incollala nell'account e *Salva chiave API*. Il servizio la verifica con una lettura e la tiene nel keyring di sistema.
 
+### Mistral
+
+1. Nella console Mistral, API keys → crea una chiave.
+2. Incollala nell'account e *Salva chiave API*. Il servizio la verifica con le letture di fatturazione e la tiene nel keyring di sistema.
+
+Un piano Pro ha due quote mensili separate, **API** (le API e gli strumenti di coding) e **Vibe** (il client Mistral Vibe), più un limite settimanale Vibe: il widget le mostra come finestre separate, così vedi quale delle due sta consumando più in fretta. L'API di fatturazione di Mistral è **Beta**: la sua forma può cambiare, l'ambito confermato di questa integrazione è la valutazione personale/interna, e la distribuzione pubblica dell'app con essa resta fuori ambito finché Mistral non chiarisce le condizioni Beta.
+
 **Verifica:** la scheda dell'account nel widget mostra le sue quote. Se manca qualcosa (accesso scaduto, Claude Code non installato, una chiave sbagliata), l'account dice cosa e cosa fare.
 
 Facoltativi, per account: il **calendario di lavoro** (ultima sezione dell'account) e, solo quando il provider non lo comunica, il **giorno di rinnovo**.
@@ -93,13 +100,14 @@ Cosa gira e chi parla con chi:
 - **Codex**: il servizio avvia il tuo `codex app-server`, che parla con ChatGPT con il tuo accesso. L'app non ne salva nulla; i cookie di chatgpt.com del vecchio login di Codex vengono cancellati al primo avvio.
 - **Copilot**: il servizio chiama l'API GitHub del dominio dell'account (github.com o il tuo tenant `.ghe.com`) con il tuo token.
 - **GLM**: il servizio chiama l'API dei consumi di z.ai con la tua chiave.
+- **Mistral**: il servizio chiama l'API di fatturazione di Mistral (`api.mistral.ai`) con la tua chiave.
 - **Aggiornamenti**: l'app legge l'elenco delle GitHub Releases di questo progetto.
 
-Nient'altro viene inviato altrove. Il token Copilot e la chiave GLM restano nel keyring di sistema e non vengono mai mostrati nell'interfaccia né scritti nei log.
+Nient'altro viene inviato altrove. Il token Copilot e le chiavi GLM e Mistral restano nel keyring di sistema e non vengono mai mostrati nell'interfaccia né scritti nei log.
 
 - **Cambi di formato**: se un provider cambia il formato della risposta, si apre nel browser una bozza di issue GitHub precompilata con la sola struttura (nomi e tipi dei campi, mai i valori); decidi tu se inviarla. Puoi disattivarla in Impostazioni → Diagnostica.
 - **Segnalare un problema**: Impostazioni → Diagnostica → *Crea report di diagnosi (GitHub)* salva un file di testo in Download e apre una bozza di issue. Il file **contiene** i tuoi valori di consumo (percentuali, importi, date di reset) ma nessun nome, id o credenziale. Le issue di questo repository sono **pubbliche**: leggi il file prima di allegarlo, o descrivi il problema senza.
-- Codex si legge tramite `codex app-server`, che Codex segna come sperimentale; GLM tramite l'endpoint dei consumi di z.ai, quello che legge il plugin di z.ai stesso, che non è nella sua documentazione delle API. Entrambi possono cambiare.
+- Codex si legge tramite `codex app-server`, che Codex segna come sperimentale; GLM tramite l'endpoint dei consumi di z.ai, quello che legge il plugin di z.ai stesso, che non è nella sua documentazione delle API; Mistral tramite la sua API di fatturazione, che Mistral segna come Beta. Ognuno di essi può cambiare.
 
 ## Sviluppo
 

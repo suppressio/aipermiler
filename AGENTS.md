@@ -9,7 +9,7 @@ issue status (GitHub). Do not add them.
 
 ## What this project is
 
-**AIpermiler** is an Electron desktop app that monitors AI token usage (Claude, GitHub Copilot, Codex and the z.ai GLM Coding Plan) and computes an optimal daily budget so the quota lasts until renewal. It shows an always-visible widget with daily consumption against the ideal budget, end-of-period projection, pace metrics and tips derived from real data. UI in English and Italian.
+**AIpermiler** is an Electron desktop app that monitors AI token usage (Claude, GitHub Copilot, Codex, the z.ai GLM Coding Plan and Mistral) and computes an optimal daily budget so the quota lasts until renewal. It shows an always-visible widget with daily consumption against the ideal budget, end-of-period projection, pace metrics and tips derived from real data. UI in English and Italian.
 
 The providers, the history and the pacing live in a Go core (`gocore/`): an always-on per-user service reads the providers on its own loop and serves a pacing snapshot over a loopback API; the Electron app is its client and shows that snapshot.
 
@@ -52,7 +52,7 @@ aipermiler/
 ├── gocore/
 │   ├── cmd/aipermiler/          ← the binary; cmd/pacingcheck
 │   ├── contract/v1/             ← normative JSON fixtures shared by Go and the TypeScript clients; service/ = the service's documents
-│   └── internal/                ← claude, codex, copilot, glm (provider adapters, registered in provider.Default()),
+│   └── internal/                ← claude, codex, copilot, glm, mistral (provider adapters, registered in provider.Default()),
 │                                  pacing/ (quotaperiod, history, pace, outlook, advice, insights, snapshot), refresh/ (service loop
 │                                  and policy), service/ (lock, loopback API, api.json), autostart/, store/, secrets/ (keyring),
 │                                  insights/ (Claude Code session JSONL), usage/ (model and contract),
@@ -83,7 +83,7 @@ aipermiler/
 ### Electron security
 - `nodeIntegration` always `false`, `contextIsolation` always `true`.
 - The renderer never has direct access to Node.js: everything goes through `preload.ts` via `contextBridge`.
-- No provider secret in the app: the Copilot token and the GLM plan key live in the OS keyring, owned by the Go core; they reach the core on stdin, never argv. Codex keeps nothing secret. Secrets typed in Settings (Copilot OAuth client secret, GLM plan key) go to the core's service in the request body, never saved by Electron (`main/serviceCopilot.ts`). Any secret still in the Electron store stays in the main process — never in the renderer, never in localStorage. `settings:get`/`settings:set` redact secrets towards the renderer (`providers.redactSecrets`) and preserve the real values on write (`providers.preserveSecrets`).
+- No provider secret in the app: the Copilot token and the GLM and Mistral API keys live in the OS keyring, owned by the Go core; they reach the core on stdin, never argv. Codex keeps nothing secret. Secrets typed in Settings (Copilot OAuth client secret, GLM plan key, Mistral API key) go to the core's service in the request body, never saved by Electron (`main/serviceCopilot.ts`). Any secret still in the Electron store stays in the main process — never in the renderer, never in localStorage. `settings:get`/`settings:set` redact secrets towards the renderer (`providers.redactSecrets`) and preserve the real values on write (`providers.preserveSecrets`).
 - IPC channels and payload types are declared once in `types/ipc.ts`; main registers through `main/ipc.ts` (`handle`/`listen`/`sendToRenderer`), the preload through typed helpers on the same maps. A new channel = one entry there. The renderer tsconfig has `rootDir: "."` so it can import `types/`; those files must stay runtime-free.
 - Every value coming from the renderer through IPC is `unknown` and is validated in the handler (`requireString`/`requireBoolean`/`requireOneOf` in `main.ts`). `settings:set` accepts only Electron's own renderer-editable sections (`ui`, `diagnostics`, `updates`) and normalizes the patch before writing. Accounts and the core settings go to the core's service (`settings:saveCore`, `main/serviceSettings.ts`): the service is the only writer of `store.json`, Electron never writes it, and without a service Settings shows them read-only.
 - URLs opened with `shell.openExternal` come from the main process (store/constants), never from the renderer; update URLs must start with the project repository prefix.
