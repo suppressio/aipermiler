@@ -181,3 +181,25 @@ func startOfDay(at time.Time, location *time.Location) time.Time {
 	local := at.In(location)
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, location)
 }
+
+// NewSettings builds the Settings for a Record call: the calendar, the
+// retention and the period context (start, plus the last point of an earlier
+// local day, whose time is not stored — the end of its day stands for it, so
+// "before the period start" compares days). Shared by the refresh loop and the
+// snapshot builder so the two copies cannot drift apart (#362).
+func NewSettings(location *time.Location, retentionDays int, periodStart time.Time, dailyUsage []DailyPoint, at time.Time) Settings {
+	settings := Settings{Location: location, RetentionDays: retentionDays}
+	settings.Period.Start = periodStart
+	today := startOfDay(at, location)
+	var previous *DailyPoint
+	for i, point := range dailyUsage {
+		if point.Day.Before(today) && (previous == nil || point.Day.After(previous.Day)) {
+			previous = &dailyUsage[i]
+		}
+	}
+	if previous != nil {
+		settings.Period.PreviousAt = previous.Day.AddDate(0, 0, 1).Add(-time.Nanosecond)
+		settings.Period.PreviousUsed = previous.Used
+	}
+	return settings
+}

@@ -520,27 +520,13 @@ func record(in Input, w Window, x float64) history.State {
 }
 
 // recordSettings gives history.Record the calendar, the retention and the
-// window's period at the read's moment: the period start and the last point of
-// an earlier local day, whose time is not stored (the end of its day stands
-// for it).
+// window's period at the read's moment.
 func recordSettings(state history.State, period quotaperiod.Period, set Settings, at time.Time) history.Settings {
 	retention := set.RetentionDays
 	if retention <= 0 {
 		retention = defaultRetentionDays
 	}
-	out := history.Settings{Location: set.Location, RetentionDays: retention, Period: history.PeriodInput{Start: period.Start}}
-	today := startOfDay(at, set.Location)
-	var previous *history.DailyPoint
-	for i, point := range state.DailyUsage {
-		if point.Day.Before(today) && (previous == nil || point.Day.After(previous.Day)) {
-			previous = &state.DailyUsage[i]
-		}
-	}
-	if previous != nil {
-		out.Period.PreviousAt = previous.Day.AddDate(0, 0, 1).Add(-time.Nanosecond)
-		out.Period.PreviousUsed = previous.Used
-	}
-	return out
+	return history.NewSettings(set.Location, retention, period.Start, state.DailyUsage, at)
 }
 
 // verdictRank orders the verdicts the widget opens on first.
