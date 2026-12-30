@@ -12,7 +12,7 @@ export const it: Record<MessageKey, string> = {
   'widget.compact': 'Vista compatta',
   'widget.expand': 'Vista completa',
   'widget.hide': 'Nascondi',
-  'widget.counts.creditRatio': '{used} / {total} crediti AI usati',
+  'widget.counts.creditRatio': '{used} / {total} crediti usati',
   'widget.counts.extraCreditRatio': '{used} / {total} USD di credito extra usati',
 
   'widget.waiting': 'In attesa di dati…',
