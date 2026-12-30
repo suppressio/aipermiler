@@ -448,7 +448,6 @@ func (l *Loop) historySettings(s store.State, account store.Account, w usage.Quo
 	if retention <= 0 {
 		retention = store.Empty().Settings.RetentionDays
 	}
-	settings := history.Settings{Location: l.cfg.Location, RetentionDays: retention}
 	qw := quotaperiod.Window{Kind: quotaperiod.Kind(w.PeriodType)}
 	if w.PeriodLength != nil {
 		qw.Length = int(*w.PeriodLength)
@@ -461,26 +460,9 @@ func (l *Loop) historySettings(s store.State, account store.Account, w usage.Quo
 		renewal = *values.SubscriptionRenewsAt
 	}
 	manual := quotaperiod.RenewalRule{Type: "dayOfMonth", Day: account.RenewalDay}
+	var periodStart time.Time
 	if period, err := quotaperiod.ResolvePeriod(qw, renewal, manual, at, l.cfg.Location); err == nil {
-		settings.Period.Start = period.Start
+		periodStart = period.Start
 	}
-	// The last point of an earlier day. Its time is not stored: the end of its
-	// day stands for it, so "before the period start" compares days.
-	today := startOfDay(at, l.cfg.Location)
-	var previous *history.DailyPoint
-	for i, point := range account.History[w.ID].DailyUsage {
-		if point.Day.Before(today) && (previous == nil || point.Day.After(previous.Day)) {
-			previous = &account.History[w.ID].DailyUsage[i]
-		}
-	}
-	if previous != nil {
-		settings.Period.PreviousAt = previous.Day.AddDate(0, 0, 1).Add(-time.Nanosecond)
-		settings.Period.PreviousUsed = previous.Used
-	}
-	return settings
-}
-
-func startOfDay(at time.Time, loc *time.Location) time.Time {
-	local := at.In(loc)
-	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+	return history.NewSettings(l.cfg.Location, retention, periodStart, account.History[w.ID].DailyUsage, at)
 }
