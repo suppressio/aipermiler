@@ -19,6 +19,7 @@ import {
   createMistralServiceActions,
   loginThroughService,
   parseActionAnswer,
+  withAccountHost,
   type CopilotLoginStatus,
   type CopilotServiceActions,
 } from './serviceCopilot';
@@ -360,4 +361,21 @@ test('Mistral (#523): a rejected key is the provider error with provider mistral
   assert.equal(parseActionAnswer(200, MISTRAL_CONNECTED, MISTRAL_KEY, 'mistral').doc.username, 'INDIVIDUAL');
   // An answer that carried the key is refused whatever the provider.
   assert.throws(() => parseActionAnswer(200, MISTRAL_CONNECTED.replace('INDIVIDUAL', MISTRAL_KEY), MISTRAL_KEY, 'mistral'), (err: unknown) => err instanceof CoreOutputError);
+});
+
+// #367: the service connects with the host of its own store.
+test('an edited host is saved before connecting, and a failed connection restores the old one', async () => {
+  const steps: string[] = [];
+  const save = (host: string): Promise<void> => { steps.push(`save ${host}`); return Promise.resolve(); };
+  const connect = (): Promise<string> => { steps.push('connect'); return Promise.resolve('octocat'); };
+
+  assert.equal(await withAccountHost('github.com', 'github.com', save, connect), 'octocat');
+  assert.deepEqual(steps.splice(0), ['connect']);
+
+  assert.equal(await withAccountHost('github.com', 'acme.ghe.com', save, connect), 'octocat');
+  assert.deepEqual(steps.splice(0), ['save acme.ghe.com', 'connect']);
+
+  const refused = new Error('token rejected');
+  await assert.rejects(withAccountHost('github.com', 'acme.ghe.com', save, () => { steps.push('connect'); return Promise.reject(refused); }), refused);
+  assert.deepEqual(steps.splice(0), ['save acme.ghe.com', 'connect', 'save github.com']);
 });

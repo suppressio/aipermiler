@@ -28,7 +28,7 @@ import { CoreBinaryError, CoreOutputError, CoreProviderError, CoreTimeoutError }
 import { copilotService, core, glmService, mistralService, serviceControl, settingsService, snapshotService } from './main/core';
 import { ServiceActionError, appImageAutoStart, createQuitStopper } from './main/serviceControl';
 import { NOT_READ_YET, ServiceUnusableError } from './main/serviceClient';
-import { AuthorizeUrlRejectedError, loginThroughService } from './main/serviceCopilot';
+import { AuthorizeUrlRejectedError, loginThroughService, withAccountHost } from './main/serviceCopilot';
 import { usableInsightsCache } from './main/localInsights';
 import { createUsageReader } from './main/usageReader';
 import { lastGoodView, type RefreshRequestMode } from './main/serviceSnapshot';
@@ -904,6 +904,12 @@ async function saveConnectionToService(id: AccountId): Promise<void> {
   if (doc) await throughService(() => settingsService.put(doc));
 }
 
+// The service connects with the host of its own store (withAccountHost, #367).
+async function saveCopilotHost(id: AccountId, host: string): Promise<void> {
+  updateAccount(id, (a) => (a.provider === 'copilot' ? { ...a, host } : a));
+  await saveConnectionToService(id);
+}
+
 // ---------------------------------------------------------------------------
 // Updates (issue #5, services/updates.ts): only check + download in the browser, no
 // automatic installation (unsigned packages, no extra dependency — user's choice).
@@ -1099,17 +1105,11 @@ function registerIpcHandlers(): void {
     const cfg = findAccount(id);
     if (!cfg || cfg.provider !== 'copilot') throw new Error(`Copilot account not found: ${id}`);
     await requireService();
-    // The service reads the account with the host of its own store, so an edited
-    // but unsaved host would be ignored by the token check (#367). Save the host
-    // to the service first, then connect.
-    if (cfg.host !== host) {
-      updateAccount(id, (a) => (a.provider === 'copilot' ? { ...a, host } : a));
-      await saveConnectionToService(id);
-    }
     // Through the core's service (#338): its CLI child checks the token with GitHub and
     // keeps it in the OS keyring (#179). The token travels only in the request body,
     // never in a log or the store.
-    const username = await accountAction(() => copilotService.setToken(id, token));
+    const username = await withAccountHost(cfg.host, host, (h) => saveCopilotHost(id, h),
+      () => accountAction(() => copilotService.setToken(id, token)));
     await dropTokenIfAccountRemoved(id, () => copilotService.deleteToken(id));
     updateAccount(id, (a) => (a.provider === 'copilot'
       ? { ...a, enabled: true, authMethod: 'pat', host, credentials: { token: null, username } }
@@ -1134,20 +1134,13 @@ function registerIpcHandlers(): void {
     const cfg = findAccount(id);
     if (!cfg || cfg.provider !== 'copilot') throw new Error(`Copilot account not found: ${id}`);
     await requireService();
-    // The service reads the account with the host of its own store, so an edited
-    // but unsaved host would make the authorize URL use the old host (#367).
-    // Save the host to the service first, then start the login.
-    if (cfg.host !== payload.host) {
-      updateAccount(id, (a) => (a.provider === 'copilot' ? { ...a, host: payload.host } : a));
-      await saveConnectionToService(id);
-    }
     // Through the core's service (#338): it runs the PKCE loopback in a CLI child and
     // keeps the token in the OS keyring (#179); the app opens the authorization URL it
     // announces, checked against the host, then polls the login until it ends. The
     // client secret travels only in the request body. One login at a time: another one
     // running is `login_in_progress`; Settings can cancel (accounts:cancelCopilotOAuth).
     const authorizePrefix = `${githubOAuthBase(payload.host)}/authorize?`;
-    const username = await accountAction(() => loginThroughService(copilotService, id, {
+    const username = await withAccountHost(cfg.host, payload.host, (h) => saveCopilotHost(id, h), () => accountAction(() => loginThroughService(copilotService, id, {
       clientId: payload.clientId,
       clientSecret: payload.clientSecret,
       locale: getLocale(),
@@ -1163,7 +1156,7 @@ function registerIpcHandlers(): void {
       // The login's own `timeout` (5 min without authorization), not a usage read's.
       if (err instanceof CoreProviderError && err.code === 'timeout') throw new Error(t('error.copilotLoginTimeout'), { cause: err });
       throw err;
-    }));
+    })));
     await dropTokenIfAccountRemoved(id, () => copilotService.deleteToken(id));
     updateAccount(id, (a) => (a.provider === 'copilot'
       ? { ...a, enabled: true, authMethod: 'oauth', host: payload.host, credentials: { token: null, username }, oauthApp: { clientId: payload.clientId } }
