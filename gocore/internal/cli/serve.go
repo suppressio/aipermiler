@@ -53,6 +53,11 @@ func runServe(env Env, args []string, logger *slog.Logger) int {
 		return ExitProviderError
 	}
 	fetcher := refresh.CLIFetcher{Binary: self}
+	if logger.Enabled(ctx, slog.LevelDebug) {
+		// The reads run in child processes: without this their debug evidence
+		// (#493) is lost, and the service makes almost every read.
+		fetcher.Stderr = env.Stderr
+	}
 	pacingLog := pacinglog.New(dir, buildinfo.Version, time.Local)
 	err = service.Run(ctx, service.Options{
 		Dir: dir, Version: buildinfo.Version, ContractVersion: usage.SchemaVersion, Logger: logger,

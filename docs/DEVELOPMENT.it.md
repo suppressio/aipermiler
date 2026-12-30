@@ -72,13 +72,15 @@ go build -trimpath -ldflags "-s -w -X github.com/suppressio/aipermiler/gocore/in
 
 `config.Dir()` unisce `os.UserConfigDir()` e `buildinfo.Name`; `config.Ensure()` la crea con permessi `0o700` (solo proprietario su Unix), senza scrivere file. `AIPERMILER_CONFIG_DIR` sostituisce la directory per test/sviluppo e deve essere un percorso assoluto quando non vuota. `AIPERMILER_LOG_LEVEL` accetta `debug`, `info`, `warn` o `error`, con default `warn`; un valore non valido ripiega su `warn` ed emette un solo warning. I log vanno su stderr; stdout è riservato all'output dei comandi e al contratto JSON (#26). Help/version non creano la directory di configurazione. Le misure delle risorse sono in [EVOLUTION](EVOLUTION.it.md#aggiornamento-2026-10-31-budget-di-risorse-del-core-go-145).
 
-**Debug logging del blocco crediti Claude (#493):** quando il blocco "Usage credits" del pannello `/usage` non viene parsato (format drift), il pannello normalizzato viene loggato a livello debug — solo sul path di fallimento, mai su una lettura pulita. Per catturare le prove se si ripresenta:
+**Log di debug del blocco crediti di Claude (#493):** quando il blocco "Usage credits" del pannello `/usage` non si legge (`format_drift`), il core registra a livello debug `Claude usage credits block not recognized`: il testo del pannello dal marcatore dei crediti in poi (quello che l'utente vede in `/usage`, nessun segreto) e lo stato della cattura (`settle`, `percentUsed`, `usageTab`, `refreshing`). Una lettura riuscita non ne registra nulla. Per cogliere un errore intermittente su Linux, avvia a livello debug il servizio stesso, che fa quasi tutte le letture e riporta i log dei suoi processi figli:
 
 ```bash
-AIPERMILER_LOG_LEVEL=debug aipermiler-core usage claude --json 2>&1 | tee /tmp/claude-credits-debug.log
+systemctl --user edit aipermiler-core      # aggiungi: [Service] e Environment=AIPERMILER_LOG_LEVEL=debug
+systemctl --user restart aipermiler-core
+journalctl --user -u aipermiler-core | grep 'credits block'
 ```
 
-La riga di log inizia con `Claude usage credits block not recognized` e riporta il testo del pannello dal marker dei crediti in poi (quello che l'utente vede in `/usage`: nessun segreto, nessun token). Allega il log alla issue quando segnali una ricorrenza.
+Per una singola lettura, su qualsiasi sistema: `AIPERMILER_LOG_LEVEL=debug aipermiler-core usage claude --json` (log su stderr). Allega la riga alla issue, poi togli la modifica.
 
 ## Packaging
 

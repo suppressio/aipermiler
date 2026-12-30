@@ -73,10 +73,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func RunWith(env Env, args []string) int {
 	logger := logging.New(env.Stderr)
 	logger.Debug("Starting CLI", "version", buildinfo.Version)
-	// Inject the logger into providers that accept one (#493): the factory
-	// wraps the provider the registry would create.
-	for name, factory := range env.Providers {
-		factory := factory // capture for the closure (defensive: pre-Go 1.22 loop semantics)
+	// Give the logger to the providers that accept one (#493), in a copy: the
+	// caller's registry stays as it is.
+	registry := env.Providers
+	env.Providers = make(provider.Registry, len(registry))
+	for name, factory := range registry {
 		env.Providers[name] = func() provider.Provider {
 			p := factory()
 			if settable, ok := p.(interface{ SetLogger(*slog.Logger) }); ok {

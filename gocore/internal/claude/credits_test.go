@@ -139,7 +139,7 @@ func TestCreditsDriftLogging(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	// A garbled block: parse fails, the panel is logged.
-	_, err := claude.CreditsWithLoggerForTest("usagecreditsGARBLED", time.Now(), logger)
+	_, err := claude.CreditsWithLoggerForTest("totalcost$0refreshing…usagecreditsGARBLED", time.Now(), logger)
 	if err == nil {
 		t.Fatal("expected a drift error")
 	}
@@ -148,6 +148,11 @@ func TestCreditsDriftLogging(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "usagecreditsGARBLED") {
 		t.Fatalf("log does not carry the panel: %q", buf.String())
+	}
+	for _, want := range []string{"panel=usagecreditsGARBLED", "settle=700ms", "percentUsed=false", "usageTab=true", "refreshing=true"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log lacks %s: %q", want, buf.String())
+		}
 	}
 
 	// A clean read: nothing is logged.
