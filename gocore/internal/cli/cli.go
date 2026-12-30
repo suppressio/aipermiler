@@ -76,6 +76,7 @@ func RunWith(env Env, args []string) int {
 	// Inject the logger into providers that accept one (#493): the factory
 	// wraps the provider the registry would create.
 	for name, factory := range env.Providers {
+		factory := factory // capture for the closure (defensive: pre-Go 1.22 loop semantics)
 		env.Providers[name] = func() provider.Provider {
 			p := factory()
 			if settable, ok := p.(interface{ SetLogger(*slog.Logger) }); ok {

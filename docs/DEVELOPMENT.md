@@ -72,6 +72,14 @@ go build -trimpath -ldflags "-s -w -X github.com/suppressio/aipermiler/gocore/in
 
 `config.Dir()` joins `os.UserConfigDir()` with `buildinfo.Name`; `config.Ensure()` creates it with mode `0o700` (owner-only on Unix), writing no files. `AIPERMILER_CONFIG_DIR` overrides the directory for tests/development and must be an absolute path when nonempty. `AIPERMILER_LOG_LEVEL` accepts `debug`, `info`, `warn` or `error`, defaulting to `warn`; an invalid value falls back to `warn` and emits one warning. Logs go to stderr; stdout is reserved for command output and the JSON contract (#26). Help/version do not create a config directory. Resource measurements are in [EVOLUTION](EVOLUTION.md#update-2026-10-31-go-core-resource-budget-145).
 
+**Claude credits-block debug logging (#493):** when the "Usage credits" block of the `/usage` panel fails to parse (format drift), the normalized panel is logged at debug level — only on the failure path, never on a clean read. To capture the evidence if it recurs:
+
+```bash
+AIPERMILER_LOG_LEVEL=debug aipermiler-core usage claude --json 2>&1 | tee /tmp/claude-credits-debug.log
+```
+
+The log line starts with `Claude usage credits block not recognized` and carries the panel text from the credits marker onwards (what the user sees in `/usage`: no secrets, no tokens). Attach it to the issue when reporting a recurrence.
+
 ## Packaging
 
 ```bash
