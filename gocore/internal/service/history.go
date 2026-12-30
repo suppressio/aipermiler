@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/history"
+	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
 	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
 
@@ -57,9 +58,8 @@ func (h historyAPI) history(w http.ResponseWriter, r *http.Request) {
 		writeUsageError(w, http.StatusBadRequest, "days must be given once, an integer 0-"+strconv.Itoa(maxRetentionDays))
 		return
 	}
-	now := h.now().In(h.location)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, h.location)
-	cutoff := today.AddDate(0, 0, -days)
+	today := quotaperiod.DayStart(h.now(), h.location)
+	cutoff := quotaperiod.AddDays(today, -days, h.location)
 	ids := make([]string, 0, len(account.History))
 	for id := range account.History {
 		ids = append(ids, id)
@@ -100,7 +100,7 @@ func historyWindow(id string, state history.State, cutoff, today time.Time, loc 
 			doc.Daily = append(doc.Daily, historyDailyDoc{Day: p.Day.In(loc).Format(time.DateOnly), Used: p.Used, DayStartUsed: p.DayStartUsed, Reset: p.Reset})
 		}
 	}
-	tomorrow := today.AddDate(0, 0, 1)
+	tomorrow := quotaperiod.AddDays(today, 1, loc)
 	for _, s := range state.RecentSamples {
 		if !s.At.Before(today) && s.At.Before(tomorrow) {
 			doc.SamplesToday = append(doc.SamplesToday, historySampleDoc{At: s.At.UTC().Format(time.RFC3339), Used: s.Used})

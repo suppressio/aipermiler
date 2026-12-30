@@ -192,3 +192,26 @@ func TestRecordMarksAResetDay(t *testing.T) {
 		})
 	}
 }
+
+// Where daylight saving time starts at midnight the day has no 00:00 (#363): it
+// still gets its own point, not one dated the day before.
+func TestRecordOnADayWithoutMidnight(t *testing.T) {
+	t.Parallel()
+	loc, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Skip("timezone data not available:", err)
+	}
+	var state history.State
+	for day := 5; day <= 7; day++ {
+		at := time.Date(2026, 9, day, 12, 0, 0, 0, loc)
+		settings := history.NewSettings(loc, 30, time.Date(2026, 9, 1, 0, 0, 0, 0, loc), state.DailyUsage, at)
+		state = history.Record(state, history.Sample{At: at, Used: float64(day), Fresh: true}, at, settings)
+	}
+	var days []string
+	for _, point := range state.DailyUsage {
+		days = append(days, point.Day.In(loc).Format(time.DateOnly))
+	}
+	if want := []string{"2026-09-05", "2026-09-06", "2026-09-07"}; !slices.Equal(days, want) {
+		t.Errorf("days = %v; want %v", days, want)
+	}
+}

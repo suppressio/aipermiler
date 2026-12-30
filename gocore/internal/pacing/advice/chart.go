@@ -60,8 +60,8 @@ type ChartInput struct {
 func Chart(in ChartInput) []Slot {
 	loc := in.Location
 	pacing := in.TotalUnits > 0 && !in.Start.IsZero() && !in.End.IsZero()
-	today := startOfDay(in.Now, loc)
-	firstDay, lastDay := startOfDay(in.Start, loc), startOfDay(in.End, loc)
+	today := quotaperiod.DayStart(in.Now, loc)
+	firstDay, lastDay := quotaperiod.DayStart(in.Start, loc), quotaperiod.DayStart(in.End, loc)
 	period := quotaperiod.Period{Kind: in.Kind, Start: in.Start, End: in.End}
 	rolling := in.Kind == quotaperiod.RollingDays
 
@@ -76,7 +76,7 @@ func Chart(in ChartInput) []Slot {
 
 	slots := make([]Slot, 0, in.PastDays+in.UpcomingDays)
 	for offset := 1 - in.PastDays; offset <= in.UpcomingDays; offset++ {
-		day := today.AddDate(0, 0, offset)
+		day := quotaperiod.AddDays(today, offset, loc)
 		key := day.Format(time.DateOnly)
 		slot := Slot{Day: day, DayUnit: in.Schedule.DayUnit(day, loc), Upcoming: offset > 0}
 		inPeriod := pacing && !day.Before(firstDay) && day.Before(lastDay)
@@ -143,7 +143,7 @@ type Stats struct {
 // Summarize computes the statistics on the chart slots, the same days and the
 // same limit as the bars. Today and days to come are not judged (I-7).
 func Summarize(chart []Slot, now time.Time, loc *time.Location) Stats {
-	today := startOfDay(now, loc)
+	today := quotaperiod.DayStart(now, loc)
 	var completed []Slot
 	for _, slot := range chart {
 		if !slot.Upcoming && slot.HasDelta && slot.Day.Before(today) {

@@ -30,8 +30,8 @@ type Rating struct {
 // without pacing (totalUnits <= 0). Rolling-hours windows have no rating: the
 // caller does not ask.
 func Rate(points []history.DailyPoint, schedule quotaperiod.Schedule, totalUnits float64, now time.Time, loc *time.Location, days int) (Rating, bool) {
-	today := startOfDay(now, loc)
-	first := today.AddDate(0, 0, -days)
+	today := quotaperiod.DayStart(now, loc)
+	first := quotaperiod.AddDays(today, -days, loc)
 	var sum float64
 	var count int
 	consumed := false

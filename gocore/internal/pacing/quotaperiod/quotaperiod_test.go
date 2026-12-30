@@ -225,49 +225,58 @@ func TestRunOutDayFixtures(t *testing.T) {
 	}
 }
 
-// America/Santiago starts DST at midnight on 2026-09-06: the clock springs
-// from 00:00 to 01:00, so local midnight of that day does not exist and
-// time.Date normalizes it to 2026-09-05 23:00 (#363). The old code built
-// dayEnd as localDay(cursor).AddDate(0, 0, 1), which stalled rollingUnitsBetween
-// forever and made WorkingUnitsBetween count a day twice.
-func TestDSTMidnightDoesNotExist(t *testing.T) {
+// America/Santiago starts daylight saving time at midnight: on 2026-09-06 the
+// clock goes from 00:00 to 01:00, so that day has no midnight and lasts 23 hours
+// (#363). Every quantity of D-2.2..D-2.5 must count it once, for its real length.
+func TestDayWithoutMidnight(t *testing.T) {
 	t.Parallel()
 	loc, err := time.LoadLocation("America/Santiago")
 	if err != nil {
 		t.Skip("timezone data not available:", err)
 	}
-	sch := quotaperiod.Schedule{Enabled: true, Days: [7]float64{1, 1, 1, 1, 1, 1, 1}, HoursPerDay: 8}
-
-	// WorkingUnitsBetween over the DST day must count each calendar day once.
-	// 2026-09-05 (Sat) through 2026-09-08 (Tue) = 4 days.
-	start := time.Date(2026, 9, 5, 12, 0, 0, 0, loc)
-	end := time.Date(2026, 9, 9, 0, 0, 0, 0, loc)
-	got := quotaperiod.WorkingUnitsBetween(start, end, loc, sch)
-	if got != 4 {
-		t.Fatalf("WorkingUnitsBetween = %v; want 4 (Sat,Sun,Mon,Tue)", got)
+	at := func(month time.Month, day, hour, minute int) time.Time {
+		return time.Date(2026, month, day, hour, minute, 0, 0, loc)
+	}
+	first := at(9, 6, 1, 0)
+	if got := quotaperiod.DayStart(at(9, 6, 12, 0), loc); !got.Equal(first) {
+		t.Errorf("DayStart = %v; want %v", got, first)
+	}
+	if got := quotaperiod.AddDays(at(9, 5, 12, 0), 1, loc); !got.Equal(first) {
+		t.Errorf("AddDays to the day = %v; want %v", got, first)
+	}
+	if got := quotaperiod.AddDays(first, 1, loc); !got.Equal(at(9, 7, 0, 0)) {
+		t.Errorf("AddDays from the day = %v; want the next midnight", got)
 	}
 
-	// rollingUnitsBetween must terminate and count the DST day by its real
-	// length (23 h): from noon on 09-05 to noon on 09-07 spans 1.5 days of
-	// 24 h + 23 h = 47 h over a 47 h day length sum.
-	start = time.Date(2026, 9, 5, 12, 0, 0, 0, loc)
-	end = time.Date(2026, 9, 7, 12, 0, 0, 0, loc)
-	done := make(chan float64, 1)
-	go func() {
-		p := quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: start, End: end}
-		u, ok := p.Units(end, loc, sch, nil)
-		if !ok {
-			done <- -1
-			return
+	workdays := quotaperiod.Schedule{Enabled: true, Days: [7]float64{1, 1, 1, 1, 1, 1, 1}, HoursPerDay: 8}
+	month := quotaperiod.Period{Kind: quotaperiod.BillingCycle, Start: at(9, 1, 0, 0), End: at(10, 1, 0, 0)}
+	units, ok := month.Units(at(9, 6, 12, 0), loc, workdays, nil)
+	if !ok || units.Total != 30 || units.Elapsed != 5 || units.Remaining != 25 {
+		t.Errorf("billing units = %+v, %v; want N 30, E 5, R 25 (D-2.2, D-2.5)", units, ok)
+	}
+
+	// Noon to noon over the day: half of the 5th, the whole 6th, half of the 7th.
+	short := quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: at(9, 5, 12, 0), End: at(9, 7, 12, 0)}
+	if units, ok := short.Units(short.Start, loc, workdays, nil); !ok || math.Abs(units.Total-2) > 1e-9 {
+		t.Errorf("rolling N = %v, %v; want 2 (D-2.2)", units.Total, ok)
+	}
+
+	// I-8 at every half hour around the change, schedule disabled.
+	week := quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: at(9, 3, 12, 0), End: at(9, 10, 12, 0)}
+	for _, p := range []quotaperiod.Period{month, week} {
+		for now := at(9, 5, 0, 0); now.Before(at(9, 8, 0, 0)); now = now.Add(30 * time.Minute) {
+			units, ok := p.Units(now, loc, quotaperiod.Schedule{}, nil)
+			if !ok || units.TodayElapsed < 0 || units.TodayElapsed > 1 || math.Abs(units.Elapsed+units.Remaining-units.Total) > 1e-9 {
+				t.Errorf("%s at %v: %+v, %v breaks I-8", p.Kind, now, units, ok)
+			}
 		}
-		done <- u.Total
-	}()
-	select {
-	case total := <-done:
-		if total <= 0 {
-			t.Fatalf("Units.Total = %v; want positive", total)
+	}
+
+	for _, kind := range []quotaperiod.Kind{quotaperiod.BillingCycle, quotaperiod.RollingDays} {
+		p := quotaperiod.Period{Kind: kind, Start: at(9, 3, 0, 0), End: at(9, 10, 0, 0)}
+		got, ok := p.RunOutDay(at(9, 5, 0, 0), loc, workdays, nil, 2)
+		if !ok || !got.Equal(first) {
+			t.Errorf("%s RunOutDay = %v, %v; want %v", kind, got, ok, first)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("rollingUnitsBetween did not terminate within 5 s (infinite loop, #363)")
 	}
 }
