@@ -187,13 +187,37 @@ test('AppImage auto-start: outside an AppImage does nothing', async () => {
   assert.equal(result.error, null);
 });
 
-test('AppImage auto-start: a start failure is returned, not thrown', async () => {
+test('AppImage auto-start: a failed start is returned, not thrown, and the quit still stops the core', async () => {
+  const acted: string[] = [];
   const control = {
     status: () => Promise.resolve({ manager: 'systemd', installed: false, packaged: false, autostart: false, running: false, answering: false, version: null }),
-    act: () => Promise.reject(new Error('core binary missing')),
+    act: (a: string) => {
+      acted.push(a);
+      return a === 'start' ? Promise.reject(new ServiceActionError('timeout', 'no answer in time')) : Promise.resolve();
+    },
   };
-  const result = await appImageAutoStart(control, true, { noteAction: () => undefined });
+  const stopper = createQuitStopper(control, () => true);
+  const result = await appImageAutoStart(control, true, stopper);
   assert.equal(result.started, false);
-  assert.ok(result.error instanceof Error);
-  assert.match(result.error.message, /core binary missing/);
+  assert.match(String(result.error), /no answer in time/);
+  // The core may be up although its start timed out.
+  assert.equal(stopper.pending(), true);
+  await stopper.stopIfStarted();
+  assert.deepEqual(acted, ['start', 'stop']);
+});
+
+test('AppImage auto-start: quitting while the core starts stops it too', async () => {
+  let started: () => void = () => undefined;
+  let acting: () => void = () => undefined;
+  const reachedAct = new Promise<void>((resolve) => { acting = resolve; });
+  const control = {
+    status: () => Promise.resolve({ manager: 'systemd', installed: false, packaged: false, autostart: false, running: false, answering: false, version: null }),
+    act: () => new Promise<void>((resolve) => { started = resolve; acting(); }),
+  };
+  const stopper = createQuitStopper(control, () => true);
+  const starting = appImageAutoStart(control, true, stopper);
+  await reachedAct;
+  assert.equal(stopper.pending(), true);
+  started();
+  assert.equal((await starting).started, true);
 });

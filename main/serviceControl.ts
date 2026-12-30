@@ -145,18 +145,13 @@ export function createQuitStopper(control: ServiceControlClient, isAppImage: () 
 }
 
 /**
- * AppImage auto-start (#490): at launch, when running as an AppImage, probe the
- * service and start the bundled core if it is down. The AppImage cannot install
- * the persistent service (temporary mount), so without this the user would press
- * Settings → Start at every launch. Outside an AppImage this does nothing.
+ * AppImage auto-start (#490): at launch, from an AppImage only, start the bundled core
+ * when no service runs. `service start` of a service already running is a success, so a
+ * second instance starting meanwhile is harmless.
  *
- * `service start` of an already-running service is a success (the Go CLI returns
- * once the API answers), so the probe-then-start race with a second instance is
- * harmless: both treat "already running" as success.
- *
- * Returns true when a start was attempted (for the quit stopper to track), false
- * when the service was already running or this is not an AppImage. Errors are
- * returned, not thrown, so the caller logs and continues.
+ * The start is noted for the quit stopper before it runs: the core may be up although the
+ * start timed out, or the user may quit while it runs, and a core left behind crashes when
+ * the mount goes away. Errors are returned, not thrown, so the caller logs and continues.
  */
 export async function appImageAutoStart(
   control: ServiceControlClient,
@@ -165,10 +160,9 @@ export async function appImageAutoStart(
 ): Promise<{ started: boolean; error: Error | null }> {
   if (!isAppImage) return { started: false, error: null };
   try {
-    const state = await control.status();
-    if (state.running) return { started: false, error: null };
-    await control.act('start');
+    if ((await control.status()).running) return { started: false, error: null };
     quitStopper.noteAction('start', true);
+    await control.act('start');
     return { started: true, error: null };
   } catch (err) {
     return { started: false, error: err instanceof Error ? err : new Error(String(err)) };
