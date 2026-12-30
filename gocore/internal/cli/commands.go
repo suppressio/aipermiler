@@ -18,6 +18,7 @@ type providerCommand struct {
 	provider provider.Provider
 	json     bool
 	timeout  time.Duration
+	account  string // the provider's --account, "" when it has none
 }
 
 // parseProviderCommand resolves the provider, binds its flags plus the common ones and
@@ -54,12 +55,19 @@ func parseProviderCommand(env Env, name string, args []string, jsonMode bool, de
 	if *timeout <= 0 || *timeout > maxTimeout {
 		return providerCommand{}, usageError(env, jsonMode, fmt.Sprintf("Timeout must be greater than 0 and at most %s", maxTimeout)), false
 	}
-	if v, ok := p.(provider.Validator); ok {
+	account := ""
+	if f := flags.Lookup("account"); f != nil {
+		account = f.Value.String()
+	}
+	// --pace asks the service, which knows the accounts: the flags a live read
+	// needs are not required (#489).
+	pace := flags.Lookup("pace")
+	if v, ok := p.(provider.Validator); ok && (pace == nil || pace.Value.String() != "true") {
 		if err := v.Validate(); err != nil {
 			return providerCommand{}, usageError(env, jsonMode, err.Error()), false
 		}
 	}
-	return providerCommand{provider: p, json: jsonMode, timeout: *timeout}, ExitOK, true
+	return providerCommand{provider: p, json: jsonMode, timeout: *timeout, account: account}, ExitOK, true
 }
 
 // readSecret reads one secret from stdin (at most 64 KiB, one trailing newline removed);
