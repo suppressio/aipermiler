@@ -8,6 +8,7 @@ import path from 'node:path';
 import { CoreOutputError, type CoreRun, type CoreRunner } from './coreClient';
 import {
   ServiceActionError,
+  appImageAutoStart,
   createQuitStopper,
   createServiceControl,
   parseServiceActionRun,
@@ -142,4 +143,57 @@ test('a core started from an AppImage is stopped when the app quits; nothing els
   appImage = false;
   guard.noteAction('start', true);
   assert.equal(guard.pending(), false);
+});
+
+// #490: the AppImage auto-start probes the service and starts the bundled core
+// only when it is down; outside an AppImage it does nothing.
+test('AppImage auto-start: service down starts the core, tracked by the quit stopper', async () => {
+  const acted: string[] = [];
+  const control = {
+    status: () => Promise.resolve({ manager: 'systemd', installed: false, packaged: false, autostart: false, running: false, answering: false, version: null }),
+    act: (a: string) => { acted.push(a); return Promise.resolve(); },
+  };
+  const noted: string[] = [];
+  const stopper = { noteAction: (a: string) => { noted.push(a); } };
+  const result = await appImageAutoStart(control, true, stopper);
+  assert.equal(result.started, true);
+  assert.equal(result.error, null);
+  assert.deepEqual(acted, ['start']);
+  assert.deepEqual(noted, ['start']);
+});
+
+test('AppImage auto-start: service already running starts nothing', async () => {
+  const acted: string[] = [];
+  const control = {
+    status: () => Promise.resolve({ manager: 'systemd', installed: true, packaged: false, autostart: true, running: true, answering: true, version: '1.0.0' }),
+    act: (a: string) => { acted.push(a); return Promise.resolve(); },
+  };
+  const noted: string[] = [];
+  const stopper = { noteAction: (a: string) => { noted.push(a); } };
+  const result = await appImageAutoStart(control, true, stopper);
+  assert.equal(result.started, false);
+  assert.equal(result.error, null);
+  assert.deepEqual(acted, []);
+  assert.deepEqual(noted, []);
+});
+
+test('AppImage auto-start: outside an AppImage does nothing', async () => {
+  const control = {
+    status: () => Promise.reject(new Error('must not be called')),
+    act: () => Promise.reject(new Error('must not be called')),
+  };
+  const result = await appImageAutoStart(control, false, { noteAction: () => undefined });
+  assert.equal(result.started, false);
+  assert.equal(result.error, null);
+});
+
+test('AppImage auto-start: a start failure is returned, not thrown', async () => {
+  const control = {
+    status: () => Promise.resolve({ manager: 'systemd', installed: false, packaged: false, autostart: false, running: false, answering: false, version: null }),
+    act: () => Promise.reject(new Error('core binary missing')),
+  };
+  const result = await appImageAutoStart(control, true, { noteAction: () => undefined });
+  assert.equal(result.started, false);
+  assert.ok(result.error instanceof Error);
+  assert.match(result.error.message, /core binary missing/);
 });
