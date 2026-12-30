@@ -7,7 +7,7 @@
 ## Commands and scope
 
 ```text
-aipermiler-core usage <provider> [--json] [--timeout <duration>] [--secret-stdin] [provider flags]
+aipermiler-core usage <provider> [--json] [--timeout <duration>] [--secret-stdin] [--pace] [provider flags]
 aipermiler-core token set <provider> [--json] [provider flags]      # token on stdin
 aipermiler-core token delete <provider> [--json] [provider flags]
 aipermiler-core login <provider> [--json] [--timeout 5m] [provider flags] [login flags]   # client secret on stdin
@@ -226,6 +226,22 @@ GLM · 5h 271/2000 (14%) · resets 04:30
 ```
 
 Rolling windows use `<n>h` or `<n>d`; billing windows use their label. Percentage windows already contain percentages; count windows show `used/total (percentage%)`, or only `used` if total is null. Percentages round to the nearest integer. A zero total shows `used/0` without an undefined percentage. Resets within the next 24 hours use local `HH:mm`; at exactly 24 hours, later, or in the past they use `YYYY-MM-DD HH:mm`. Missing resets omit that part. Stale values append ` · stale` to each line. Zero windows produce `<Display> · no quota windows` (also suffixed when stale). Text provider errors go to stderr as one line `<provider>: <message>`; usage errors also print help.
+
+### `usage <provider> --pace` (#489)
+
+`--pace` reads the pacing snapshot the running service already computes, instead of fetching the provider live. The service stays the single pacing authority: the CLI never recomputes pacing from the store.
+
+- **Provider → account resolution.** The command takes a provider name; the snapshot endpoint is per account id. The CLI reads `GET /api/v1/settings`, picks the first **enabled** account of that provider, and calls `GET /api/v1/accounts/{id}/snapshot`. With several enabled accounts of the same provider, the first in the settings list wins.
+- **Text output.** One line per window with `used`, `target`, `ceiling`, `trend`, `pace` and the verdict, for example:
+
+  ```text
+  Claude (Work)
+    five-hour: used 30%  target 20.0  ceiling 35.0  trend accelerating  pace 11.0/h  on-track
+    weekly: used 40%  target 1.8  ceiling 2.0  pace 86%  on-track
+  ```
+
+- **JSON output.** The snapshot document exactly as the service returned it, byte for byte (the CLI never reshapes it).
+- **Service down.** Plain `usage` is unchanged (live fetch). `--pace` fails with exit 1 and a clear `service not running` error — text on stderr, or a JSON error document with reason `service_not_running` in `--json` mode. No store fallback.
 
 ## JSON contract v1
 
