@@ -26,7 +26,7 @@ import type { TrayHandle } from './main/tray';
 import { FormatDriftError, liveSignatures, shapeSignature } from './services/_shape';
 import { CoreBinaryError, CoreOutputError, CoreProviderError, CoreTimeoutError } from './main/coreClient';
 import { copilotService, core, glmService, mistralService, serviceControl, settingsService, snapshotService } from './main/core';
-import { ServiceActionError, createQuitStopper } from './main/serviceControl';
+import { ServiceActionError, appImageAutoStart, createQuitStopper } from './main/serviceControl';
 import { NOT_READ_YET, ServiceUnusableError } from './main/serviceClient';
 import { AuthorizeUrlRejectedError, loginThroughService } from './main/serviceCopilot';
 import { usableInsightsCache } from './main/localInsights';
@@ -1511,6 +1511,17 @@ app.whenReady().then(async () => {
   }, (err: unknown) => {
     console.warn('[main] core unavailable:', friendlyErrorMessage(err));
   }));
+
+  // AppImage auto-start (#490): the AppImage cannot install the persistent service
+  // (temporary mount), so without this the user would press Settings → Start at
+  // every launch. Outside an AppImage the behaviour is unchanged.
+  if (!canInstallService()) {
+    runDetached('AppImage core auto-start', appImageAutoStart(serviceControl, true, appImageCore).then(({ started, error }) => {
+      if (started) console.log('[main] AppImage: started the bundled core');
+      if (error) console.warn('[main] AppImage core auto-start failed:', friendlyErrorMessage(error));
+    }));
+  }
+
   startUpdateChecks();
 
   app.on('activate', () => {
