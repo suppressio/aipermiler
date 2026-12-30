@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -54,6 +55,8 @@ type CLIFetcher struct {
 	TokenTimeout time.Duration
 	LoginTimeout time.Duration
 	Margin       time.Duration // zero means DefaultMargin
+	// Stderr receives the children's logs; nil discards them.
+	Stderr io.Writer
 }
 
 // Fetch returns fresh values, or an error: a *usage.Error for an error
@@ -157,6 +160,7 @@ func (f CLIFetcher) run(ctx context.Context, args []string, timeout time.Duratio
 	cmd := exec.CommandContext(childCtx, f.Binary, args...) //nolint:gosec // the core's own binary, args built here
 	stdout := &limitedBuffer{max: maxOutput, over: cancel, onLine: onLine}
 	cmd.Stdout = stdout
+	cmd.Stderr = f.Stderr
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

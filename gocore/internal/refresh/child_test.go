@@ -1,6 +1,7 @@
 package refresh_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -80,6 +81,11 @@ func TestMain(m *testing.M) {
 		_ = os.WriteFile(strings.TrimPrefix(mode, "tree:"), []byte(pids), 0o600)
 		time.Sleep(time.Minute)
 		os.Exit(0)
+	case strings.HasPrefix(mode, "log:"):
+		_, _ = fmt.Fprintln(os.Stderr, "child log line")
+		data, _ := os.ReadFile(strings.TrimPrefix(mode, "log:"))
+		_, _ = os.Stdout.Write(data)
+		os.Exit(0)
 	default:
 		os.Exit(9)
 	}
@@ -122,6 +128,22 @@ func TestFetchParsesTheDocumentAndPassesTheAccountFlags(t *testing.T) {
 	want := "usage\nclaude\n--json\n--timeout\n2s\n--claude-bin\n/opt/claude"
 	if string(args) != want {
 		t.Errorf("args =\n%s\nwant\n%s", args, want)
+	}
+}
+
+// The service makes its reads in children: their logs reach its own stderr when
+// asked for (#493).
+func TestFetchPassesTheChildLogs(t *testing.T) {
+	fixture, _ := filepath.Abs(fixturePath("usage-claude"))
+	t.Setenv("FAKE_CLI", "log:"+fixture)
+	f := fetcher()
+	var logs bytes.Buffer
+	f.Stderr = &logs
+	if _, err := f.Fetch(context.Background(), store.Account{ID: "c1", Provider: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if logs.String() != "child log line\n" {
+		t.Errorf("logs = %q", logs.String())
 	}
 }
 

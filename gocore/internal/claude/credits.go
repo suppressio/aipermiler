@@ -79,21 +79,20 @@ func mapCredits(panel string, now time.Time, logger *slog.Logger) (usage.Usage, 
 	}}}, nil
 }
 
-// logCreditsDrift logs the normalized panel at debug level on a credits-block
-// parse failure (#493). The panel is already normalized (no escape sequences,
-// no control characters) and shows only what the user sees in /usage: no
-// secret, no token, no account data beyond the panel itself.
+// logCreditsDrift logs, at debug level, the credits block that did not read and
+// the state of the capture (#493): which markers the panel had and the settle
+// time it was captured after, to tell a block captured too early from one drawn
+// in another order. The normalized panel holds only what /usage shows the user.
 func logCreditsDrift(logger *slog.Logger, panel string) {
 	if logger == nil {
 		return
 	}
-	// Only the credits block onwards: what precedes it is the quota-windows
-	// panel, which a credits plan does not have.
-	block := panel
-	if i := strings.LastIndex(panel, markerCredits); i >= 0 {
-		block = panel[i:]
-	}
-	logger.Debug("Claude usage credits block not recognized", "panel", block)
+	logger.Debug("Claude usage credits block not recognized",
+		"panel", panel[strings.LastIndex(panel, markerCredits):], // mapCredits found the marker
+		"settle", defaultTiming.panelSettle,
+		"percentUsed", strings.Contains(panel, markerPanel),
+		"usageTab", strings.Contains(panel, markerUsageTab),
+		"refreshing", strings.Contains(panel, markerRefreshing))
 }
 
 // amount reads `1,234.56`.
