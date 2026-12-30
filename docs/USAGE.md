@@ -16,6 +16,8 @@ Codex shows the **5-hour limit** and **Weekly limit**, both rolling, and a **30-
 
 GLM (z.ai) shows the **5-hour credits** and **Weekly credits** of the Coding Plan, two windows of a fixed length (no calendar month), read like Codex's: the 5-hour window in hours, the weekly one per working day, with the credits used out of the plan's total under the percentage. The 5-hour credits reset 5 hours after the first use in the window; the weekly ones every 7 days from the subscription, whatever the use.
 
+Mistral shows the **API (monthly)** and **Vibe (monthly)** windows of the plan — two separate allowances (the API one counts the API and the coding tools, the Vibe one the Mistral Vibe client) — and a **Vibe weekly** window when the plan has one; a **5-hour** window appears when Mistral reports it. Each monthly window is a billing cycle of one month, with the reset date Mistral reports. When the plan merges the two allowances, a single **Merged API + Vibe (monthly)** window is shown instead of the two. A window Mistral marks as not included produces no row, and an inner window without a reset yet stays hidden until Mistral supplies one. Pay-as-you-go, when enabled on the plan, bills the usage beyond the included quota per use: AIpermiler shows the included quotas only, no pay-as-you-go window is computed.
+
 ### Compact view
 
 The triangle in the title bar (between minimize and close) shrinks the widget to just the percentage and the instant consumption bar of the window it opens on; the window is then fixed in size. Click it again to get the full view back, at its previous size and position. The choice is remembered across restarts.
@@ -137,7 +139,7 @@ With **Critical alerts** enabled (default), every other view that at the current
 
 | Section | What you can set |
 |---|---|
-| **Accounts** | add, connect, disconnect (deletes the Copilot token or the GLM key from the keyring), enable/disable; per account: name, work schedule (off on a new account, so every day counts; turn it on to pace on working days only; the table shows it under the account's name), renewal day when the provider does not report it; Claude Code binary and local insights; Codex binary; Copilot domain, scope and authentication; GLM API key |
+| **Accounts** | add, connect, disconnect (deletes the Copilot token or the GLM/Mistral key from the keyring), enable/disable; per account: name, work schedule (off on a new account, so every day counts; turn it on to pace on working days only; the table shows it under the account's name), renewal day when the provider does not report it; Claude Code binary and local insights; Codex binary; Copilot domain, scope and authentication; GLM and Mistral API keys |
 | **Appearance** | language, window style (light, dark, transparent), chart range (7 or 30 days), refresh interval, accent colour, what the tray icon shows and its critical alerts, always on top, window animations (on by default) |
 | **Notifications** | pace notifications: **Off**, **Excess only** or **All** (default) |
 | **Service** | the AIpermiler service, which reads your accounts in the background: install it (it then starts when you log in, for your user only, no administrator rights), start, stop, uninstall, start at login on or off. While it is not running, a notice at the top offers Install or Start, and accounts become editable as soon as it runs. The AppImage cannot install it (it runs from a temporary folder): its Start runs the service only while the app is open; to have it at login install the `.deb` package or the core archive |

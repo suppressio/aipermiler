@@ -2,7 +2,7 @@
 
 # AIpermiler
 
-A small always-on-top widget for Windows, macOS and Linux that shows how fast you are using your **Claude**, **GitHub Copilot**, **Codex** (ChatGPT subscription) and **GLM** (z.ai GLM Coding Plan) quotas, and how much you can still use today so each quota lasts until it renews.
+A small always-on-top widget for Windows, macOS and Linux that shows how fast you are using your **Claude**, **GitHub Copilot**, **Codex** (ChatGPT subscription), **GLM** (z.ai GLM Coding Plan) and **Mistral** (Pro plan) quotas, and how much you can still use today so each quota lasts until it renews.
 
 A background service on your computer reads each quota, keeps the history and works out your pace on your working days; the widget, the tray icon and the notifications show the result.
 
@@ -12,7 +12,7 @@ A background service on your computer reads each quota, keeps the history and wo
 
 <sub>Example data, not a real account.</sub>
 
-- **Claude, Copilot, Codex and GLM** in one widget, each with its own quotas.
+- **Claude, Copilot, Codex, GLM and Mistral** in one widget, each with its own quotas.
 - **Your working days**: each account can follow its own schedule (full, half or day off per day of the week), so weekends do not count as time you could have spent the quota.
 - **A budget for today**, recomputed every morning from what is left.
 - **Notifications** when at the current pace a limit runs out before its reset, when it is almost used up, when today's use goes well over today's budget, and when a good part of a weekly or monthly limit would go unused.
@@ -78,6 +78,13 @@ The token is kept in your system keyring (Windows Credential Manager, macOS Keyc
 1. In the z.ai console, API Keys → create a key of type *Personal Coding Plan* (a Standard key does not read the plan).
 2. Paste it in the account and *Save API key*. The service checks it with one read and keeps it in the system keyring.
 
+### Mistral
+
+1. In the Mistral console, API keys → create a key.
+2. Paste it in the account and *Save API key*. The service checks it with the billing reads and keeps it in the system keyring.
+
+A Pro plan has two separate monthly allowances, **API** (the API and the coding tools) and **Vibe** (the Mistral Vibe client), plus a weekly Vibe limit: the widget shows them as separate windows, so you can see which one is consuming faster. Mistral's Billing API is **Beta**: its shape can change, the confirmed scope of this integration is personal/internal evaluation, and public distribution of the app with it stays out of scope until Mistral clarifies the Beta terms.
+
 **Check:** the account's tab in the widget shows its quotas. If something is missing (signed out, Claude Code not installed, a wrong key), the account says what and what to do.
 
 Optional, per account: the **work schedule** (last section of the account) and, only when the provider does not report it, the **renewal day**.
@@ -93,13 +100,14 @@ What runs and what talks to whom:
 - **Codex**: the service runs your own `codex app-server`, which talks to ChatGPT with your sign-in. The app stores nothing of it; the chatgpt.com cookies of the old Codex login are deleted at the first start.
 - **Copilot**: the service calls the GitHub API of your account's domain (github.com or your `.ghe.com` tenant) with your token.
 - **GLM**: the service calls z.ai's usage API with your key.
+- **Mistral**: the service calls Mistral's Billing API (`api.mistral.ai`) with your key.
 - **Updates**: the app reads the list of GitHub Releases of this project.
 
-Nothing else is sent anywhere. The Copilot token and the GLM key stay in the system keyring and are never shown in the interface or written to logs.
+Nothing else is sent anywhere. The Copilot token and the GLM and Mistral keys stay in the system keyring and are never shown in the interface or written to logs.
 
 - **Format changes**: if a provider changes its response format, a pre-filled GitHub issue draft opens in your browser with the structure only (field names and types, never values); you decide whether to submit it. You can turn this off in Settings → Diagnostics.
 - **Reporting a problem**: Settings → Diagnostics → *Create diagnostic report (GitHub)* saves a text file in Downloads and opens an issue draft. The file **does** contain your usage values (percentages, amounts, reset dates) but no names, ids or credentials. Issues on this repository are **public**: read the file before attaching it, or describe the problem without it.
-- Codex is read through `codex app-server`, which Codex marks as experimental; GLM through z.ai's usage endpoint, the one z.ai's own plugin reads, which is not in its API reference. Either may change.
+- Codex is read through `codex app-server`, which Codex marks as experimental; GLM through z.ai's usage endpoint, the one z.ai's own plugin reads, which is not in its API reference; Mistral through its Billing API, which Mistral marks as Beta. Any of them may change.
 
 ## Development
 
