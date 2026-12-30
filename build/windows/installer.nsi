@@ -30,6 +30,7 @@
 !include "WinMessages.nsh"
 !include "StrContains.nsh"
 !include "nsProcess.nsh"
+!include "nsDialogs.nsh"
 
 !define /ifndef INSTALL_REGISTRY_KEY "Software\${APP_GUID}"
 !define /ifndef UNINSTALL_REGISTRY_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}"
@@ -50,11 +51,14 @@ ShowUninstDetails show
 
 Var CoreDir
 Var OldAppDir
-; What this run installs, set by the sections themselves (and the command-line options):
-; never read back from section flags, which this makensis build (electron-builder's NSIS
-; 3.0.4 for Linux) does not get right at run time (#374).
+; What to install (the previous choice, the components page, the command-line options) and
+; what this run did install, set by the sections themselves. Never section flags: this
+; makensis build (electron-builder's NSIS 3.0.4 for Linux) does not get them right at run
+; time (#374), so the page is our own and every section checks its Want* (#491).
 Var WantApp
 Var WantPath
+Var AppBox
+Var PathBox
 Var DidApp
 Var DidPath
 
@@ -68,7 +72,7 @@ Var DidPath
 !define MUI_FINISHPAGE_RUN_FUNCTION RunApp
 
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_COMPONENTS
+Page custom ComponentsPage ComponentsPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 !insertmacro MUI_PAGE_FINISH
@@ -79,6 +83,10 @@ Var DidPath
 ; English and Italian (nsis.installerLanguages): electron-builder defines this macro.
 !insertmacro addLangs
 
+LangString AipPageTitle ${LANG_ENGLISH} "Components"
+LangString AipPageTitle ${LANG_ITALIAN} "Componenti"
+LangString AipPageSubtitle ${LANG_ENGLISH} "Choose what to install. An unticked component that is already installed is removed."
+LangString AipPageSubtitle ${LANG_ITALIAN} "Scegli cosa installare. Un componente già installato a cui togli la spunta viene rimosso."
 LangString AipSecCore ${LANG_ENGLISH} "AIpermiler core (service)"
 LangString AipSecCore ${LANG_ITALIAN} "Core di AIpermiler (servizio)"
 LangString AipSecApp ${LANG_ENGLISH} "AIpermiler app"
@@ -399,37 +407,61 @@ Section "-post"
   ${EndIf}
 SectionEnd
 
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_CORE} "$(AipDescCore)"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_APP} "$(AipDescApp)"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_PATH} "$(AipDescPath)"
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
+; The components, ticked as WantApp and WantPath say; the core is always installed.
+Function ComponentsPage
+  !insertmacro MUI_HEADER_TEXT "$(AipPageTitle)" "$(AipPageSubtitle)"
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateCheckbox} 0 0 100% 12u "$(AipSecCore)"
+  Pop $0
+  ${NSD_Check} $0
+  EnableWindow $0 0
+  ${NSD_CreateLabel} 12u 13u 95% 20u "$(AipDescCore)"
+  Pop $0
+  ${NSD_CreateCheckbox} 0 42u 100% 12u "$(AipSecApp)"
+  Pop $AppBox
+  ${If} $WantApp == 1
+    ${NSD_Check} $AppBox
+  ${EndIf}
+  ${NSD_CreateLabel} 12u 55u 95% 20u "$(AipDescApp)"
+  Pop $0
+  ${NSD_CreateCheckbox} 0 84u 100% 12u "$(AipSecPath)"
+  Pop $PathBox
+  ${If} $WantPath == 1
+    ${NSD_Check} $PathBox
+  ${EndIf}
+  ${NSD_CreateLabel} 12u 97u 95% 20u "$(AipDescPath)"
+  Pop $0
+  nsDialogs::Show
+FunctionEnd
 
-; After the sections: it selects them by id.
+Function ComponentsPageLeave
+  ${NSD_GetState} $AppBox $WantApp
+  ${NSD_GetState} $PathBox $WantPath
+FunctionEnd
+
 Function .onInit
   SetShellVarContext current
   StrCpy $CoreDir "$LOCALAPPDATA\Programs\${CORE_DIR_NAME}"
   ; The app's previous folder: 0.6.x (electron-builder's installer) or ours.
   ReadRegStr $OldAppDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
-  ; Command line, for silent installs (/S): --no-app, --no-path.
+  ; The components of the previous install (#491): one of core, core,app, core,path,
+  ; core,app,path (written by -post and by the uninstaller), empty on a first install.
   StrCpy $WantApp 1
   StrCpy $WantPath 1
-  ; A silent update keeps the components of the previous install (#491): one of
-  ; core, core,app, core,path, core,app,path (written by -post). Silent only: a
-  ; Want* at 0 skips the section whatever the components page shows, and the page
-  ; cannot be preselected (UnselectSection breaks other sections with this
-  ; makensis, #374).
-  ${If} ${Silent}
-    ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" Components
-    ${If} $0 == "core"
-    ${OrIf} $0 == "core,path"
-      StrCpy $WantApp 0
-    ${EndIf}
-    ${If} $0 == "core"
-    ${OrIf} $0 == "core,app"
-      StrCpy $WantPath 0
-    ${EndIf}
+  ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" Components
+  ${If} $0 == "core"
+  ${OrIf} $0 == "core,path"
+    StrCpy $WantApp 0
   ${EndIf}
+  ${If} $0 == "core"
+  ${OrIf} $0 == "core,app"
+    StrCpy $WantPath 0
+  ${EndIf}
+  ; Command line, for silent installs (/S): --no-app, --no-path.
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "--no-app" $1
