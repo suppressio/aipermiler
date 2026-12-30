@@ -25,5 +25,9 @@ export function windowLabel(win: QuotaWindow, provider: ProviderId): string {
   if (provider === 'claude') {
     return t(win.unit === 'count' ? 'windows.claudeExtraCredit' : 'windows.claudeUndocumented', { name: win.id });
   }
+  if (provider === 'mistral') {
+    // Every id the core emits today has its own key above; an unknown one is named, never shown as another provider's.
+    return t('windows.mistralSnapshot', { name: win.id });
+  }
   return t('windows.copilotSnapshot', { name: win.id });
 }

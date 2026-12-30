@@ -61,7 +61,7 @@ export interface ServiceSettingsDocument {
 
 // The store's days are Sunday first; WorkScheduleDays is keyed by name.
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const satisfies readonly (keyof WorkScheduleDays)[];
-const PROVIDERS: readonly ProviderId[] = ['claude', 'codex', 'copilot', 'glm'];
+const PROVIDERS: readonly ProviderId[] = ['claude', 'codex', 'copilot', 'glm', 'mistral'];
 
 const WEIGHT: Record<DayStatus, number> = { full: 1, half: 0.5, off: 0 };
 
@@ -119,6 +119,9 @@ export function toServiceAccount(account: AccountConfig): ServiceAccount {
     // GLM has the common fields only: its key is in the keyring (#390) and the plan
     // level is Electron's own (#391).
     case 'glm':
+      break;
+    // Mistral too: the key is in the keyring (#525) and the plan tier is Electron's own (#523).
+    case 'mistral':
       break;
   }
   return out;
@@ -180,6 +183,8 @@ export function fromServiceAccount(source: ServiceAccount, local: AccountConfig 
     case 'codex':
       return { ...base, ...common, binaryPath: source.binaryPath ?? null };
     case 'glm':
+      return { ...base, ...common };
+    case 'mistral':
       return { ...base, ...common };
   }
 }

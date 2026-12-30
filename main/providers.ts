@@ -8,16 +8,17 @@
 // of an earlier version until main.ts moves it to the keyring. Claude (#180) is read by
 // the core through the user's own Claude Code sign-in (`claude /usage` in a PTY, #147),
 // never a claude.ai session (#140). GLM (#390, #391) is read with the plan's API key the
-// core keeps in the keyring, saved from Settings through the service. Usage is read from the core's always-on service when
+// core keeps in the keyring, saved from Settings through the service. Mistral (#523) is
+// read the same way, with its own API key (entry mistral/<id>). Usage is read from the core's always-on service when
 // one runs, the CLI being the fallback for that read (#182, main/serviceClient.ts); the
 // source of each account's last read is kept for diagnostics. Adding a provider = a new branch in each function below (the exhaustive
 // `switch` on `provider` makes tsc fail when one is forgotten).
 
-import { copilotService, core, coreService, glmService } from './core';
+import { copilotService, core, coreService, glmService, mistralService } from './core';
 import type { CoreUsageResult } from './coreClient';
 import { oneAtATime } from './oneAtATime';
 import { readUsageWithFallback, type UsageSourceRecord } from './serviceClient';
-import { claudeUsageRequest, codexUsageRequest, copilotAccountFlags, copilotUsageRequest, glmAccountFlags, glmUsageRequest } from './coreRequests';
+import { claudeUsageRequest, codexUsageRequest, copilotAccountFlags, copilotUsageRequest, glmAccountFlags, glmUsageRequest, mistralAccountFlags, mistralUsageRequest } from './coreRequests';
 import { clearClaudePartition } from './claude-auth';
 import { PROVIDER_DISPLAY_NAMES } from '../store/migrate';
 import type { AccountConfig, AccountId, ProviderId } from '../types/index';
@@ -40,6 +41,9 @@ export function isConnected(cfg: AccountConfig): boolean {
     // Connected once the core holds the plan's key (planLevel set at connect, "" when
     // z.ai named no plan).
     case 'glm': return cfg.planLevel !== null;
+    // Connected once the core holds the API key (planTier set at connect, "" when
+    // Mistral named no plan).
+    case 'mistral': return cfg.planTier !== null;
   }
 }
 
@@ -69,6 +73,8 @@ export function cliUsage(cfg: AccountConfig): Promise<CoreUsageResult> {
       return core.usage(copilotUsageRequest(cfg));
     case 'glm':
       return core.usage(glmUsageRequest(cfg));
+    case 'mistral':
+      return core.usage(mistralUsageRequest(cfg));
   }
 }
 
@@ -116,6 +122,11 @@ export async function fetchRawResponse(cfg: AccountConfig): Promise<{ endpointLa
       // Through the CLI too: one z.ai call, no probe. The core already keeps the key out
       // of the body (#390); the report redacts the values.
       return core.raw({ provider: 'glm', flags: glmAccountFlags(cfg) });
+    case 'mistral':
+      // Through the CLI too: the two billing reads, no probe. The core already keeps the
+      // key out of the body (#525); the report redacts the values of the raw
+      // {subscription, budget} document.
+      return core.raw({ provider: 'mistral', flags: mistralAccountFlags(cfg) });
   }
 }
 
@@ -147,6 +158,11 @@ export async function disconnect(cfg: AccountConfig): Promise<AccountConfig> {
       // as Copilot's token. A never-connected account has nothing to remove.
       if (cfg.planLevel !== null) await glmService.deleteToken(cfg.id);
       return { ...cfg, enabled: false, planLevel: null };
+    case 'mistral':
+      // The API key lives in the core's keyring: removed there, through the service,
+      // as GLM's key. A never-connected account has nothing to remove.
+      if (cfg.planTier !== null) await mistralService.deleteToken(cfg.id);
+      return { ...cfg, enabled: false, planTier: null };
   }
 }
 
@@ -160,6 +176,7 @@ export function redactSecrets(cfg: AccountConfig): AccountConfig {
       return { ...cfg, credentials: { ...cfg.credentials, token: cfg.credentials.token ? SECRET_PLACEHOLDER : null } };
     // The API key never was in the store: nothing to redact.
     case 'glm': return cfg;
+    case 'mistral': return cfg;
   }
 }
 
@@ -190,6 +207,11 @@ export function preserveSecrets(incoming: AccountConfig, current: AccountConfig 
       // The plan level changes only through connect/disconnect.
       const cur = current as typeof incoming;
       return { ...incoming, planLevel: cur.planLevel };
+    }
+    case 'mistral': {
+      // The plan tier changes only through connect/disconnect.
+      const cur = current as typeof incoming;
+      return { ...incoming, planTier: cur.planTier };
     }
   }
 }

@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { binaryPathChanged, claudeUsageRequest, codexUsageRequest, copilotAccountFlags, copilotUsageRequest, glmAccountFlags, glmUsageRequest } from './coreRequests';
-import { defaultClaudeAccount, defaultCodexAccount, defaultCopilotAccount, defaultGlmAccount } from '../store/migrate';
+import { binaryPathChanged, claudeUsageRequest, codexUsageRequest, copilotAccountFlags, copilotUsageRequest, glmAccountFlags, glmUsageRequest, mistralAccountFlags, mistralUsageRequest } from './coreRequests';
+import { defaultClaudeAccount, defaultCodexAccount, defaultCopilotAccount, defaultGlmAccount, defaultMistralAccount } from '../store/migrate';
 
 test('Copilot: account and host on every command; scope, and the manual quota only for the personal scope', () => {
   const personal = { ...defaultCopilotAccount('copilot-1'), host: 'acme.ghe.com', manualQuota: 300 };
@@ -59,4 +59,18 @@ test('binaryPathChanged: a GLM account has no binary path, so it never counts (#
   const bin = path.resolve('opt', 'claude');
   assert.equal(binaryPathChanged([claude, glm], [claude, glm]), false);
   assert.equal(binaryPathChanged([claude, glm], [{ ...claude, binaryPath: bin }, glm]), true);
+});
+
+test('Mistral (#523): the account only on every command, never the API key', () => {
+  const mistral = { ...defaultMistralAccount('mistral-1'), planTier: 'INDIVIDUAL' };
+  assert.deepEqual(mistralAccountFlags(mistral), ['--account', 'mistral-1']);
+  assert.deepEqual(mistralUsageRequest(mistral), { provider: 'mistral', flags: ['--account', 'mistral-1'] });
+});
+
+test('binaryPathChanged: a Mistral account has no binary path, so it never counts (#523)', () => {
+  const claude = defaultClaudeAccount('cl');
+  const mistral = defaultMistralAccount('mistral-1');
+  const bin = path.resolve('opt', 'claude');
+  assert.equal(binaryPathChanged([claude, mistral], [claude, mistral]), false);
+  assert.equal(binaryPathChanged([claude, mistral], [{ ...claude, binaryPath: bin }, mistral]), true);
 });

@@ -11,6 +11,7 @@ import {
   defaultCodexAccount,
   defaultAccountFor,
   defaultGlmAccount,
+  defaultMistralAccount,
   enforceSingleSignInAccounts,
   enforceSingleLocalInsights,
   migrateAccounts,
@@ -254,8 +255,33 @@ test('GLM (#391): defaults, display name, and a connected account keeps its plan
   assert.deepEqual(enforceSingleSignInAccounts(accounts), accounts);
 });
 
+test('Mistral (#523): defaults, display name, and a connected account keeps its plan tier', () => {
+  assert.equal(PROVIDER_DISPLAY_NAMES.mistral, 'Mistral');
+  const fresh = defaultMistralAccount('mistral-1');
+  assert.equal(fresh.enabled, false);
+  assert.equal(fresh.planTier, null);
+  assert.equal(fresh.label, 'Mistral');
+  assert.deepEqual(defaultAccountFor('mistral', 'mistral-1'), defaultMistralAccount('mistral-1', 'Mistral'));
+  const [connected, unnamed, cleared, dropped] = normalizeAccounts([
+    { id: 'mistral-1', provider: 'mistral', planTier: 'INDIVIDUAL' },
+    { id: 'mistral-2', provider: 'mistral', planTier: '' },
+    { id: 'mistral-3', provider: 'mistral', planTier: 42 },
+    { id: 'x', provider: 'nope' },
+  ]);
+  // A saved account without a schedule gets the saved-schedule default, not a new account's (#440).
+  const saved = (id: string) => ({ ...defaultMistralAccount(id), workSchedule: DEFAULT_WORK_SCHEDULE });
+  assert.deepEqual(connected, { ...saved('mistral-1'), planTier: 'INDIVIDUAL' });
+  // Connected without a plan name (Mistral named none): kept as "", not read as never connected.
+  assert.deepEqual(unnamed, { ...saved('mistral-2'), planTier: '' });
+  assert.deepEqual(cleared, saved('mistral-3'));
+  assert.equal(dropped, undefined);
+  // Never a sign-in provider: several Mistral accounts stay enabled, one keyring entry each.
+  const accounts = [defaultMistralAccount('mistral-1'), defaultMistralAccount('mistral-2')].map((a) => ({ ...a, enabled: true }));
+  assert.deepEqual(enforceSingleSignInAccounts(accounts), accounts);
+});
+
 test('#440: a new account of every provider starts with the work schedule disabled, Mon–Fri ready', () => {
-  for (const provider of ['claude', 'codex', 'copilot', 'glm'] as const) {
+  for (const provider of ['claude', 'codex', 'copilot', 'glm', 'mistral'] as const) {
     const schedule = defaultAccountFor(provider, `${provider}-1`).workSchedule;
     assert.equal(schedule.enabled, false, provider);
     assert.deepEqual(schedule.days, { mon: 'full', tue: 'full', wed: 'full', thu: 'full', fri: 'full', sat: 'off', sun: 'off' }, provider);

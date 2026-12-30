@@ -16,6 +16,7 @@ import {
   AuthorizeUrlRejectedError,
   createCopilotServiceActions,
   createGlmServiceActions,
+  createMistralServiceActions,
   loginThroughService,
   parseActionAnswer,
   type CopilotLoginStatus,
@@ -329,4 +330,34 @@ test('GLM (#391): a rejected key is the provider error with provider glm; a Copi
   assert.equal(parseActionAnswer(200, GLM_CONNECTED, GLM_KEY, 'glm').doc.username, 'lite');
   // An answer that carried the key is refused whatever the provider.
   assert.throws(() => parseActionAnswer(200, GLM_CONNECTED.replace('lite', GLM_KEY), GLM_KEY, 'glm'), (err: unknown) => err instanceof CoreOutputError);
+});
+
+const MISTRAL_KEY = 'synthetic-mistral-api-key-0123456789';
+const MISTRAL_CONNECTED = '{"schemaVersion":1,"provider":"mistral","username":"INDIVIDUAL"}';
+const MISTRAL_DELETED = '{"schemaVersion":1,"provider":"mistral","deleted":true}';
+
+test('Mistral (#523): token set sends the API key in the body only and answers the plan name', async () => {
+  const svc = await fakeService({ 'GET /api/v1/health': HEALTH, [`PUT ${TOKEN_ROUTE}`]: { status: 200, body: MISTRAL_CONNECTED }, [`DELETE ${TOKEN_ROUTE}`]: { status: 200, body: MISTRAL_DELETED } });
+  try {
+    const actions = createMistralServiceActions({ configDir: () => svc.dir });
+    assert.equal(await actions.setToken('acc-1', MISTRAL_KEY), 'INDIVIDUAL');
+    const put = svc.requests.find((r) => r.method === 'PUT');
+    assert.ok(put);
+    assert.deepEqual(JSON.parse(put.body), { token: MISTRAL_KEY });
+    assert.ok(!put.url.includes(MISTRAL_KEY));
+    await actions.deleteToken('acc-1');
+    assert.ok(svc.requests.some((r) => r.method === 'DELETE' && r.url === TOKEN_ROUTE && r.body === ''));
+  } finally {
+    await svc.close();
+  }
+});
+
+test('Mistral (#523): a rejected key is the provider error with provider mistral; a GLM document is not accepted', async () => {
+  const rejected = errorDoc('signed_out', 'Mistral: the API key was rejected, reconnect the account', 'token_rejected', 'mistral');
+  assert.throws(() => parseActionAnswer(502, rejected, MISTRAL_KEY, 'mistral'), (err: unknown) =>
+    err instanceof CoreProviderError && err.code === 'signed_out' && err.reason === 'token_rejected' && err.provider === 'mistral');
+  assert.throws(() => parseActionAnswer(200, GLM_CONNECTED, MISTRAL_KEY, 'mistral'), (err: unknown) => err instanceof ServiceUnusableError && err.reason === 'malformed');
+  assert.equal(parseActionAnswer(200, MISTRAL_CONNECTED, MISTRAL_KEY, 'mistral').doc.username, 'INDIVIDUAL');
+  // An answer that carried the key is refused whatever the provider.
+  assert.throws(() => parseActionAnswer(200, MISTRAL_CONNECTED.replace('INDIVIDUAL', MISTRAL_KEY), MISTRAL_KEY, 'mistral'), (err: unknown) => err instanceof CoreOutputError);
 });

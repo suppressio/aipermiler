@@ -57,6 +57,7 @@ const bridge: AipermilerBridge = {
   connectCopilotOAuth: (id, clientId, clientSecret, host) => invoke('accounts:connectCopilotOAuth', id, { clientId, clientSecret, host }),
   cancelCopilotOAuth: (id) => invoke('accounts:cancelCopilotOAuth', id),
   connectGlm: (id, apiKey) => invoke('accounts:connectGlm', id, apiKey),
+  connectMistral: (id, apiKey) => invoke('accounts:connectMistral', id, apiKey),
   disconnectAccount: (id) => invoke('accounts:disconnect', id),
   // Diagnostic report: after a confirmation, saves the report file in Downloads and opens
   // a GitHub issue draft; `created` false when the user cancelled.

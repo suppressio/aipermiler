@@ -21,6 +21,9 @@ test('neutralize: labels and ids in free text become neutral names, in a single 
   // GLM (#391): the provider name and its default label are generic too.
   const glm = [{ name: 'GLM (z.ai) #1', label: 'GLM (z.ai)', id: 'glm' }];
   assert.equal(neutralize('GLM (z.ai): z.ai rejected the API key (account glm)', glm), 'GLM (z.ai): z.ai rejected the API key (account glm)');
+  // Mistral (#523): the provider name and its default label are generic too.
+  const mistral = [{ name: 'Mistral #1', label: 'Mistral', id: 'mistral' }];
+  assert.equal(neutralize('Mistral: the API key was rejected (account mistral)', mistral), 'Mistral: the API key was rejected (account mistral)');
 });
 
 test('buildDiagnosticReport: values kept, ids/strings redacted, errors shortened and neutralized', () => {

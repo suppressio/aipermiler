@@ -2,6 +2,7 @@
 // (#338, docs/CORE-CLI.md "Account actions", #285): token set and delete, and the OAuth
 // login (start, status polling, cancel). GLM shares the token actions (#391, #390): the
 // plan's API key instead of a PAT, the plan level instead of a user name, no login.
+// Mistral shares them too (#523): its API key, the plan name instead of a user name.
 // Electron no longer runs these CLI commands itself: with no usable service the action
 // fails with a ServiceUnusableError, and the Settings window disables it with a message
 // (owner decision D1 on #181: no CLI fallback, no start button).
@@ -14,8 +15,8 @@
 import { CORE_LOGIN_TIMEOUT_SECONDS, CoreOutputError, CoreProviderError, CoreTimeoutError, providerError } from './coreClient';
 import { ServiceUnusableError, connectService, serviceRequest, type FetchLike } from './serviceClient';
 
-/** The providers whose token the core keeps: Copilot's, the GLM plan key (#390). */
-export type TokenProvider = 'copilot' | 'glm';
+/** The providers whose token the core keeps: Copilot's, the GLM plan key (#390), Mistral's (#523). */
+export type TokenProvider = 'copilot' | 'glm' | 'mistral';
 
 export interface CopilotServiceTimeouts {
   healthMs: number;
@@ -56,6 +57,14 @@ export interface CopilotServiceActions {
 export interface GlmServiceActions {
   available(): Promise<boolean>;
   /** Stores the plan's API key in the core's keyring after one quota read; the plan level ("lite"). */
+  setToken(accountId: string, apiKey: string): Promise<string>;
+  deleteToken(accountId: string): Promise<void>;
+}
+
+/** Mistral's account actions (#523): the token ones only, there is no login. */
+export interface MistralServiceActions {
+  available(): Promise<boolean>;
+  /** Stores the API key in the core's keyring after the billing reads; the plan name ("INDIVIDUAL"). */
   setToken(accountId: string, apiKey: string): Promise<string>;
   deleteToken(accountId: string): Promise<void>;
 }
@@ -132,6 +141,11 @@ export function createCopilotServiceActions(options: CopilotServiceOptions): Cop
 /** GLM's token actions (#391): the same service endpoints, documents of provider `glm`. */
 export function createGlmServiceActions(options: CopilotServiceOptions): GlmServiceActions {
   return createActions(options, 'glm');
+}
+
+/** Mistral's token actions (#523): the same service endpoints, documents of provider `mistral`. */
+export function createMistralServiceActions(options: CopilotServiceOptions): MistralServiceActions {
+  return createActions(options, 'mistral');
 }
 
 function createActions(options: CopilotServiceOptions, provider: TokenProvider): CopilotServiceActions {
