@@ -164,7 +164,10 @@ func (d discovery) discover(explicit string) (string, error) {
 			}
 		}
 	}
-	home, _ := d.UserHomeDir()
+	home, err := d.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		home = ""
+	}
 	for _, root := range d.npmRoots(home) {
 		if found := d.native(filepath.Join(root, "@openai", "codex")); found != "" {
 			return found, nil

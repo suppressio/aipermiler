@@ -428,3 +428,16 @@ func TestDiscoverySkipsScripts(t *testing.T) {
 	assertDiscover(t, tr, shim, "")
 	assertDiscover(t, tr, "", native)
 }
+
+// A relative HOME must not make discovery read under the current folder (#501):
+// the service must never read or run binaries from there.
+func TestDiscoveryRelativeHome(t *testing.T) {
+	t.Parallel()
+	tr := newTree(t, "linux", "amd64")
+	tr.d.UserHomeDir = func() (string, error) { return "relative-home", nil }
+	// A binary under what a relative home would resolve to (the current folder)
+	// must not be found.
+	tr.file(t, filepath.Join("relative-home", ".npm-global", "lib", "node_modules", "@openai", "codex", "node_modules", "@openai", "codex-linux-x64", "vendor", "x86_64-unknown-linux-musl", "bin", "codex"))
+	tr.file(t, filepath.Join("relative-home", ".vscode", "extensions", "openai.chatgpt-26.1.0", "bin", "linux-x86_64", "codex"))
+	assertDiscover(t, tr, "", "")
+}
