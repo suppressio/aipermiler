@@ -255,6 +255,12 @@ func TestPutSettingsRejectsInvalidInput(t *testing.T) {
 		{name: "interval too long", change: func(d map[string]any) { settingsOf(d)["refreshIntervalMinutes"] = 1441 }, field: "settings.refreshIntervalMinutes"},
 		{name: "interval of the wrong type", change: func(d map[string]any) { settingsOf(d)["refreshIntervalMinutes"] = "30" }, field: "settings.refreshIntervalMinutes"},
 		{name: "interval not an integer", change: func(d map[string]any) { settingsOf(d)["refreshIntervalMinutes"] = 7.5 }, field: "settings.refreshIntervalMinutes"},
+		{name: "account renewalDay of the wrong type", change: func(d map[string]any) { accountOf(d, 0)["renewalDay"] = "1" }, field: "accounts[0].renewalDay"},
+		{name: "account enabled of the wrong type", change: func(d map[string]any) { accountOf(d, 1)["enabled"] = "yes" }, field: "accounts[1].enabled"},
+		{name: "account label of the wrong type", change: func(d map[string]any) { accountOf(d, 0)["label"] = 42 }, field: "accounts[0].label"},
+		{name: "account schedule.days of the wrong type", change: func(d map[string]any) {
+			accountOf(d, 0)["schedule"].(map[string]any)["days"] = "1,1,1,1,1,1,1" //nolint:forcetypeassert // built above
+		}, field: "accounts[0].schedule.days"},
 		{name: "no retention", change: func(d map[string]any) { settingsOf(d)["retentionDays"] = 0 }, field: "settings.retentionDays"},
 		{name: "threshold 0", change: func(d map[string]any) { settingsOf(d)["notificationThresholdPercent"] = 0 }, field: "settings.notificationThresholdPercent"},
 		{name: "unknown notification level", change: func(d map[string]any) { settingsOf(d)["notifications"] = "some" }, field: "settings.notifications"},

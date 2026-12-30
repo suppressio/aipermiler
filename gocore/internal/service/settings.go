@@ -67,10 +67,21 @@ type scheduleSettings struct {
 }
 
 // settingsRequest is a PUT body: pointers tell a missing field from a zero.
+// Accounts is decoded element by element so a wrong-typed field reports the
+// documented accounts[i].field path, not the decoder's accounts.field or
+// accounts.1.field (#365).
 type settingsRequest struct {
 	SchemaVersion *int               `json:"schemaVersion"`
 	Settings      *store.Settings    `json:"settings"`
 	Accounts      *[]accountSettings `json:"accounts"`
+}
+
+// rawSettingsRequest is the wire shape: accounts as raw messages, decoded one
+// at a time by decodeSettings.
+type rawSettingsRequest struct {
+	SchemaVersion *int               `json:"schemaVersion"`
+	Settings      *store.Settings    `json:"settings"`
+	Accounts      *[]json.RawMessage `json:"accounts"`
 }
 
 // invalidSettings is a rejected document: the field (a JSON path) and why.
@@ -164,11 +175,13 @@ func removedTokenAccounts(before, after []store.Account) []store.Account {
 var errBodyTooLarge = &invalidSettings{"body", fmt.Sprintf("over %d KiB", maxSettingsBody>>10)}
 
 // decodeSettings reads one JSON object and checks every field that does not
-// depend on the store. Unknown fields are ignored (additive changes).
+// depend on the store. Unknown fields are ignored (additive changes). Accounts
+// are decoded element by element so a wrong-typed field reports the documented
+// accounts[i].field path (#365).
 func decodeSettings(body io.Reader) (settingsRequest, error) {
-	var req settingsRequest
+	var raw rawSettingsRequest
 	dec := json.NewDecoder(body)
-	err := dec.Decode(&req)
+	err := dec.Decode(&raw)
 	if err == nil {
 		if _, tokErr := dec.Token(); !errors.Is(tokErr, io.EOF) {
 			err = errors.New("trailing data")
@@ -178,29 +191,38 @@ func decodeSettings(body io.Reader) (settingsRequest, error) {
 	var typeErr *json.UnmarshalTypeError
 	switch {
 	case errors.As(err, &tooLarge):
-		return req, errBodyTooLarge
+		return settingsRequest{}, errBodyTooLarge
 	case errors.As(err, &typeErr) && typeErr.Field != "":
-		return req, invalid(typeErr.Field, "must be a JSON %s", typeErr.Type)
+		return settingsRequest{}, invalid(typeErr.Field, "must be a JSON %s", typeErr.Type)
 	case err != nil:
-		return req, invalid("body", "must be one JSON settings document")
+		return settingsRequest{}, invalid("body", "must be one JSON settings document")
 	}
-	if req.SchemaVersion == nil || *req.SchemaVersion != usage.SchemaVersion {
-		return req, invalid("schemaVersion", "must be %d", usage.SchemaVersion)
+	if raw.SchemaVersion == nil || *raw.SchemaVersion != usage.SchemaVersion {
+		return settingsRequest{}, invalid("schemaVersion", "must be %d", usage.SchemaVersion)
 	}
-	if req.Settings == nil {
-		return req, invalid("settings", "required")
+	if raw.Settings == nil {
+		return settingsRequest{}, invalid("settings", "required")
 	}
-	if req.Accounts == nil {
-		return req, invalid("accounts", "required")
+	if raw.Accounts == nil {
+		return settingsRequest{}, invalid("accounts", "required")
 	}
-	if err := checkSettings(*req.Settings); err != nil {
-		return req, err
+	if err := checkSettings(*raw.Settings); err != nil {
+		return settingsRequest{}, err
 	}
+	req := settingsRequest{SchemaVersion: raw.SchemaVersion, Settings: raw.Settings}
+	accounts := make([]accountSettings, 0, len(*raw.Accounts))
 	seen := map[string]bool{}
 	insights := false
-	for i := range *req.Accounts {
-		account := &(*req.Accounts)[i]
-		if err := checkAccount(fmt.Sprintf("accounts[%d]", i), account); err != nil {
+	for i, rawAccount := range *raw.Accounts {
+		var account accountSettings
+		if err := json.Unmarshal(rawAccount, &account); err != nil {
+			var typeErr *json.UnmarshalTypeError
+			if errors.As(err, &typeErr) && typeErr.Field != "" {
+				return req, invalid(fmt.Sprintf("accounts[%d].%s", i, typeErr.Field), "must be a JSON %s", typeErr.Type)
+			}
+			return req, invalid(fmt.Sprintf("accounts[%d]", i), "must be a JSON object")
+		}
+		if err := checkAccount(fmt.Sprintf("accounts[%d]", i), &account); err != nil {
 			return req, err
 		}
 		if seen[account.ID] {
@@ -211,7 +233,9 @@ func decodeSettings(body io.Reader) (settingsRequest, error) {
 			return req, invalid(fmt.Sprintf("accounts[%d].localInsights", i), "only one claude account can count local insights")
 		}
 		insights = insights || account.LocalInsights
+		accounts = append(accounts, account)
 	}
+	req.Accounts = &accounts
 	return req, nil
 }
 
