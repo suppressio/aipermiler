@@ -22,6 +22,8 @@ test('buildFormatDriftIssueUrl includes a title with the readable service name',
   assert.match(titleCopilot, /Copilot/);
   const urlGlm = buildFormatDriftIssueUrl({ provider: 'glm', endpointLabel: 'GET api.z.ai/api/monitor/usage/quota/limit', shape: {} });
   assert.match(new URL(urlGlm).searchParams.get('title') || '', /GLM/);
+  const urlMistral = buildFormatDriftIssueUrl({ provider: 'mistral', endpointLabel: 'GET api.mistral.ai/v1/billing/subscription + GET api.mistral.ai/v1/billing/budget', shape: {} });
+  assert.match(new URL(urlMistral).searchParams.get('title') || '', /Mistral/);
 });
 
 test('buildFormatDriftIssueUrl sets the expected labels', () => {
@@ -130,5 +132,28 @@ test('redactResponse removes Codex wham usage identity fields', () => {
   assert.deepEqual(redactResponse({ email: 'synthetic@example.invalid', user_id: 'synthetic-user', account_id: 12345, rate_limit: { primary_window: { used_percent: 25, reset_at: 1792320000 } } }), {
     email: '<string, 25 chars>', user_id: '<id>', account_id: '<id>',
     rate_limit: { primary_window: { used_percent: 25, reset_at: 1792320000 } },
+  });
+});
+
+test('redactResponse keeps a Mistral raw {subscription, budget} diagnosable, never its credential or account data (#523)', () => {
+  const raw = {
+    subscription: { enterprise: false, payg_enabled: false, plan_name: 'INDIVIDUAL', vibe_payg_enabled: false },
+    budget: {
+      api_budget: { currency: 'EUR', included: true, reset_at: '2026-11-01T00:00:00Z', usage_percentage: 12.5,
+        windows: [{ counts_for: 'customer', included: true, name: 'month', resets_at: '2026-11-01T00:00:00Z', usage_percentage: 12.5 }] },
+      vibe_budget: { currency: 'EUR', included: true, reset_at: '2026-11-01T00:00:00Z', usage_percentage: 3,
+        windows: [{ counts_for: 'user', included: true, name: 'week', resets_at: null, usage_percentage: 3 }] },
+      merged: false,
+    },
+  };
+  assert.deepEqual(redactResponse(raw), {
+    budget: {
+      api_budget: { currency: 'EUR', included: true, reset_at: '2026-11-01T00:00:00Z', usage_percentage: 12.5,
+        windows: [{ counts_for: 'customer', included: true, name: '<string, 5 chars>', resets_at: '2026-11-01T00:00:00Z', usage_percentage: 12.5 }] },
+      merged: false,
+      vibe_budget: { currency: 'EUR', included: true, reset_at: '2026-11-01T00:00:00Z', usage_percentage: 3,
+        windows: [{ counts_for: 'user', included: true, name: '<string, 4 chars>', resets_at: null, usage_percentage: 3 }] },
+    },
+    subscription: { enterprise: false, payg_enabled: false, plan_name: 'INDIVIDUAL', vibe_payg_enabled: false },
   });
 });

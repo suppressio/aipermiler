@@ -2,7 +2,7 @@
 // config (pure: no Electron, tested in coreRequests.test.ts). Account parameters only:
 // secrets never go in argv (docs/CORE-CLI.md).
 
-import type { AccountConfig, ClaudeAccountSettings, CodexAccountSettings, CopilotAccountSettings, GlmAccountSettings } from '../types/index';
+import type { AccountConfig, ClaudeAccountSettings, CodexAccountSettings, CopilotAccountSettings, GlmAccountSettings, MistralAccountSettings } from '../types/index';
 
 export interface CoreProviderRequest {
   provider: string;
@@ -42,6 +42,16 @@ export function glmAccountFlags(cfg: Pick<GlmAccountSettings, 'id'>): string[] {
 /** `usage glm`: the account only, the key comes from the keyring. */
 export function glmUsageRequest(cfg: GlmAccountSettings): CoreProviderRequest {
   return { provider: 'glm', flags: glmAccountFlags(cfg) };
+}
+
+/** The account flag of every Mistral command: the keyring entry. No host: the key goes to api.mistral.ai only (#525). */
+export function mistralAccountFlags(cfg: Pick<MistralAccountSettings, 'id'>): string[] {
+  return ['--account', cfg.id];
+}
+
+/** `usage mistral`: the account only, the key comes from the keyring. */
+export function mistralUsageRequest(cfg: MistralAccountSettings): CoreProviderRequest {
+  return { provider: 'mistral', flags: mistralAccountFlags(cfg) };
 }
 
 /**

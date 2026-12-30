@@ -11,6 +11,10 @@ test('accountNoticeKey: signed out is a notice for every provider', () => {
   assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'glm', 'not_connected')), 'error.glmSignedOut');
   assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'glm', 'token_rejected')), 'error.glmSignedOut');
   assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'glm', 'keyring_unavailable')), null);
+  // Mistral (#523): a missing or rejected API key.
+  assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'mistral', 'not_connected')), 'error.mistralSignedOut');
+  assert.equal(accountNoticeKey(new CoreProviderError('signed_out', 'x', 'mistral', 'token_rejected')), 'error.mistralSignedOut');
+  assert.equal(accountNoticeKey(new CoreProviderError('unavailable', 'x', 'mistral', 'keyring_unavailable')), null);
 });
 
 test('accountNoticeKey: Claude states with what to do (#180)', () => {

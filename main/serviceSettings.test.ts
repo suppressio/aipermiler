@@ -354,6 +354,23 @@ test('GLM (#391): the common fields only, back and forth; the plan level is Elec
   assert.deepEqual(withConnectionFields(at(doc.accounts, 0), { ...local, enabled: false }), { ...at(doc.accounts, 0), enabled: false });
 });
 
+test('Mistral (#523): the common fields only, back and forth; the plan tier is Electron\'s own', () => {
+  const body = '{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":80,"notifications":"excess"},"accounts":['
+    + '{"id":"mistral-1","provider":"mistral","label":"Mistral","enabled":true,"renewalDay":0,"schedule":{"enabled":false,"days":[1,1,1,1,1,1,1],"hoursPerDay":8}}]}';
+  const doc = parseSettingsDocument(body);
+  const [account] = accountsFromService(doc, []);
+  assert.ok(account?.provider === 'mistral');
+  assert.deepEqual(account, { ...defaultAccountFor('mistral', 'mistral-1', 'Mistral'), enabled: true, subscription: { renewalRule: { type: 'dayOfMonth' } },
+    workSchedule: { enabled: false, days: { sun: 'full', mon: 'full', tue: 'full', wed: 'full', thu: 'full', fri: 'full', sat: 'full' }, hoursPerDay: 8 } });
+  const local = { ...defaultAccountFor('mistral', 'mistral-1'), planTier: 'INDIVIDUAL' };
+  const withLocal = accountsFromService(doc, [local])[0];
+  assert.equal(withLocal?.provider === 'mistral' ? withLocal.planTier : null, 'INDIVIDUAL');
+  assert.ok(withLocal);
+  const back = toServiceDocument({ accounts: [withLocal], refreshIntervalMinutes: 30, notifications: 'excess', notificationThresholdPercent: 80, retentionDays: 90 });
+  assert.deepEqual(back, JSON.parse(body));
+  assert.deepEqual(withConnectionFields(at(doc.accounts, 0), { ...local, enabled: false }), { ...at(doc.accounts, 0), enabled: false });
+});
+
 test('HYP#68: a service older than the notification level sends none, read as All; the threshold goes back as read', () => {
   const body = '{"schemaVersion":1,"settings":{"refreshIntervalMinutes":30,"retentionDays":90,"notificationThresholdPercent":90},"accounts":[]}';
   const doc = parseSettingsDocument(body);
@@ -365,7 +382,7 @@ test('HYP#68: a service older than the notification level sends none, read as Al
 });
 
 test('#440: a new account reaches the service with its work schedule disabled', () => {
-  for (const provider of ['claude', 'codex', 'copilot', 'glm'] as const) {
+  for (const provider of ['claude', 'codex', 'copilot', 'glm', 'mistral'] as const) {
     const schedule = toServiceAccount(defaultAccountFor(provider, `${provider}-1`)).schedule;
     assert.equal(schedule.enabled, false, provider);
     assert.deepEqual(schedule.days, [0, 1, 1, 1, 1, 1, 0], provider);

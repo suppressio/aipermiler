@@ -11,6 +11,7 @@ export function accountNoticeKey(err: unknown): MainMessageKey | null {
     if (err.provider === 'codex') return 'error.codexSignedOut';
     if (err.provider === 'copilot') return 'error.copilotSignedOut';
     if (err.provider === 'glm') return 'error.glmSignedOut';
+    if (err.provider === 'mistral') return 'error.mistralSignedOut';
     if (err.provider === 'claude') return 'error.claudeSignedOut';
     return null;
   }

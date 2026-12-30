@@ -11,6 +11,7 @@ import type {
   CopilotAccountSettings,
   DayStatus,
   GlmAccountSettings,
+  MistralAccountSettings,
   HistorySettings,
   ProviderId,
   WorkSchedule,
@@ -28,6 +29,7 @@ export const PROVIDER_DISPLAY_NAMES: Record<ProviderId, string> = {
   codex: 'Codex (ChatGPT)',
   copilot: 'GitHub Copilot',
   glm: 'GLM (z.ai)',
+  mistral: 'Mistral',
 };
 
 export function claudePartitionFor(id: AccountId): string {
@@ -101,6 +103,20 @@ export function defaultGlmAccount(id: AccountId, label = PROVIDER_DISPLAY_NAMES.
   };
 }
 
+export function defaultMistralAccount(id: AccountId, label = PROVIDER_DISPLAY_NAMES.mistral): MistralAccountSettings {
+  return {
+    id,
+    provider: 'mistral',
+    label,
+    // Enabled once the API key is saved (#523): a Mistral account is read with the key
+    // the core keeps in the OS keyring (entry mistral/<id>).
+    enabled: false,
+    subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
+    workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
+    planTier: null,
+  };
+}
+
 const DAY_STATUSES: readonly DayStatus[] = ['full', 'half', 'off'];
 
 /**
@@ -130,6 +146,7 @@ export function defaultAccountFor(provider: ProviderId, id: AccountId, label?: s
     case 'copilot': return defaultCopilotAccount(id, label);
     case 'codex': return defaultCodexAccount(id, label);
     case 'glm': return defaultGlmAccount(id, label);
+    case 'mistral': return defaultMistralAccount(id, label);
   }
 }
 
@@ -320,6 +337,15 @@ export function normalizeAccounts(rawAccounts: unknown[], inheritedSchedule?: un
         id,
         provider: 'glm',
         planLevel: typeof cfg.planLevel === 'string' ? cfg.planLevel : null,
+        workSchedule: scheduleFor(raw, inheritedSchedule),
+      });
+    } else if (raw.provider === 'mistral') {
+      const cfg = mergeWithDefaults(defaultMistralAccount(id), raw) as MistralAccountSettings;
+      result.push({
+        ...cfg,
+        id,
+        provider: 'mistral',
+        planTier: typeof cfg.planTier === 'string' ? cfg.planTier : null,
         workSchedule: scheduleFor(raw, inheritedSchedule),
       });
     }

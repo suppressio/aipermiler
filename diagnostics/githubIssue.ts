@@ -20,7 +20,7 @@ export interface FormatDriftIssueParams {
 }
 
 export function buildFormatDriftIssueUrl({ provider, endpointLabel, shape }: FormatDriftIssueParams): string {
-  const serviceName = { claude: 'Claude', copilot: 'Copilot', codex: 'Codex', glm: 'GLM' }[provider];
+  const serviceName = { claude: 'Claude', copilot: 'Copilot', codex: 'Codex', glm: 'GLM', mistral: 'Mistral' }[provider];
   const title = `Response format changed: ${serviceName} (${endpointLabel})`;
 
   const body = [
@@ -61,6 +61,9 @@ export function buildFormatDriftIssueUrl({ provider, endpointLabel, shape }: For
 const KEPT_STRING_KEYS = new Set([
   'currency', 'severity', 'type', 'status', 'kind', 'unit', 'period', 'interval',
   'access_type_sku', 'copilot_plan', 'quota_id',
+  // Mistral (#523): the plan name and the window's scope are enums of the billing
+  // document, what a format-drift report needs to diagnose.
+  'plan_name', 'counts_for',
 ]);
 const MAX_KEPT_STRING_LENGTH = 32;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;

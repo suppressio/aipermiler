@@ -42,3 +42,24 @@ for (const locale of ['en', 'it'] as const) {
     assert.equal(windowLabel(win('glm-7d', 'rolling-days', 7), 'glm'), locale === 'en' ? 'Weekly credits' : 'Crediti settimanali');
   });
 }
+
+for (const locale of ['en', 'it'] as const) {
+  test(`Mistral windows have their own labels in ${locale} (#523)`, () => {
+    setLocale(locale);
+    const en = locale === 'en';
+    // Every id the core can emit (gocore/internal/mistral/mapping.go), merged and member included.
+    assert.equal(windowLabel(win('mistral-api-month', 'billing-cycle', 1), 'mistral'), en ? 'API (monthly)' : 'API (mensile)');
+    assert.equal(windowLabel(win('mistral-vibe-month', 'billing-cycle', 1), 'mistral'), en ? 'Vibe (monthly)' : 'Vibe (mensile)');
+    assert.equal(windowLabel(win('mistral-vibe-week', 'rolling-days', 7), 'mistral'), en ? 'Vibe weekly' : 'Vibe settimanale');
+    assert.equal(windowLabel(win('mistral-vibe-5h'), 'mistral'), en ? 'Vibe 5-hour' : 'Vibe 5 ore');
+    assert.equal(windowLabel(win('mistral-vibe-member-week', 'rolling-days', 7), 'mistral'), en ? 'Vibe weekly (member)' : 'Vibe settimanale (membro)');
+    assert.equal(windowLabel(win('mistral-vibe-member-5h'), 'mistral'), en ? 'Vibe 5-hour (member)' : 'Vibe 5 ore (membro)');
+    assert.equal(windowLabel(win('mistral-merged-month', 'billing-cycle', 1), 'mistral'), en ? 'Merged API + Vibe (monthly)' : 'API + Vibe unite (mensile)');
+    assert.equal(windowLabel(win('mistral-merged-week', 'rolling-days', 7), 'mistral'), en ? 'Merged weekly' : 'Settimanale unita');
+    assert.equal(windowLabel(win('mistral-merged-5h'), 'mistral'), en ? 'Merged 5-hour' : '5 ore unite');
+    assert.equal(windowLabel(win('mistral-merged-member-week', 'rolling-days', 7), 'mistral'), en ? 'Merged weekly (member)' : 'Settimanale unita (membro)');
+    assert.equal(windowLabel(win('mistral-merged-member-5h'), 'mistral'), en ? 'Merged 5-hour (member)' : '5 ore unite (membro)');
+    // An id the core does not emit today never shows another provider's label.
+    assert.equal(windowLabel(win('mistral-future'), 'mistral'), 'Mistral — mistral-future');
+  });
+}

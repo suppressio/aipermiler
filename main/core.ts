@@ -10,7 +10,7 @@ import os from 'node:os';
 import { app } from 'electron';
 import { createCoreClient, resolveCoreBinary } from './coreClient';
 import { coreConfigDir, createServiceClient } from './serviceClient';
-import { createCopilotServiceActions, createGlmServiceActions } from './serviceCopilot';
+import { createCopilotServiceActions, createGlmServiceActions, createMistralServiceActions } from './serviceCopilot';
 import { createServiceSettingsClient } from './serviceSettings';
 import { createSnapshotClient } from './serviceSnapshot';
 import { createServiceControl } from './serviceControl';
@@ -36,6 +36,9 @@ export const copilotService = createCopilotServiceActions({ configDir });
 
 // GLM's token actions (#391): the same service endpoints as Copilot's.
 export const glmService = createGlmServiceActions({ configDir });
+
+// Mistral's token actions (#523): the same service endpoints as Copilot's.
+export const mistralService = createMistralServiceActions({ configDir });
 
 // Settings through the service (#337): the only writer of the core's store.json.
 export const settingsService = createServiceSettingsClient({ configDir });

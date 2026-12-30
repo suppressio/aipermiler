@@ -42,3 +42,18 @@ test('an unpaced window alone (billing cycle of unknown length) needs no date', 
   });
   assert.deepEqual(result, { needsManual: false, next: '2026-10-01T20:00:00Z' });
 });
+
+test('Mistral (#523): every window the core emits carries its reset, so the manual day is never needed', () => {
+  // The core omits an inner window whose reset is null and requires the root month's
+  // reset (gocore/internal/mistral/mapping.go); subscriptionRenewsAt is null.
+  const result = renewalFromProvider({
+    subscriptionRenewsAt: null,
+    quotaWindows: [
+      win({ id: 'mistral-api-month', periodType: 'billing-cycle', periodLength: 1, resetsAt: '2026-11-01T00:00:00Z' }),
+      win({ id: 'mistral-vibe-month', periodType: 'billing-cycle', periodLength: 1, resetsAt: '2026-11-01T00:00:00Z' }),
+      win({ id: 'mistral-vibe-week', periodType: 'rolling-days', periodLength: 7, resetsAt: '2026-10-05T08:00:00Z' }),
+      win({ id: 'mistral-vibe-5h', periodType: 'rolling-hours', periodLength: 5, resetsAt: '2026-10-01T20:00:00Z' }),
+    ],
+  });
+  assert.deepEqual(result, { needsManual: false, next: '2026-10-01T20:00:00Z' });
+});

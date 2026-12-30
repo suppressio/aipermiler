@@ -121,6 +121,9 @@ export interface IpcInvokeChannels {
   // GLM (#391): the Personal Coding Plan API key goes to the core's service in the
   // request body; `username` is the plan z.ai answered ("lite"), the mark of a connection.
   'accounts:connectGlm': { args: [id: AccountId, apiKey: string]; result: { username: string } };
+  // Mistral (#523): the API key goes to the core's service in the request body;
+  // `username` is the plan name Mistral answered ("INDIVIDUAL"), the mark of a connection.
+  'accounts:connectMistral': { args: [id: AccountId, apiKey: string]; result: { username: string } };
   'accounts:disconnect': { args: [id: AccountId]; result: NoResult };
   // After a confirmation, saves the report file in Downloads and opens a GitHub issue
   // draft; `created` false when the user cancelled.
@@ -184,6 +187,7 @@ export interface AipermilerBridge {
   connectCopilotOAuth(id: AccountId, clientId: string, clientSecret: string, host: string): Promise<{ username: string }>;
   cancelCopilotOAuth(id: AccountId): Promise<void>;
   connectGlm(id: AccountId, apiKey: string): Promise<{ username: string }>;
+  connectMistral(id: AccountId, apiKey: string): Promise<{ username: string }>;
   disconnectAccount(id: AccountId): Promise<void>;
   createDiagnosticReport(): Promise<{ created: boolean; fileName: string | null }>;
   getAppVersion(): Promise<string>;

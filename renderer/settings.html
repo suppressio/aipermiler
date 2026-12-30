@@ -51,6 +51,7 @@
           <option value="codex">Codex (ChatGPT)</option>
           <option value="copilot">GitHub Copilot</option>
           <option value="glm">GLM (z.ai)</option>
+          <option value="mistral">Mistral</option>
         </select>
         <button type="button" class="btn-secondary" id="btn-add-account" data-i18n="settings.accounts.add" disabled>Add account</button>
       </div>
@@ -230,6 +231,36 @@
         </label>
         <div class="field-row connect-row">
           <button type="button" class="btn-secondary" data-action="connect-glm" data-i18n="settings.glm.saveKey">Save API key</button>
+        </div>
+        <div data-role="schedule-slot"></div>
+        <p class="hint" data-role="detail-status"></p>
+      </div>
+    </template>
+
+    <!-- Mistral (#523): the plan's API key, saved through the core's service and kept
+         in the OS keyring (#525), never in the store. Like GLM, no manual renewal
+         field: every window the core emits carries its reset. -->
+    <template id="tpl-detail-mistral">
+      <div class="account-detail">
+        <div class="field-row">
+          <label><span data-i18n="settings.account.name">Account name</span>
+            <input type="text" data-account-field="label" />
+          </label>
+        </div>
+        <p class="hint" data-i18n="settings.mistral.keyHint">Usage is read from Mistral with the API key of your plan: create it in the Mistral console under API keys. The key is kept in the system keyring by the AIpermiler core, never in this app's settings.</p>
+        <p class="warning" data-role="service-notice" data-i18n="settings.mistral.serviceRequired" hidden></p>
+        <label>
+          <span class="label-row">
+            <span data-i18n="settings.mistral.apiKey">API key</span>
+            <button type="button" class="info-icon" aria-label="How to get the API key" data-i18n-aria-label="settings.mistral.keyHelpAria">
+              ⓘ
+              <span class="tooltip" role="tooltip"><span data-i18n="settings.mistral.keyHelp">In the Mistral console open API keys and create a key: it reads the billing usage of your plan (the API and Vibe quotas). Paste it here: the core checks it with the billing reads and keeps it in the system keyring.</span></span>
+            </button>
+          </span>
+          <input type="password" data-role="api-key-input" placeholder="Mistral API key" data-i18n-placeholder="settings.mistral.apiKeyPlaceholder" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="field-row connect-row">
+          <button type="button" class="btn-secondary" data-action="connect-mistral" data-i18n="settings.mistral.saveKey">Save API key</button>
         </div>
         <div data-role="schedule-slot"></div>
         <p class="hint" data-role="detail-status"></p>

@@ -25,7 +25,7 @@ import { DEFAULT_GITHUB_HOST, githubOAuthBase, normalizeGithubHost } from './ser
 import type { TrayHandle } from './main/tray';
 import { FormatDriftError, liveSignatures, shapeSignature } from './services/_shape';
 import { CoreBinaryError, CoreOutputError, CoreProviderError, CoreTimeoutError } from './main/coreClient';
-import { copilotService, core, glmService, serviceControl, settingsService, snapshotService } from './main/core';
+import { copilotService, core, glmService, mistralService, serviceControl, settingsService, snapshotService } from './main/core';
 import { ServiceActionError, createQuitStopper } from './main/serviceControl';
 import { NOT_READ_YET, ServiceUnusableError } from './main/serviceClient';
 import { AuthorizeUrlRejectedError, loginThroughService } from './main/serviceCopilot';
@@ -264,6 +264,12 @@ function friendlyErrorMessage(err: unknown): string {
     if (err.code === 'signed_out') return t('error.glmSignedOut');
     if (err.reason === 'keyring_unavailable') return t('error.keyringUnavailable', { detail: err.message });
   }
+  // Mistral (#523): the API key was refused, is missing, or the keyring is unreachable.
+  if (err instanceof CoreProviderError && err.provider === 'mistral') {
+    if (err.reason === 'token_rejected') return t('error.mistralKeyRejected');
+    if (err.code === 'signed_out') return t('error.mistralSignedOut');
+    if (err.reason === 'keyring_unavailable') return t('error.keyringUnavailable', { detail: err.message });
+  }
   if (err instanceof ServiceActionError) {
     if (err.code === 'timeout') return t('error.serviceTimeout');
     if (err.code === 'not_installed') return t('error.serviceNotInstalled');
@@ -366,6 +372,9 @@ function reportConfig(cfg: AccountConfig): Record<string, unknown> {
       };
     // GLM: no field of its own beyond the common ones (the key is in the keyring).
     case 'glm':
+      return { ...common };
+    // Mistral: no field of its own beyond the common ones (the key is in the keyring).
+    case 'mistral':
       return { ...common };
   }
 }
@@ -726,7 +735,7 @@ function requireBoolean(value: unknown, what: string): boolean {
   return value;
 }
 
-const PROVIDER_IDS: readonly ProviderId[] = ['claude', 'copilot', 'codex', 'glm'];
+const PROVIDER_IDS: readonly ProviderId[] = ['claude', 'copilot', 'codex', 'glm', 'mistral'];
 const WINDOW_STYLES: readonly WindowStyle[] = ['filled', 'filled-dark', 'transparent-digital'];
 const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ['off', 'excess', 'all'];
 
@@ -782,7 +791,7 @@ function preserveRealSecretsOnWrite(key: string, value: unknown): unknown {
 // Settings shows them read-only with a message (no CLI fallback, no start button).
 // Electron keeps its own copy of the accounts (mirrorAccounts) for the widget and its
 // timers until they read the service (#341), plus the fields only it knows (Copilot
-// OAuth clientId and username, the GLM plan level).
+// OAuth clientId and username, the GLM plan level, the Mistral plan tier).
 // ---------------------------------------------------------------------------
 
 // A service call of a Settings action: without a usable service, the reason in the user's language.
@@ -1177,6 +1186,24 @@ function registerIpcHandlers(): void {
     return { username };
   });
 
+  // Mistral (#523): the API key typed in Settings goes to the core's service in the
+  // request body; its CLI child checks it with the billing reads and keeps it in the OS
+  // keyring (#525). The plan name Mistral answered marks a connected account.
+  handle('accounts:connectMistral', async (_event, rawId: unknown, rawKey: unknown) => {
+    const id = requireString(rawId, 'Account');
+    const key = requireString(rawKey, 'API key').trim();
+    const cfg = findAccount(id);
+    if (!cfg || cfg.provider !== 'mistral') throw new Error(`Mistral account not found: ${id}`);
+    await requireService();
+    const username = await accountAction(() => mistralService.setToken(id, key));
+    await dropTokenIfAccountRemoved(id, () => mistralService.deleteToken(id));
+    updateAccount(id, (a) => (a.provider === 'mistral' ? { ...a, enabled: true, planTier: username } : a));
+    await saveConnectionToService(id);
+    broadcastSettings();
+    runDetached('refresh usage', refreshAndBroadcast('forced'));
+    return { username };
+  });
+
   // Whether the core's service runs: Settings disables the Copilot account actions
   // without it (#338, owner decision D1 on #181: a message, no CLI fallback).
   handle('service:getStatus', async () => ({ running: await copilotService.available() }));
@@ -1356,14 +1383,14 @@ async function dropTokenIfAccountRemoved(id: AccountId, remove: () => Promise<vo
   throw new Error(t('error.accountRemovedDuringSignIn'));
 }
 
-// Copilot's and GLM's disconnect is a service action: its errors are shown like the others.
+// Copilot's, GLM's and Mistral's disconnect is a service action: its errors are shown like the others.
 function disconnectAccount(cfg: AccountConfig): Promise<AccountConfig> {
-  return cfg.provider === 'copilot' || cfg.provider === 'glm' ? accountAction(() => providers.disconnect(cfg)) : providers.disconnect(cfg);
+  return cfg.provider === 'copilot' || cfg.provider === 'glm' || cfg.provider === 'mistral' ? accountAction(() => providers.disconnect(cfg)) : providers.disconnect(cfg);
 }
 
 const LOGIN_IN_PROGRESS_ERROR_NAME: CopilotLoginInProgressErrorName = 'CopilotLoginInProgressError';
 
-// A Copilot or GLM account action through the service (#338, #391): its error reaches
+// A Copilot, GLM or Mistral account action through the service (#338, #391, #523): its error reaches
 // Settings in the user's language (service not running, login in progress, cancelled,
 // rejected token…). The original error is logged without any secret: the action's request
 // body is never part of an error (main/serviceCopilot.ts).
