@@ -224,3 +224,50 @@ func TestRunOutDayFixtures(t *testing.T) {
 		})
 	}
 }
+
+// America/Santiago starts DST at midnight on 2026-09-06: the clock springs
+// from 00:00 to 01:00, so local midnight of that day does not exist and
+// time.Date normalizes it to 2026-09-05 23:00 (#363). The old code built
+// dayEnd as localDay(cursor).AddDate(0, 0, 1), which stalled rollingUnitsBetween
+// forever and made WorkingUnitsBetween count a day twice.
+func TestDSTMidnightDoesNotExist(t *testing.T) {
+	t.Parallel()
+	loc, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Skip("timezone data not available:", err)
+	}
+	sch := quotaperiod.Schedule{Enabled: true, Days: [7]float64{1, 1, 1, 1, 1, 1, 1}, HoursPerDay: 8}
+
+	// WorkingUnitsBetween over the DST day must count each calendar day once.
+	// 2026-09-05 (Sat) through 2026-09-08 (Tue) = 4 days.
+	start := time.Date(2026, 9, 5, 12, 0, 0, 0, loc)
+	end := time.Date(2026, 9, 9, 0, 0, 0, 0, loc)
+	got := quotaperiod.WorkingUnitsBetween(start, end, loc, sch)
+	if got != 4 {
+		t.Fatalf("WorkingUnitsBetween = %v; want 4 (Sat,Sun,Mon,Tue)", got)
+	}
+
+	// rollingUnitsBetween must terminate and count the DST day by its real
+	// length (23 h): from noon on 09-05 to noon on 09-07 spans 1.5 days of
+	// 24 h + 23 h = 47 h over a 47 h day length sum.
+	start = time.Date(2026, 9, 5, 12, 0, 0, 0, loc)
+	end = time.Date(2026, 9, 7, 12, 0, 0, 0, loc)
+	done := make(chan float64, 1)
+	go func() {
+		p := quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: start, End: end}
+		u, ok := p.Units(end, loc, sch, nil)
+		if !ok {
+			done <- -1
+			return
+		}
+		done <- u.Total
+	}()
+	select {
+	case total := <-done:
+		if total <= 0 {
+			t.Fatalf("Units.Total = %v; want positive", total)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("rollingUnitsBetween did not terminate within 5 s (infinite loop, #363)")
+	}
+}

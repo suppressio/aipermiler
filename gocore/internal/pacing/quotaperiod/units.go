@@ -40,8 +40,19 @@ func (s Schedule) DayUnit(day time.Time, loc *time.Location) float64 {
 func WorkingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule) float64 {
 	end = localDay(end, loc)
 	var units float64
-	for day := localDay(start, loc); day.Before(end); day = day.AddDate(0, 0, 1) {
-		units += schedule.DayUnit(day, loc)
+	// Iterate calendar dates, not normalized midnights: when midnight does not
+	// exist (DST at midnight, #363), localDay normalizes to the previous day and
+	// AddDate on it counts a day twice. Noon always exists, so DayUnit reads the
+	// correct weekday and DayKey.
+	y, m, d := start.In(loc).Date()
+	for {
+		dayStart := time.Date(y, m, d, 0, 0, 0, 0, loc)
+		if !dayStart.Before(end) {
+			break
+		}
+		units += schedule.DayUnit(time.Date(y, m, d, 12, 0, 0, 0, loc), loc)
+		next := time.Date(y, m, d+1, 12, 0, 0, 0, loc)
+		y, m, d = next.In(loc).Date()
 	}
 	return units
 }
@@ -213,15 +224,30 @@ func (p Period) rollingRemaining(now time.Time, loc *time.Location, schedule Sch
 func rollingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule) float64 {
 	var units float64
 	for cursor := start; cursor.Before(end); {
-		day := localDay(cursor, loc)
-		dayEnd := day.AddDate(0, 0, 1)
+		// Calendar date of cursor and the real start of the next calendar date.
+		// Midnight may not exist (DST at midnight, #363): time.Date normalizes,
+		// and AddDate on the normalized time can stall the loop forever.
+		y, m, d := cursor.In(loc).Date()
+		dayStart := time.Date(y, m, d, 0, 0, 0, 0, loc)
+		dayEnd := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
 		next := dayEnd
 		if end.Before(next) {
 			next = end
 		}
+		if !next.After(cursor) {
+			// Normalization left no room to advance: step an hour to unstick (#363).
+			next = cursor.Add(time.Hour)
+			if end.Before(next) {
+				next = end
+			}
+		}
 		// Weighted by the day's real length, 23 or 25 hours when daylight
 		// saving time changes, so a day never counts more than its unit (I-8).
-		units += schedule.DayUnit(cursor, loc) * next.Sub(cursor).Hours() / dayEnd.Sub(day).Hours()
+		dayLen := dayEnd.Sub(dayStart).Hours()
+		if dayLen <= 0 {
+			dayLen = 24 // defensive: never divide by zero
+		}
+		units += schedule.DayUnit(cursor, loc) * next.Sub(cursor).Hours() / dayLen
 		cursor = next
 	}
 	return units
