@@ -414,17 +414,19 @@ Function .onInit
   ; Command line, for silent installs (/S): --no-app, --no-path.
   StrCpy $WantApp 1
   StrCpy $WantPath 1
-  ; On an update, preselect the components of the previous install (#491):
-  ; the registry value is "core", "core,app", "core,path" or "core,app,path".
-  ; The silent flags below keep winning over the registry.
-  ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" Components
-  ${If} $0 != ""
-    ${StrContains} $1 $0 ",app"
-    ${If} $1 == ""
+  ; A silent update keeps the components of the previous install (#491): one of
+  ; core, core,app, core,path, core,app,path (written by -post). Silent only: a
+  ; Want* at 0 skips the section whatever the components page shows, and the page
+  ; cannot be preselected (UnselectSection breaks other sections with this
+  ; makensis, #374).
+  ${If} ${Silent}
+    ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" Components
+    ${If} $0 == "core"
+    ${OrIf} $0 == "core,path"
       StrCpy $WantApp 0
     ${EndIf}
-    ${StrContains} $1 $0 ",path"
-    ${If} $1 == ""
+    ${If} $0 == "core"
+    ${OrIf} $0 == "core,app"
       StrCpy $WantPath 0
     ${EndIf}
   ${EndIf}
