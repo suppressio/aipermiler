@@ -1,8 +1,11 @@
 package claude_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,5 +128,40 @@ func TestCreditsFromDrivenPanelWithYear(t *testing.T) {
 	w := got.QuotaWindows[0]
 	if w.Used != 0.5 || w.Total == nil || *w.Total != 10 || w.ResetsAt == nil || !w.ResetsAt.Equal(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.Local).UTC()) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// A failed credits-block parse logs the normalized panel at debug level (#493);
+// a successful read logs nothing (SVI-3: the quiet path).
+func TestCreditsDriftLogging(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	// A garbled block: parse fails, the panel is logged.
+	_, err := claude.CreditsWithLoggerForTest("usagecreditsGARBLED", time.Now(), logger)
+	if err == nil {
+		t.Fatal("expected a drift error")
+	}
+	if !strings.Contains(buf.String(), "usage credits block not recognized") {
+		t.Fatalf("log = %q", buf.String())
+	}
+	if !strings.Contains(buf.String(), "usagecreditsGARBLED") {
+		t.Fatalf("log does not carry the panel: %q", buf.String())
+	}
+
+	// A clean read: nothing is logged.
+	buf.Reset()
+	panel := "usagecredits█████9%used$14.74/$150.00spent·resetsdec1(europe/rome)"
+	if _, err := claude.CreditsWithLoggerForTest(panel, time.Date(2026, time.November, 9, 12, 0, 0, 0, time.Local), logger); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("clean read logged %q", buf.String())
+	}
+
+	// A nil logger logs nothing, on failure too.
+	if _, err := claude.CreditsWithLoggerForTest("usagecreditsGARBLED", time.Now(), nil); err == nil {
+		t.Fatal("expected a drift error with nil logger")
 	}
 }
