@@ -222,6 +222,25 @@ export interface LoginPolling {
   now?: () => number;
 }
 
+/**
+ * Connects with the host typed in Settings, which may not be saved yet (#367): the service
+ * uses the host of its own store, so it is saved there first. When the connection fails the
+ * previous host comes back: the account may still have the token of that host, and the next
+ * read would send it to the new one.
+ */
+export async function withAccountHost<T>(saved: string, typed: string, save: (host: string) => Promise<void>, connect: () => Promise<T>): Promise<T> {
+  if (typed === saved) return connect();
+  try {
+    await save(typed);
+    return await connect();
+  } catch (err) {
+    await save(saved).catch((restoreErr: unknown) => {
+      console.error('[main] restoring the Copilot host failed:', restoreErr instanceof Error ? restoreErr.message : String(restoreErr));
+    });
+    throw err;
+  }
+}
+
 const DEFAULT_POLL_MS = 1000;
 const DEFAULT_LOGIN_DEADLINE_MS = (CORE_LOGIN_TIMEOUT_SECONDS + 60) * 1000;
 
