@@ -1510,12 +1510,11 @@ app.whenReady().then(async () => {
   // every launch. Outside an AppImage the behaviour is unchanged.
   if (!canInstallService()) {
     runDetached('AppImage core auto-start', appImageAutoStart(serviceControl, true, appImageCore).then(({ started, error }) => {
-      if (started) {
-        console.log('[main] AppImage: started the bundled core');
-        // Now, not at the next poll: with no service that is the refresh interval (30 min).
-        runDetached('refresh usage', refreshAndBroadcast('manual'));
-      }
+      if (started) console.log('[main] AppImage: started the bundled core');
       if (error) console.warn('[main] AppImage core auto-start failed:', friendlyErrorMessage(error));
+      // Now, not at the next poll: with no service that is the refresh interval (30 min).
+      // Also after an error: a core whose start timed out may be up by now.
+      if (started || error) runDetached('refresh usage', refreshAndBroadcast('manual'));
     }));
   }
 
