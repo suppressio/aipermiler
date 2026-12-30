@@ -498,3 +498,38 @@ func TestUsageStopsOnContext(t *testing.T) {
 		t.Fatal("usage kept running after its context was cancelled")
 	}
 }
+
+// `usage --pace` without a running service fails with a clear error (#489),
+// in text and JSON mode; plain `usage` is unchanged.
+func TestUsagePaceServiceDown(t *testing.T) {
+	// Point the config folder at an empty temp dir: no api.json means no service.
+	// Not parallel: t.Setenv modifies the process environment.
+	t.Setenv("AIPERMILER_CONFIG_DIR", t.TempDir())
+	for _, jsonMode := range []bool{false, true} { //nolint:paralleltest // parent uses t.Setenv
+		t.Run(fmt.Sprintf("json=%v", jsonMode), func(t *testing.T) {
+			var stdout, stderr strings.Builder
+			env := cli.Env{
+				Providers: provider.Registry{"fake": func() provider.Provider { return &fakeProvider{} }},
+				Stdin:     strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Now: fixedNow, Location: time.UTC,
+			}
+			args := []string{"usage", "fake", "--pace"}
+			if jsonMode {
+				args = append(args, "--json")
+			}
+			code := cli.RunWith(env, args)
+			if code == 0 {
+				t.Fatalf("exit 0 without a service; stdout %q stderr %q", stdout.String(), stderr.String())
+			}
+			out := stdout.String() + stderr.String()
+			if !strings.Contains(out, "service not running") {
+				t.Fatalf("no 'service not running' in output: %q", out)
+			}
+			if jsonMode {
+				var doc map[string]any
+				if json.Unmarshal([]byte(stdout.String()), &doc) != nil {
+					t.Fatalf("JSON mode did not print a JSON document: %q", stdout.String())
+				}
+			}
+		})
+	}
+}

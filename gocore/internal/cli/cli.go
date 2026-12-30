@@ -173,11 +173,16 @@ func runPaths(env Env, jsonMode bool) int {
 
 func runUsage(env Env, args []string, jsonMode bool) int {
 	var secretStdin *bool
+	var pace *bool
 	cmd, code, ok := parseProviderCommand(env, "usage", args, jsonMode, 2*time.Minute, 2*time.Minute, func(_ provider.Provider, fs *flag.FlagSet) {
 		secretStdin = fs.Bool("secret-stdin", false, "Read the secret from stdin (at most 64 KiB)")
+		pace = fs.Bool("pace", false, "Print the pacing snapshot from the running service (#489)")
 	})
 	if !ok {
 		return code
+	}
+	if *pace {
+		return runPace(env, cmd)
 	}
 	p := cmd.provider
 	secret := ""

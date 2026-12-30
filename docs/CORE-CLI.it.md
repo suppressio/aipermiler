@@ -7,7 +7,7 @@
 ## Comandi e ambito
 
 ```text
-aipermiler-core usage <provider> [--json] [--timeout <duration>] [--secret-stdin] [provider flags]
+aipermiler-core usage <provider> [--json] [--timeout <duration>] [--secret-stdin] [--pace] [provider flags]
 aipermiler-core token set <provider> [--json] [provider flags]      # token su stdin
 aipermiler-core token delete <provider> [--json] [provider flags]
 aipermiler-core login <provider> [--json] [--timeout 5m] [provider flags] [login flags]   # client secret su stdin
@@ -226,6 +226,22 @@ GLM · 5h 271/2000 (14%) · resets 04:30
 ```
 
 Le finestre rolling usano `<n>h` o `<n>d`; quelle billing usano la propria etichetta. Le finestre percentuali contengono già percentuali; quelle count mostrano `used/total (percentuale%)`, oppure solo `used` se total è null. Le percentuali si arrotondano all'intero più vicino. Un totale zero mostra `used/0` senza percentuale indefinita. I reset entro le prossime 24 ore usano `HH:mm` locale; a esattamente 24 ore, dopo, o nel passato usano `YYYY-MM-DD HH:mm`. Senza reset la parte corrispondente è omessa. I valori stale aggiungono ` · stale` a ogni riga. Zero finestre producono `<Display> · no quota windows` (con suffisso anche quando stale). Gli errori testuali dei provider vanno su stderr in una riga `<provider>: <message>`; gli errori di utilizzo stampano anche l'help.
+
+### `usage <provider> --pace` (#489)
+
+`--pace` legge lo snapshot di pacing che il service in esecuzione già calcola, invece di interrogare il provider dal vivo. Il service resta l'unica autorità del pacing: la CLI non ricalcola mai il pacing dallo store.
+
+- **Risoluzione provider → account.** Il comando prende un nome di provider; l'endpoint dello snapshot è per account id. La CLI legge `GET /api/v1/settings`, sceglie il primo account **abilitato** di quel provider, e chiama `GET /api/v1/accounts/{id}/snapshot`. Con più account abilitati dello stesso provider, vince il primo nella lista delle impostazioni.
+- **Output testuale.** Una riga per finestra con `used`, `target`, `ceiling`, `trend`, `pace` e il verdetto, ad esempio:
+
+  ```text
+  Claude (Work)
+    five-hour: used 30%  target 20.0  ceiling 35.0  trend accelerating  pace 11.0/h  on-track
+    weekly: used 40%  target 1.8  ceiling 2.0  pace 86%  on-track
+  ```
+
+- **Output JSON.** Il documento di snapshot esattamente come lo ha restituito il service, byte per byte (la CLI non lo rimodella mai).
+- **Service non in esecuzione.** Il `usage` semplice è invariato (lettura dal vivo). `--pace` fallisce con exit 1 e un chiaro errore `service not running` — testo su stderr, o documento di errore JSON con reason `service_not_running` in modalità `--json`. Nessun fallback sullo store.
 
 ## Contratto JSON v1
 
