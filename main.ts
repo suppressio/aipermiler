@@ -1099,10 +1099,16 @@ function registerIpcHandlers(): void {
     const cfg = findAccount(id);
     if (!cfg || cfg.provider !== 'copilot') throw new Error(`Copilot account not found: ${id}`);
     await requireService();
+    // The service reads the account with the host of its own store, so an edited
+    // but unsaved host would be ignored by the token check (#367). Save the host
+    // to the service first, then connect.
+    if (cfg.host !== host) {
+      updateAccount(id, (a) => (a.provider === 'copilot' ? { ...a, host } : a));
+      await saveConnectionToService(id);
+    }
     // Through the core's service (#338): its CLI child checks the token with GitHub and
     // keeps it in the OS keyring (#179). The token travels only in the request body,
-    // never in a log or the store. The service reads the account with the host of its
-    // own store (the same once Settings go through the service, #337).
+    // never in a log or the store.
     const username = await accountAction(() => copilotService.setToken(id, token));
     await dropTokenIfAccountRemoved(id, () => copilotService.deleteToken(id));
     updateAccount(id, (a) => (a.provider === 'copilot'
@@ -1128,6 +1134,13 @@ function registerIpcHandlers(): void {
     const cfg = findAccount(id);
     if (!cfg || cfg.provider !== 'copilot') throw new Error(`Copilot account not found: ${id}`);
     await requireService();
+    // The service reads the account with the host of its own store, so an edited
+    // but unsaved host would make the authorize URL use the old host (#367).
+    // Save the host to the service first, then start the login.
+    if (cfg.host !== payload.host) {
+      updateAccount(id, (a) => (a.provider === 'copilot' ? { ...a, host: payload.host } : a));
+      await saveConnectionToService(id);
+    }
     // Through the core's service (#338): it runs the PKCE loopback in a CLI child and
     // keeps the token in the OS keyring (#179); the app opens the authorization URL it
     // announces, checked against the host, then polls the login until it ends. The
