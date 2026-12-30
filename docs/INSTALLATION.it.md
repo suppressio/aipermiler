@@ -35,9 +35,11 @@ I pacchetti non sono firmati: Windows SmartScreen e macOS Gatekeeper avvisano la
 
 **Verifica:** AIpermiler si apre; in Impostazioni → Servizio il servizio è in esecuzione.
 
+**Aggiornare:** avvia il nuovo installer. Parte dai componenti scelti l'ultima volta; un componente installato a cui togli la spunta viene rimosso.
+
 **Da 0.6.x:** avvia il nuovo installer sopra la versione installata. La vecchia app e il suo servizio vengono sostituiti.
 
-**Installazione da script:** `AIpermiler-Setup-<versione>.exe /S`, con `--no-app` per il solo core o `--no-path` senza la riga di comando.
+**Installazione da script:** `AIpermiler-Setup-<versione>.exe /S`, con `--no-app` per il solo core o `--no-path` senza la riga di comando. Senza queste opzioni un aggiornamento mantiene i componenti già scelti.
 
 ### Disinstallare
 

@@ -35,9 +35,11 @@ The packages are not signed: Windows SmartScreen and macOS Gatekeeper warn the f
 
 **Check:** AIpermiler opens; in Settings → Service the service is running.
 
+**Update:** run the new installer. It starts from the components you chose last time; an installed component you untick is removed.
+
 **Coming from 0.6.x:** run the new installer over it. The old app and its service are replaced.
 
-**Scripted install:** `AIpermiler-Setup-<version>.exe /S`, with `--no-app` for the core alone or `--no-path` without the command line.
+**Scripted install:** `AIpermiler-Setup-<version>.exe /S`, with `--no-app` for the core alone or `--no-path` without the command line. Without these options an update keeps the components already chosen.
 
 ### Uninstall
 
