@@ -414,6 +414,20 @@ Function .onInit
   ; Command line, for silent installs (/S): --no-app, --no-path.
   StrCpy $WantApp 1
   StrCpy $WantPath 1
+  ; On an update, preselect the components of the previous install (#491):
+  ; the registry value is "core", "core,app", "core,path" or "core,app,path".
+  ; The silent flags below keep winning over the registry.
+  ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" Components
+  ${If} $0 != ""
+    ${StrContains} $1 $0 ",app"
+    ${If} $1 == ""
+      StrCpy $WantApp 0
+    ${EndIf}
+    ${StrContains} $1 $0 ",path"
+    ${If} $1 == ""
+      StrCpy $WantPath 0
+    ${EndIf}
+  ${EndIf}
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "--no-app" $1
