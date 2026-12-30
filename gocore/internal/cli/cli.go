@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"runtime"
@@ -72,6 +73,17 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func RunWith(env Env, args []string) int {
 	logger := logging.New(env.Stderr)
 	logger.Debug("Starting CLI", "version", buildinfo.Version)
+	// Inject the logger into providers that accept one (#493): the factory
+	// wraps the provider the registry would create.
+	for name, factory := range env.Providers {
+		env.Providers[name] = func() provider.Provider {
+			p := factory()
+			if settable, ok := p.(interface{ SetLogger(*slog.Logger) }); ok {
+				settable.SetLogger(logger)
+			}
+			return p
+		}
+	}
 	jsonMode := wantsJSON(args)
 	if len(args) == 0 {
 		return usageError(env, jsonMode, "A command is required")

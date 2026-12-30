@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"log/slog"
 	"os"
 	"runtime"
 	"time"
@@ -28,11 +29,18 @@ type Provider struct {
 	prober    prober
 	self      func() (string, error)
 	base      func() (string, error)
+	logger    *slog.Logger // nil logs nothing; debug-level credits drift evidence (#493)
 }
 
 // New creates an independently configured Claude provider.
 func New() *Provider {
 	return &Provider{discovery: systemDiscovery(), prober: systemProber(), self: os.Executable, base: cacheBase}
+}
+
+// SetLogger sets the debug logger for credits-block drift evidence (#493).
+// Nil disables logging. Called by the CLI once the logger exists.
+func (p *Provider) SetLogger(logger *slog.Logger) {
+	p.logger = logger
 }
 
 // ID is the stable provider identifier.
@@ -89,7 +97,7 @@ func (p *Provider) Fetch(ctx context.Context, _ string) (usage.Usage, error) {
 		return usage.Usage{}, err
 	}
 	if status.credits && read.runs > 0 && read.latest == nil {
-		return mapCredits(status.panel, time.Now())
+		return mapCredits(status.panel, time.Now(), p.logger)
 	}
 	return mapUsage(read)
 }

@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"time"
 
@@ -111,7 +112,12 @@ func PanelForTest(ctx context.Context, term Terminal) (string, error) {
 
 // CreditsForTest reads the Usage credits block of a normalized panel at now.
 func CreditsForTest(panel string, now time.Time) (usage.Usage, error) {
-	return mapCredits(panel, now)
+	return mapCredits(panel, now, nil)
+}
+
+// CreditsWithLoggerForTest reads the Usage credits block with a logger (#493).
+func CreditsWithLoggerForTest(panel string, now time.Time, logger *slog.Logger) (usage.Usage, error) {
+	return mapCredits(panel, now, logger)
 }
 
 // ProbeForTest runs a probe with fake start and auth.

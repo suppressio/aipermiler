@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,7 +34,9 @@ var months = map[string]time.Month{
 // mapCredits reads the "Usage credits" block of a plan billed through usage credits
 // (#255) as the monthly `spend` window of v0.4.x: no block, or a currency other than
 // $, keeps the usage_credits notice; a block that does not read is format drift.
-func mapCredits(panel string, now time.Time) (usage.Usage, error) {
+// On drift the normalized panel is logged at debug level, redacted to what the
+// panel itself shows (#493): the evidence to decide the real fix if it recurs.
+func mapCredits(panel string, now time.Time, logger *slog.Logger) (usage.Usage, error) {
 	notice := unavailableBecause(ReasonUsageCredits, "Claude Code is signed in on a plan billed through usage credits, which has no quota windows")
 	if !strings.Contains(panel, markerCredits) {
 		return usage.Usage{}, notice
@@ -42,6 +45,7 @@ func mapCredits(panel string, now time.Time) (usage.Usage, error) {
 	// a last one that does not read.
 	m := creditsBlock.FindStringSubmatch(panel[strings.LastIndex(panel, markerCredits):])
 	if m == nil {
+		logCreditsDrift(logger, panel)
 		return usage.Usage{}, creditsDrift()
 	}
 	if m[1] != "$" || m[3] != "$" {
@@ -52,17 +56,20 @@ func mapCredits(panel string, now time.Time) (usage.Usage, error) {
 	month, okMonth := months[m[5]]
 	day, err := strconv.Atoi(m[6])
 	if !okUsed || !okLimit || limit <= 0 || !okMonth || err != nil {
+		logCreditsDrift(logger, panel)
 		return usage.Usage{}, creditsDrift()
 	}
 	year := 0 // 0: the panel gave no year
 	if m[7] != "" {
 		// Four ASCII digits, so Atoi cannot fail; 0000 is no year.
 		if year, err = strconv.Atoi(m[7]); err != nil || year == 0 {
+			logCreditsDrift(logger, panel)
 			return usage.Usage{}, creditsDrift()
 		}
 	}
 	reset, ok := nextReset(year, month, day, now)
 	if !ok {
+		logCreditsDrift(logger, panel)
 		return usage.Usage{}, creditsDrift()
 	}
 	length := 1.0
@@ -70,6 +77,23 @@ func mapCredits(panel string, now time.Time) (usage.Usage, error) {
 		ID: "spend", Label: "Spend limit", PeriodType: usage.PeriodBillingCycle, PeriodLength: &length,
 		Unit: usage.UnitCount, Used: used, Total: &limit, ResetsAt: &reset,
 	}}}, nil
+}
+
+// logCreditsDrift logs the normalized panel at debug level on a credits-block
+// parse failure (#493). The panel is already normalized (no escape sequences,
+// no control characters) and shows only what the user sees in /usage: no
+// secret, no token, no account data beyond the panel itself.
+func logCreditsDrift(logger *slog.Logger, panel string) {
+	if logger == nil {
+		return
+	}
+	// Only the credits block onwards: what precedes it is the quota-windows
+	// panel, which a credits plan does not have.
+	block := panel
+	if i := strings.LastIndex(panel, markerCredits); i >= 0 {
+		block = panel[i:]
+	}
+	logger.Debug("Claude usage credits block not recognized", "panel", block)
 }
 
 // amount reads `1,234.56`.
