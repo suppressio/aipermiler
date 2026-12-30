@@ -231,17 +231,17 @@ Rolling windows use `<n>h` or `<n>d`; billing windows use their label. Percentag
 
 `--pace` reads the pacing snapshot the running service already computes, instead of fetching the provider live. The service stays the single pacing authority: the CLI never recomputes pacing from the store.
 
-- **Provider → account resolution.** The command takes a provider name; the snapshot endpoint is per account id. The CLI reads `GET /api/v1/settings`, picks the first **enabled** account of that provider, and calls `GET /api/v1/accounts/{id}/snapshot`. With several enabled accounts of the same provider, the first in the settings list wins.
-- **Text output.** One line per window with `used`, `target`, `ceiling`, `trend`, `pace` and the verdict, for example:
+- **Provider → account resolution.** The snapshot is per account id, so the CLI looks the provider up in `GET /api/v1/settings`. With `--account <id>` (Copilot, GLM, Mistral) it shows that account; without it, the first **enabled** account of the provider in the settings list. Unlike a live read, `--pace` does not require `--account`.
+- **Text output.** One line per window: `used`; `target`, `ceiling` and `now` (the instant pace) in percentage points per hour; the trend; `pace`, the percentage of day-based windows; the verdict. A value the service does not have is left out, and ` · stale` marks last known values:
 
   ```text
   Claude (Work)
-    five-hour: used 30%  target 20.0  ceiling 35.0  trend accelerating  pace 11.0/h  on-track
-    weekly: used 40%  target 1.8  ceiling 2.0  pace 86%  on-track
+    claude-5h: used 30%  target 20.0/h  ceiling 35.0/h  now 11.0/h  trend steady  on-track
+    claude-7d: used 40%  target 1.8/h  ceiling 2.0/h  now 0.4/h  pace 86%  on-track
   ```
 
-- **JSON output.** The snapshot document exactly as the service returned it, byte for byte (the CLI never reshapes it).
-- **Service down.** Plain `usage` is unchanged (live fetch). `--pace` fails with exit 1 and a clear `service not running` error — text on stderr, or a JSON error document with reason `service_not_running` in `--json` mode. No store fallback.
+- **JSON output.** The snapshot document exactly as the service returned it, byte for byte.
+- **Errors** (exit 1; on stderr, or an error document with `--json`): `unavailable` with reason `service_not_running` when no service runs, `unavailable` with reason `unknown_account` when the service has no such enabled account, otherwise the account's own error as the service gives it (for example `signed_out`). There is no fallback on the store, and plain `usage` never needs the service.
 
 ## JSON contract v1
 

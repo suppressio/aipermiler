@@ -3,10 +3,12 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,8 +20,15 @@ import (
 	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
 
-// paceTimeout bounds one request to the service's loopback API.
-const paceTimeout = 10 * time.Second
+const (
+	// paceTimeout bounds one request to the service's loopback API.
+	paceTimeout = 10 * time.Second
+	// maxPaceBody is far above any settings or snapshot document.
+	maxPaceBody = 8 << 20
+
+	reasonServiceNotRunning = "service_not_running"
+	reasonUnknownAccount    = "unknown_account"
+)
 
 // serviceAccount is the part of GET /api/v1/settings needed to resolve a
 // provider name to an account id (#489).
@@ -28,10 +37,6 @@ type serviceAccount struct {
 	Provider string `json:"provider"`
 	Label    string `json:"label"`
 	Enabled  bool   `json:"enabled"`
-}
-
-type serviceSettings struct {
-	Accounts []serviceAccount `json:"accounts"`
 }
 
 // snapshotWindow is the pacing part of one window of GET /api/v1/accounts/{id}/snapshot.
@@ -43,14 +48,14 @@ type snapshotWindow struct {
 	Trend       *string  `json:"trend"`
 	InstantPace *float64 `json:"instantPace"`
 	PacePercent *float64 `json:"pacePercent"`
-	Judgement   *struct {
+	Judgement   struct {
 		Verdict string `json:"verdict"`
 	} `json:"judgement"`
 }
 
 type snapshotDoc struct {
-	Provider string `json:"provider"`
-	Pacing   struct {
+	Stale  bool `json:"stale"`
+	Pacing struct {
 		Windows []snapshotWindow `json:"windows"`
 	} `json:"pacing"`
 }
@@ -61,154 +66,152 @@ type serviceEndpoint struct {
 	token   string
 }
 
-// readServiceEndpoint reads api.json from the core's config folder.
+func serviceNotRunning() *usage.Error {
+	return &usage.Error{Code: usage.CodeUnavailable, Reason: reasonServiceNotRunning, Message: "service not running"}
+}
+
+// readServiceEndpoint reads api.json, which a running service keeps in the
+// core's config folder.
 func readServiceEndpoint() (serviceEndpoint, error) {
 	dir, err := config.Dir()
 	if err != nil {
-		return serviceEndpoint{}, fmt.Errorf("config folder: %w", err)
+		return serviceEndpoint{}, err
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "api.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return serviceEndpoint{}, serviceNotRunning()
+	}
 	if err != nil {
-		return serviceEndpoint{}, fmt.Errorf("service not running (api.json not found)")
+		return serviceEndpoint{}, err
 	}
 	var info service.Info
 	if json.Unmarshal(raw, &info) != nil || info.Port < 1 || info.Port > 65535 || info.Token == "" {
-		return serviceEndpoint{}, fmt.Errorf("service not running (api.json not readable)")
+		return serviceEndpoint{}, errors.New("the service's api.json is not readable")
 	}
-	return serviceEndpoint{
-		baseURL: "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(info.Port)),
-		token:   info.Token,
-	}, nil
+	return serviceEndpoint{"http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(info.Port)), info.Token}, nil
 }
 
-// serviceGet calls one GET endpoint of the service's loopback API.
-func serviceGet(ctx context.Context, ep serviceEndpoint, route string, out any) error {
+// get returns the document of one GET route. An error document of the service
+// (an account not read yet, signed out...) is returned as that error.
+func (ep serviceEndpoint) get(ctx context.Context, route string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, paceTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep.baseURL+route, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+ep.token)
+	// Its own transport: no proxy from the environment on a loopback call.
 	resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
 	if err != nil {
-		return fmt.Errorf("service not reachable: %w", err)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, serviceNotRunning() // a stale api.json names a dead port
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusUnauthorized {
-		return fmt.Errorf("service refused the token")
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPaceBody))
+	if err != nil {
+		return nil, fmt.Errorf("read the service's answer: %w", err)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("service answered %d", resp.StatusCode)
+	if resp.StatusCode == http.StatusOK {
+		return body, nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	// `usage` is for exit 2 only: here the request is the CLI's own, not the user's.
+	if doc, err := usage.ParseDocument(body); err == nil && doc.Err != nil && doc.Err.Code != usage.CodeUsage {
+		return nil, doc.Err
+	}
+	return nil, fmt.Errorf("the service answered HTTP %d", resp.StatusCode)
 }
 
-// resolveAccount finds the first enabled account of the provider in the
-// service's settings. With several accounts of the same provider the first
-// enabled one wins (docs/CORE-CLI.md, #489).
-func resolveAccount(ctx context.Context, ep serviceEndpoint, provider string) (serviceAccount, error) {
-	var settings serviceSettings
-	if err := serviceGet(ctx, ep, "/api/v1/settings", &settings); err != nil {
+// resolveAccount finds the account to show in the service's settings: the one
+// with the given id, or without an id the provider's first enabled one.
+func resolveAccount(ctx context.Context, ep serviceEndpoint, provider, id string) (serviceAccount, error) {
+	body, err := ep.get(ctx, "/api/v1/settings")
+	if err != nil {
 		return serviceAccount{}, err
 	}
+	var settings struct {
+		Accounts []serviceAccount `json:"accounts"`
+	}
+	if err := json.Unmarshal(body, &settings); err != nil {
+		return serviceAccount{}, errors.New("the service's settings are not readable")
+	}
 	for _, a := range settings.Accounts {
-		if a.Provider == provider && a.Enabled {
+		if a.Provider == provider && a.Enabled && (id == "" || a.ID == id) {
 			return a, nil
 		}
 	}
-	return serviceAccount{}, fmt.Errorf("no enabled %s account in the service", provider)
+	message := "no enabled " + provider + " account in the service"
+	if id != "" {
+		message += " with id " + id
+	}
+	return serviceAccount{}, &usage.Error{Code: usage.CodeUnavailable, Reason: reasonUnknownAccount, Message: message}
 }
 
-// runPace is `usage <provider> --pace`: it reads the pacing snapshot the
-// service already computes (#489), never recomputing it. The service stays
-// the single pacing authority; without one the command fails.
+// runPace is `usage <provider> --pace`: it prints the pacing snapshot the
+// service computes (#489). The service stays the only pacing authority: the CLI
+// never recomputes it, and without a service the command fails.
 func runPace(env Env, cmd providerCommand) int {
 	ctx, cancel := context.WithTimeout(context.Background(), cmd.timeout)
 	defer cancel()
-
 	ep, err := readServiceEndpoint()
 	if err != nil {
-		return paceError(env, cmd, err)
+		return providerFailure(env, cmd, err, "")
 	}
-	account, err := resolveAccount(ctx, ep, cmd.provider.ID())
+	account, err := resolveAccount(ctx, ep, cmd.provider.ID(), cmd.account)
 	if err != nil {
-		return paceError(env, cmd, err)
+		return providerFailure(env, cmd, err, "")
 	}
-	route := "/api/v1/accounts/" + account.ID + "/snapshot"
-
+	body, err := ep.get(ctx, "/api/v1/accounts/"+url.PathEscape(account.ID)+"/snapshot")
+	if err != nil {
+		return providerFailure(env, cmd, err, "")
+	}
 	if cmd.json {
-		// Pass the snapshot through as the service returned it: the CLI never
-		// reshapes the pacing document (#489).
-		var raw json.RawMessage
-		if err := serviceGet(ctx, ep, route, &raw); err != nil {
-			return paceError(env, cmd, err)
-		}
-		return outputResult(env, writeJSON(env.Stdout, raw), ExitOK)
+		_, err := env.Stdout.Write(body)
+		return outputResult(env, err, ExitOK)
 	}
-
 	var snap snapshotDoc
-	if err := serviceGet(ctx, ep, route, &snap); err != nil {
-		return paceError(env, cmd, err)
+	if err := json.Unmarshal(body, &snap); err != nil {
+		return providerFailure(env, cmd, errors.New("the service's snapshot is not readable"), "")
 	}
 	return outputResult(env, renderPaceText(env.Stdout, cmd.provider.DisplayName(), account, snap), ExitOK)
 }
 
-// paceError writes a clear "service not running" error for --pace (#489).
-func paceError(env Env, cmd providerCommand, err error) int {
-	msg := "service not running: " + err.Error()
-	if cmd.json {
-		return outputResult(env, usage.WriteError(env.Stdout, cmd.provider.ID(), &usage.Error{
-			Code:    usage.CodeUnavailable,
-			Reason:  "service_not_running",
-			Message: msg,
-		}), ExitProviderError)
-	}
-	_, _ = fmt.Fprintf(env.Stderr, "%s: %s\n", cmd.provider.ID(), msg)
-	return ExitProviderError
-}
-
-// renderPaceText writes a concise pacing summary: target, ceiling, trend and
-// pace per window (#489).
+// renderPaceText writes one line per window. Target, ceiling and the instant
+// pace are percentage points per hour (D-3.11..D-3.13); pace is the percentage
+// the widget shows for day-based windows.
 func renderPaceText(w io.Writer, displayName string, account serviceAccount, snap snapshotDoc) error {
 	label := account.Label
 	if label == "" {
 		label = account.ID
 	}
-	if _, err := fmt.Fprintf(w, "%s (%s)\n", displayName, label); err != nil {
-		return err
+	stale := ""
+	if snap.Stale {
+		stale = " · stale"
 	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "%s (%s)%s\n", displayName, label, stale)
 	for _, win := range snap.Pacing.Windows {
 		var parts []string
-		if win.Used != nil {
-			parts = append(parts, fmt.Sprintf("used %.0f%%", *win.Used))
+		add := func(format string, value *float64) {
+			if value != nil {
+				parts = append(parts, fmt.Sprintf(format, *value))
+			}
 		}
-		if win.Target != nil {
-			parts = append(parts, fmt.Sprintf("target %.1f", *win.Target))
-		}
-		if win.Ceiling != nil {
-			parts = append(parts, fmt.Sprintf("ceiling %.1f", *win.Ceiling))
-		}
+		add("used %.0f%%", win.Used)
+		add("target %.1f/h", win.Target)
+		add("ceiling %.1f/h", win.Ceiling)
+		add("now %.1f/h", win.InstantPace)
 		if win.Trend != nil {
 			parts = append(parts, "trend "+*win.Trend)
 		}
-		if win.InstantPace != nil {
-			parts = append(parts, fmt.Sprintf("pace %.1f/h", *win.InstantPace))
-		} else if win.PacePercent != nil {
-			parts = append(parts, fmt.Sprintf("pace %.0f%%", *win.PacePercent))
-		}
-		if win.Judgement != nil && win.Judgement.Verdict != "" {
+		add("pace %.0f%%", win.PacePercent)
+		if win.Judgement.Verdict != "" {
 			parts = append(parts, win.Judgement.Verdict)
 		}
-		if _, err := fmt.Fprintf(w, "  %s: %s\n", win.ID, strings.Join(parts, "  ")); err != nil {
-			return err
-		}
+		fmt.Fprintf(&out, "  %s: %s\n", win.ID, strings.Join(parts, "  "))
 	}
-	return nil
-}
-
-// writeJSON writes one JSON document followed by a newline.
-func writeJSON(w io.Writer, raw json.RawMessage) error {
-	_, err := w.Write(append(raw, '\n'))
+	_, err := io.WriteString(w, out.String())
 	return err
 }
