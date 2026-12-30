@@ -36,8 +36,3 @@ func Deltas(points []history.DailyPoint, schedule quotaperiod.Schedule, totalUni
 	}
 	return result
 }
-
-func startOfDay(at time.Time, loc *time.Location) time.Time {
-	y, m, d := at.In(loc).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, loc)
-}

@@ -214,7 +214,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 
 	state := record(in, w, x)
 
-	today := startOfDay(now, loc)
+	today := quotaperiod.DayStart(now, loc)
 	var recorded float64 // the morning's baseline, also on a reset day
 	for _, point := range state.DailyUsage {
 		if point.Day.Equal(today) {
@@ -351,11 +351,11 @@ func withDaysOffWorked(schedule quotaperiod.Schedule, points []history.DailyPoin
 	if !schedule.Enabled || period.Start.IsZero() {
 		return schedule
 	}
-	today := startOfDay(now, loc)
-	first := startOfDay(period.Start, loc)
+	today := quotaperiod.DayStart(now, loc)
+	first := quotaperiod.DayStart(period.Start, loc)
 	hours := map[string]float64{}
 	for _, point := range points {
-		day := startOfDay(point.Day, loc)
+		day := quotaperiod.DayStart(point.Day, loc)
 		if !day.Before(today) || day.Before(first) || schedule.Days[day.Weekday()] > 0 {
 			continue
 		}
@@ -571,9 +571,4 @@ func boolRank(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-func startOfDay(at time.Time, loc *time.Location) time.Time {
-	y, m, d := at.In(loc).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, loc)
 }

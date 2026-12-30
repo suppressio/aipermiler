@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/history"
+	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
 )
 
 // riseThreshold is the increase in percentage points above which a sample
@@ -40,8 +41,8 @@ func (s Span) Hours() float64 {
 // when unknown). It moves Start earlier, never later, and is ignored when it
 // falls on another local day. Samples of other days, or after now, are ignored.
 func TodayActivity(samples []history.Reading, baseline *float64, firstSession, now time.Time, loc *time.Location) (Span, bool) {
-	dayStart := time.Date(now.In(loc).Year(), now.In(loc).Month(), now.In(loc).Day(), 0, 0, 0, 0, loc)
-	dayEnd := dayStart.AddDate(0, 0, 1)
+	dayStart := quotaperiod.DayStart(now, loc)
+	dayEnd := quotaperiod.AddDays(now, 1, loc)
 
 	today := make([]history.Reading, 0, len(samples))
 	for _, sample := range samples {

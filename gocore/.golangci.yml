@@ -51,6 +51,7 @@ linters:
             - "!$test"
           allow:
             - $gostd
+            - github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod
           deny:
             - pkg: os
               desc: history is pure, no I/O
@@ -150,6 +151,7 @@ linters:
           list-mode: strict
           files:
             - "**/internal/pacing/**"
+            - "!**/internal/pacing/history/**"
             - "!**/internal/pacing/pace/**"
             - "!**/internal/pacing/outlook/**"
             - "!**/internal/pacing/advice/**"

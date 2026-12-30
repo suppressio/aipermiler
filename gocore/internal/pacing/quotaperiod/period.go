@@ -56,9 +56,9 @@ func ResolvePeriod(window Window, providerRenewal time.Time, manual RenewalRule,
 				return Period{}, err
 			}
 		}
-		p.End = localDay(p.End, loc)
+		p.End = DayStart(p.End, loc)
 		if window.Length > 0 {
-			p.Start = p.End.AddDate(0, -window.Length, 0)
+			p.Start = DayStart(p.End.AddDate(0, -window.Length, 0), loc)
 		}
 	default:
 		return Period{}, fmt.Errorf("unsupported window kind %q", window.Kind)
@@ -90,12 +90,33 @@ func (p Period) DaysUntilReset(now time.Time, loc *time.Location) (float64, bool
 	return max(0, end.Sub(start).Hours()/24), true
 }
 
-func localDay(instant time.Time, loc *time.Location) time.Time {
+// DayStart is the first instant of the local day of instant.
+func DayStart(instant time.Time, loc *time.Location) time.Time {
 	y, m, d := instant.In(loc).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, loc)
+	return dateStart(y, m, d, loc)
+}
+
+// AddDays is the first instant of the local day n days after the one of day.
+// Never AddDate on a day start: it keeps the clock time, and that of a day
+// without midnight is 01:00 (#363).
+func AddDays(day time.Time, n int, loc *time.Location) time.Time {
+	y, m, d := day.In(loc).Date()
+	return dateStart(y, m, d+n, loc)
+}
+
+// dateStart is the first instant of a calendar date. Where daylight saving time
+// starts at midnight (America/Santiago) that date has no 00:00 and time.Date may
+// answer 23:00 of the day before: the day then starts at the change of offset (#363).
+func dateStart(y int, m time.Month, d int, loc *time.Location) time.Time {
+	start := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	if start.Hour() < 12 {
+		return start
+	}
+	_, change := start.ZoneBounds()
+	return change
 }
 
 func monthDay(year int, month time.Month, day int, loc *time.Location) time.Time {
 	last := time.Date(year, month+1, 0, 0, 0, 0, 0, loc)
-	return time.Date(last.Year(), last.Month(), min(day, last.Day()), 0, 0, 0, 0, loc)
+	return dateStart(last.Year(), last.Month(), min(day, last.Day()), loc)
 }

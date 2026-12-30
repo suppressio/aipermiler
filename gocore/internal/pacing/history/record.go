@@ -2,10 +2,14 @@
 // hidden clock. The caller owns persistence and serializes calls to Record.
 package history
 
-import "time"
+import (
+	"time"
+
+	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
+)
 
 // DailyPoint holds the last utilization of a local day and its fixed baseline.
-// Day is the local midnight; quota values are percentage points at full precision.
+// Day is the local day's first instant; quota values are percentage points at full precision.
 type DailyPoint struct {
 	Day          time.Time `json:"day"`
 	Used         float64   `json:"used"`
@@ -100,9 +104,9 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 		}
 	}
 
-	today := startOfDay(now, settings.Location)
-	day := startOfDay(sample.At, settings.Location)
-	dailyCutoff := today.AddDate(0, 0, 1-settings.RetentionDays)
+	today := quotaperiod.DayStart(now, settings.Location)
+	day := quotaperiod.DayStart(sample.At, settings.Location)
+	dailyCutoff := quotaperiod.AddDays(today, 1-settings.RetentionDays, settings.Location)
 	sampleCutoff := now.Add(-4 * time.Hour)
 	if today.Before(sampleCutoff) {
 		sampleCutoff = today
@@ -166,7 +170,7 @@ func baseline(sample Sample, day time.Time, settings Settings) float64 {
 	period := settings.Period
 	if period.PreviousAt.IsZero() {
 		if !period.Start.IsZero() && !period.Start.After(sample.At) &&
-			startOfDay(period.Start, settings.Location).Equal(day) {
+			quotaperiod.DayStart(period.Start, settings.Location).Equal(day) {
 			return 0
 		}
 		return sample.Used
@@ -177,11 +181,6 @@ func baseline(sample Sample, day time.Time, settings Settings) float64 {
 	return period.PreviousUsed
 }
 
-func startOfDay(at time.Time, location *time.Location) time.Time {
-	local := at.In(location)
-	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, location)
-}
-
 // NewSettings builds the Settings for a Record call: the calendar, the
 // retention and the period context (start, plus the last point of an earlier
 // local day, whose time is not stored — the end of its day stands for it, so
@@ -190,7 +189,7 @@ func startOfDay(at time.Time, location *time.Location) time.Time {
 func NewSettings(location *time.Location, retentionDays int, periodStart time.Time, dailyUsage []DailyPoint, at time.Time) Settings {
 	settings := Settings{Location: location, RetentionDays: retentionDays}
 	settings.Period.Start = periodStart
-	today := startOfDay(at, location)
+	today := quotaperiod.DayStart(at, location)
 	var previous *DailyPoint
 	for i, point := range dailyUsage {
 		if point.Day.Before(today) && (previous == nil || point.Day.After(previous.Day)) {
@@ -198,7 +197,7 @@ func NewSettings(location *time.Location, retentionDays int, periodStart time.Ti
 		}
 	}
 	if previous != nil {
-		settings.Period.PreviousAt = previous.Day.AddDate(0, 0, 1).Add(-time.Nanosecond)
+		settings.Period.PreviousAt = quotaperiod.AddDays(previous.Day, 1, location).Add(-time.Nanosecond)
 		settings.Period.PreviousUsed = previous.Used
 	}
 	return settings

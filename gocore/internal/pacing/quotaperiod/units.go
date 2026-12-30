@@ -38,21 +38,10 @@ func (s Schedule) DayUnit(day time.Time, loc *time.Location) float64 {
 // WorkingUnitsBetween sums whole local days in [start, end), truncating both
 // bounds to local midnight. This is W for billing cycles (D-2.2).
 func WorkingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule) float64 {
-	end = localDay(end, loc)
+	end = DayStart(end, loc)
 	var units float64
-	// Iterate calendar dates, not normalized midnights: when midnight does not
-	// exist (DST at midnight, #363), localDay normalizes to the previous day and
-	// AddDate on it counts a day twice. Noon always exists, so DayUnit reads the
-	// correct weekday and DayKey.
-	y, m, d := start.In(loc).Date()
-	for {
-		dayStart := time.Date(y, m, d, 0, 0, 0, 0, loc)
-		if !dayStart.Before(end) {
-			break
-		}
-		units += schedule.DayUnit(time.Date(y, m, d, 12, 0, 0, 0, loc), loc)
-		next := time.Date(y, m, d+1, 12, 0, 0, 0, loc)
-		y, m, d = next.In(loc).Date()
+	for day := DayStart(start, loc); day.Before(end); day = AddDays(day, 1, loc) {
+		units += schedule.DayUnit(day, loc)
 	}
 	return units
 }
@@ -64,11 +53,11 @@ func WorkingUnitsBetween(start, end time.Time, loc *time.Location, schedule Sche
 // the reset (#329), and a day outside it 0 (HYP#78). Otherwise the whole day's
 // unit.
 func (p Period) DayUnitInside(day time.Time, loc *time.Location, schedule Schedule) float64 {
-	start := localDay(day, loc)
+	start := DayStart(day, loc)
 	if p.Kind != RollingDays || p.Start.IsZero() {
 		return schedule.DayUnit(start, loc)
 	}
-	end := start.AddDate(0, 0, 1)
+	end := AddDays(start, 1, loc)
 	if !p.End.IsZero() && p.End.Before(end) {
 		end = p.End
 	}
@@ -89,7 +78,7 @@ func (p Period) UnitsFrom(day time.Time, loc *time.Location, schedule Schedule) 
 	if p.End.IsZero() {
 		return 0
 	}
-	from := localDay(day, loc)
+	from := DayStart(day, loc)
 	if p.Kind != RollingDays || p.Start.IsZero() {
 		return WorkingUnitsBetween(from, p.End, loc, schedule)
 	}
@@ -122,7 +111,7 @@ func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, work
 		between = rollingUnitsBetween
 	}
 	result := WorkingUnits{Total: between(p.Start, p.End, loc, schedule)}
-	today := localDay(now, loc)
+	today := DayStart(now, loc)
 	current := now
 	if p.Kind == BillingCycle {
 		current = today
@@ -167,7 +156,7 @@ func (p Period) UnitsToReset(now time.Time, loc *time.Location, schedule Schedul
 		}
 		return p.rollingRemaining(now, loc, schedule, workedHours), true
 	}
-	today := localDay(now, loc)
+	today := DayStart(now, loc)
 	if !today.Before(p.End) {
 		return 0, true
 	}
@@ -178,8 +167,8 @@ func todayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHo
 	if !schedule.Enabled {
 		// The fraction of the local day, whose length is 23 or 25 hours when
 		// daylight saving time changes (I-8: e never exceeds the day unit).
-		day := localDay(now, loc)
-		return now.Sub(day).Hours() / day.AddDate(0, 0, 1).Sub(day).Hours()
+		day := DayStart(now, loc)
+		return now.Sub(day).Hours() / AddDays(day, 1, loc).Sub(day).Hours()
 	}
 	unit := schedule.DayUnit(now, loc)
 	if workedHours == nil || unit == 0 {
@@ -194,7 +183,7 @@ func todayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHo
 // with the 2 h floor, 0 while no activity was seen, capped at today's part of
 // the window.
 func (p Period) rollingTodayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) float64 {
-	dayStart := localDay(now, loc)
+	dayStart := DayStart(now, loc)
 	if p.Start.After(dayStart) {
 		dayStart = p.Start
 	}
@@ -204,7 +193,7 @@ func (p Period) rollingTodayElapsed(now time.Time, loc *time.Location, schedule 
 	if workedHours == nil {
 		return 0
 	}
-	dayEnd := localDay(now, loc).AddDate(0, 0, 1)
+	dayEnd := AddDays(now, 1, loc)
 	if p.End.Before(dayEnd) {
 		dayEnd = p.End
 	}
@@ -214,7 +203,7 @@ func (p Period) rollingTodayElapsed(now time.Time, loc *time.Location, schedule 
 // rollingRemaining is R for a rolling-days window from now: what is left of
 // today's part (D-2.3) plus the whole days after it.
 func (p Period) rollingRemaining(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) float64 {
-	dayStart := localDay(now, loc)
+	dayStart := DayStart(now, loc)
 	if p.Start.After(dayStart) {
 		dayStart = p.Start
 	}
@@ -224,30 +213,14 @@ func (p Period) rollingRemaining(now time.Time, loc *time.Location, schedule Sch
 func rollingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule) float64 {
 	var units float64
 	for cursor := start; cursor.Before(end); {
-		// Calendar date of cursor and the real start of the next calendar date.
-		// Midnight may not exist (DST at midnight, #363): time.Date normalizes,
-		// and AddDate on the normalized time can stall the loop forever.
-		y, m, d := cursor.In(loc).Date()
-		dayStart := time.Date(y, m, d, 0, 0, 0, 0, loc)
-		dayEnd := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
+		day, dayEnd := DayStart(cursor, loc), AddDays(cursor, 1, loc)
 		next := dayEnd
 		if end.Before(next) {
 			next = end
 		}
-		if !next.After(cursor) {
-			// Normalization left no room to advance: step an hour to unstick (#363).
-			next = cursor.Add(time.Hour)
-			if end.Before(next) {
-				next = end
-			}
-		}
 		// Weighted by the day's real length, 23 or 25 hours when daylight
 		// saving time changes, so a day never counts more than its unit (I-8).
-		dayLen := dayEnd.Sub(dayStart).Hours()
-		if dayLen <= 0 {
-			dayLen = 24 // defensive: never divide by zero
-		}
-		units += schedule.DayUnit(cursor, loc) * next.Sub(cursor).Hours() / dayLen
+		units += schedule.DayUnit(cursor, loc) * next.Sub(cursor).Hours() / dayEnd.Sub(day).Hours()
 		cursor = next
 	}
 	return units
@@ -264,14 +237,14 @@ func (p Period) RunOutDay(now time.Time, loc *time.Location, schedule Schedule, 
 	}
 	end := p.End
 	if p.Kind == BillingCycle {
-		end = localDay(end, loc)
+		end = DayStart(end, loc)
 	}
-	today := localDay(now, loc)
+	today := DayStart(now, loc)
 	var sum float64
-	for day := today; day.Before(end); day = day.AddDate(0, 0, 1) {
+	for day := today; day.Before(end); day = AddDays(day, 1, loc) {
 		switch {
 		case p.Kind == RollingDays:
-			to := day.AddDate(0, 0, 1)
+			to := AddDays(day, 1, loc)
 			if end.Before(to) {
 				to = end
 			}

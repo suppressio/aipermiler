@@ -24,8 +24,7 @@ const (
 // The delta of a day is history.DailyPoint.Delta (D-3.21). Points may come in
 // any order.
 func RecentPace(points []history.DailyPoint, schedule quotaperiod.Schedule, period quotaperiod.Period, now time.Time, loc *time.Location) (float64, bool) {
-	nowLocal := now.In(loc)
-	today := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, loc)
+	today := quotaperiod.DayStart(now, loc)
 
 	sorted := slices.SortedStableFunc(slices.Values(points), func(a, b history.DailyPoint) int { return a.Day.Compare(b.Day) })
 	var deltas, units []float64
