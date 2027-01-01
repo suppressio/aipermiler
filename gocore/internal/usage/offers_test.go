@@ -186,3 +186,78 @@ func TestFactorAt(t *testing.T) {
 		})
 	}
 }
+
+// FutureChanges (#546, D-3.36): the change points of the factor in force for a
+// window after an instant, built on FactorAt — every offer bound after it at
+// which the factor differs from the one just before. A provider offer wins over
+// a manual one; "up to N" counts as N (the factor is the offer's).
+func TestFutureChanges(t *testing.T) {
+	t.Parallel()
+	utc := time.UTC
+	at := func(hour, minute int) time.Time { return time.Date(2026, 10, 20, hour, minute, 0, 0, utc) }
+	start := at(8, 0)
+	provider := []usage.Offer{{
+		Label: "2x", Factor: 2, UpTo: true, Windows: []string{"w"}, Source: usage.OfferProvider,
+		StartsAt: ptr(at(9, 0)), EndsAt: ptr(at(12, 0)),
+	}}
+	manual := []usage.Offer{{
+		Label: "manual 3x", Factor: 3, Windows: []string{"w"}, Source: usage.OfferManual,
+		StartsAt: ptr(at(10, 0)),
+	}}
+
+	t.Run("provider wins over manual on the same window", func(t *testing.T) {
+		t.Parallel()
+		got := usage.FutureChanges(provider, manual, "w", start)
+		want := []usage.ChangePoint{{At: at(9, 0), Factor: 2}, {At: at(12, 0), Factor: 3}} // at 12:00 the provider offer ended but the manual 3x is still in force
+		if len(got) != len(want) {
+			t.Fatalf("changes = %+v, want %+v", got, want)
+		}
+		for i := range want {
+			if !got[i].At.Equal(want[i].At) || got[i].Factor != want[i].Factor {
+				t.Errorf("change %d = %+v, want %+v", i, got[i], want[i])
+			}
+		}
+	})
+	t.Run("manual applies when the provider has none on the window", func(t *testing.T) {
+		t.Parallel()
+		got := usage.FutureChanges(nil, manual, "w", start)
+		if len(got) != 1 || !got[0].At.Equal(at(10, 0)) || got[0].Factor != 3 {
+			t.Errorf("changes = %+v, want one at 10:00 with factor 3", got)
+		}
+	})
+	t.Run("bounds at or before from are not future changes", func(t *testing.T) {
+		t.Parallel()
+		if got := usage.FutureChanges(provider, nil, "w", at(9, 0)); len(got) != 1 || !got[0].At.Equal(at(12, 0)) {
+			t.Errorf("changes = %+v, want only the 12:00 end", got)
+		}
+		if got := usage.FutureChanges(provider, nil, "w", at(12, 0)); len(got) != 0 {
+			t.Errorf("changes = %+v, want none", got)
+		}
+	})
+	t.Run("other windows and no offers", func(t *testing.T) {
+		t.Parallel()
+		if got := usage.FutureChanges(provider, nil, "other", start); len(got) != 0 {
+			t.Errorf("changes = %+v, want none", got)
+		}
+		if got := usage.FutureChanges(nil, nil, "w", start); got != nil {
+			t.Errorf("changes = %+v, want nil", got)
+		}
+	})
+	t.Run("overlapping offers: the largest in force wins at each bound", func(t *testing.T) {
+		t.Parallel()
+		offers := []usage.Offer{
+			{Label: "2x", Factor: 2, Windows: []string{"w"}, Source: usage.OfferProvider, StartsAt: ptr(at(9, 0)), EndsAt: ptr(at(11, 0))},
+			{Label: "3x", Factor: 3, Windows: []string{"w"}, Source: usage.OfferProvider, StartsAt: ptr(at(10, 0)), EndsAt: ptr(at(12, 0))},
+		}
+		got := usage.FutureChanges(offers, nil, "w", start)
+		want := []usage.ChangePoint{{At: at(9, 0), Factor: 2}, {At: at(10, 0), Factor: 3}, {At: at(12, 0), Factor: 1}} // at 11:00 the 2x ends but the 3x is still in force: no change
+		if len(got) != len(want) {
+			t.Fatalf("changes = %+v, want %+v", got, want)
+		}
+		for i := range want {
+			if !got[i].At.Equal(want[i].At) || got[i].Factor != want[i].Factor {
+				t.Errorf("change %d = %+v, want %+v", i, got[i], want[i])
+			}
+		}
+	})
+}

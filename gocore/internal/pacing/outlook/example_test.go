@@ -33,7 +33,10 @@ func ExampleJudge() {
 
 func ExampleSummarize() {
 	// P-1: 60% used, 5 pp/unit of recent pace.
-	s := outlook.Summarize(60, 13.375, 8.625, 5, true)
+	p := (60/13.375 + 5) / 2
+	s := outlook.Summarize(outlook.SummaryInput{Used: 60, PeriodWork: 60, ElapsedUnits: 13.375,
+		RemainingUnits: 8.625, UnitsToReset: 8.625, RecentPace: 5, HasRecent: true,
+		Autonomy: (100 - 60) / p, HasAutonomy: true})
 	fmt.Printf("%.1f %.1f %v\n", s.Projection, s.Autonomy, s.Preliminary)
 	// Output: 100.9 8.4 false
 }

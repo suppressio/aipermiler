@@ -4,6 +4,7 @@ package history
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
@@ -45,6 +46,27 @@ func (p DailyPoint) Delta() (float64, bool) {
 	return delta, true
 }
 
+// RawDelta is Used - Baseline(): on a reset day the new count since the
+// reset, on any other day the day's delta, negative on a noise drop (D-3.38).
+func (p DailyPoint) RawDelta() float64 {
+	return p.Used - p.Baseline()
+}
+
+// WorkAt returns the day's work in today's percentage points (D-3.38): Work,
+// or the raw delta when no offer was in force that day, over f0. On a reset
+// day with a Work it is what the point says since the reset; ok is false when
+// the day has nothing to say (no work and no attributable delta).
+func (p DailyPoint) WorkAt(f0 float64) (float64, bool) {
+	if p.Work != nil {
+		return *p.Work / f0, true
+	}
+	delta, ok := p.Delta()
+	if !ok {
+		return 0, false
+	}
+	return delta / f0, true
+}
+
 // Reading is one timestamped utilization, including fresh readings with no rise.
 type Reading struct {
 	At   time.Time `json:"at"`
@@ -57,17 +79,24 @@ type Reading struct {
 type State struct {
 	DailyUsage    []DailyPoint `json:"dailyUsage"`
 	RecentSamples []Reading    `json:"recentSamples"`
+	// FactorChanges is the recorded step function of the offer factor in force
+	// for the window (#546, D-3.40): the entries at or before the last read are
+	// the past, the ones after it the changes known from that read's offers.
+	// Omitted when empty, so a store without offers stays byte-identical.
+	FactorChanges []quotaperiod.FactorChange `json:"factorChanges,omitempty"`
 }
 
 // Sample identifies an observation by its fetch timestamp, not its value.
 // Fresh is false for cached values and responses retained after a fetch failure.
 // Factor is the offer factor in force at the read (#545); zero or less means
-// none (1).
+// none (1). Future are the change points known from this read's offers after
+// the read (#546): they become the recorded future of the timeline.
 type Sample struct {
 	At     time.Time
 	Used   float64
 	Fresh  bool
 	Factor float64
+	Future []quotaperiod.FactorChange
 }
 
 // PeriodInput supplies period facts without depending on a period package.
@@ -132,6 +161,7 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 		DailyUsage:    make([]DailyPoint, 0, len(state.DailyUsage)+1),
 		RecentSamples: make([]Reading, 0, len(state.RecentSamples)+1),
 	}
+	next.FactorChanges = recordFactors(state.FactorChanges, sample, len(state.DailyUsage) == 0, settings.Period.Start, dailyCutoff)
 	found := false
 	for _, point := range state.DailyUsage {
 		if point.Day.Equal(day) {
@@ -164,6 +194,64 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 		}
 		next.RecentSamples = append(next.RecentSamples, reading)
 	}
+	return next
+}
+
+// recordFactors writes the factor timeline on a fresh read (D-3.40): keep the
+// entries at or before the read, add one at the read if the factor differs from
+// the value the timeline has there, then the future changes known now from the
+// offers. Pruned by the daily retention, always keeping the last entry before
+// the cutoff. If the window has no daily point yet, the first entry is dated at
+// the period's start when that is known. Nil when nothing is recorded, so a
+// history without offers stays byte-identical.
+func recordFactors(previous []quotaperiod.FactorChange, sample Sample, noDailyPoints bool, periodStart, dailyCutoff time.Time) []quotaperiod.FactorChange {
+	factor := sample.Factor
+	if !(factor > 0) || math.IsInf(factor, 0) {
+		factor = 1
+	}
+	// Prune by the daily retention, always keeping the last entry before the cutoff.
+	lastBefore := -1
+	for i, c := range previous {
+		if c.At.Before(dailyCutoff) {
+			lastBefore = i
+		}
+	}
+	var next []quotaperiod.FactorChange
+	for i, c := range previous {
+		if i != lastBefore && c.At.Before(dailyCutoff) {
+			continue
+		}
+		if !c.At.After(sample.At) { // keep the entries at or before the read
+			next = append(next, c)
+		}
+	}
+	// The value the timeline has at the read: the last entry at or before it, 1 before the first.
+	value := 1.0
+	if len(next) > 0 {
+		value = next[len(next)-1].Factor
+	}
+	if factor != value {
+		at := sample.At
+		if noDailyPoints && !periodStart.IsZero() {
+			at = periodStart
+		}
+		entry := quotaperiod.FactorChange{At: at, Factor: factor}
+		if len(next) > 0 && !next[len(next)-1].At.After(at) {
+			next[len(next)-1] = entry // same instant: the read's factor wins
+		} else {
+			next = append(next, entry)
+		}
+	}
+	// Then the future changes known now from the offers.
+	for _, c := range sample.Future {
+		if c.At.After(sample.At) {
+			next = append(next, c)
+		}
+	}
+	if len(next) == 0 {
+		return nil
+	}
+	slices.SortStableFunc(next, func(a, b quotaperiod.FactorChange) int { return a.At.Compare(b.At) })
 	return next
 }
 

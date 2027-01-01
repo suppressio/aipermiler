@@ -12,6 +12,7 @@ package snapshot
 import (
 	"cmp"
 	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -219,6 +220,11 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	snap.Period = period
 
 	state := record(in, w, x)
+	// The offer timeline of the window at now: the recorded past up to now plus
+	// the future recomputed from the offers in hand (D-3.36), also on a stale
+	// read; f0 is the factor in force now.
+	timeline, f0 := windowTimeline(in, w, state, now)
+	weight := timeline.Weight(f0)
 
 	today := quotaperiod.DayStart(now, loc)
 	var recorded float64 // the morning's baseline, also on a reset day
@@ -231,9 +237,9 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	if snap.HasBaseline {
 		snap.UsedToday, snap.HasUsedToday = outlook.UsedToday(x, snap.Baseline), true
 	}
-	snap.InstantPace, snap.HasInstantPace = pace.InstantPace(state.RecentSamples, now)
+	snap.InstantPace, snap.HasInstantPace = pace.InstantPaceAt(state.RecentSamples, now, f0)
 	if in.Response.Fresh {
-		snap.Trend, snap.HasTrend = pace.InstantTrend(state.RecentSamples, now)
+		snap.Trend, snap.HasTrend = pace.InstantTrendAt(state.RecentSamples, now, f0)
 	}
 	// Forward-looking values, days to reset included, need a reset still
 	// ahead (I-6, D5, E5): a passed reset is not "today".
@@ -243,7 +249,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	}
 
 	if w.Kind == quotaperiod.RollingHours {
-		rollingHours(&snap, period, w.Length, now)
+		rollingHours(&snap, period, w.Length, now, timeline, f0, weight)
 		snap.Judgement = outlook.Judge(outlook.VerdictInput{Used: x, Hourly: snap.Hourly})
 		return snap, state, true
 	}
@@ -260,17 +266,26 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	}
 	set.Schedule = withDaysOffWorked(set.Schedule, state.DailyUsage, period, worked, now, loc)
 	units, hasUnits := period.Units(now, loc, set.Schedule, worked)
-	var totalUnits float64
 	if hasUnits {
-		snap.Units, totalUnits = &units, units.Total
-		snap.Efficiency, snap.HasEfficiency = pace.Efficiency(x, units.Total, units.Elapsed)
-		snap.PacePercent, snap.HasPacePercent = pace.PercentOfIdeal(x, units.Total, units.Elapsed)
+		snap.Units = &units
+	}
+	// The weighted units N', E', R', U', H' (D-3.37); with no offer they are the
+	// real ones, bit-identical (I-13).
+	weighted := units
+	if weight != nil {
+		if wu, ok := period.UnitsWeighted(now, loc, set.Schedule, worked, weight); ok {
+			weighted = wu
+		}
+	}
+	if hasUnits {
+		snap.Efficiency, snap.HasEfficiency = pace.Efficiency(x, weighted.Total, weighted.Elapsed)
+		snap.PacePercent, snap.HasPacePercent = pace.PercentOfIdeal(x, weighted.Total, weighted.Elapsed)
 	}
 	if resetAhead {
 		snap.UnitsToReset, snap.HasUnitsToReset = unitsToReset(period, units, hasUnits, now, loc, set.Schedule, worked)
 	}
 	if hasUnits && resetAhead {
-		dayBased(&snap, state, units, period, set, now, worked)
+		dayBased(&snap, state, units, weighted, period, set, now, worked, timeline, f0, weight)
 	}
 	snap.Judgement = outlook.Judge(outlook.VerdictInput{Used: x, Redistribution: snap.Redistribution, Summary: snap.Summary})
 
@@ -280,18 +295,19 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	}
 	snap.Chart = advice.Chart(advice.ChartInput{
 		Points: state.DailyUsage, Schedule: set.Schedule, Kind: period.Kind, Start: period.Start, End: period.End,
-		TotalUnits: totalUnits, Now: now, Location: loc, PastDays: set.ChartDays, UpcomingDays: upcoming,
+		TotalUnits: weighted.Total, Now: now, Location: loc, PastDays: set.ChartDays, UpcomingDays: upcoming,
+		Weight:      weight,
 		TodayBudget: snap.TodayBudget, HasTodayBudget: snap.HasTodayBudget,
 		PerUnit: perUnit(snap.Redistribution), HasPerUnit: snap.Redistribution != nil,
 	})
 	snap.Stats = advice.Summarize(snap.Chart, now, loc)
 	if hasUnits {
-		if rating, ok := advice.Rate(state.DailyUsage, set.Schedule, totalUnits, now, loc, set.ChartDays); ok {
+		if rating, ok := advice.Rate(state.DailyUsage, set.Schedule, weighted.Total, now, loc, set.ChartDays, weight); ok {
 			snap.Rating = &rating
 		}
 	}
 	if set.LocalTokens != nil {
-		localInsights(&snap, state, set, totalUnits)
+		localInsights(&snap, state, set, f0)
 	}
 	snap.Tip = tip(snap, set.TipDraw)
 	return snap, state, true
@@ -390,12 +406,13 @@ func unitsToReset(period quotaperiod.Period, units quotaperiod.WorkingUnits, has
 	return period.UnitsToReset(now, loc, schedule, worked)
 }
 
-// localInsights crosses the window's daily deltas with the local tokens
-// (§3.15), over the last ChartDays+1 daily points as Electron's analysis
-// window: an older day would meet a partial token count. Rolling-hours
+// localInsights crosses the window's daily work with the local tokens
+// (§3.15): with offers the days are compared with work(d)/f0 in place of the
+// delta (D-3.39), over the last ChartDays+1 daily points as Electron's
+// analysis window: an older day would meet a partial token count. Rolling-hours
 // windows never get here: a "daily" delta there spans several resets and
 // measures nothing.
-func localInsights(snap *WindowSnapshot, state history.State, set Settings, totalUnits float64) {
+func localInsights(snap *WindowSnapshot, state history.State, set Settings, f0 float64) {
 	points := slices.SortedStableFunc(slices.Values(state.DailyUsage), func(a, b history.DailyPoint) int { return a.Day.Compare(b.Day) })
 	span := set.ChartDays
 	if span <= 0 {
@@ -404,10 +421,10 @@ func localInsights(snap *WindowSnapshot, state history.State, set Settings, tota
 	if keep := span + 1; len(points) > keep {
 		points = points[len(points)-keep:]
 	}
-	daily := advice.Deltas(points, set.Schedule, totalUnits, set.Location)
-	deltas := make([]insights.Delta, 0, len(daily))
-	for _, d := range daily {
-		deltas = append(deltas, insights.Delta{Date: d.Day.In(set.Location).Format(time.DateOnly), Delta: d.Delta, Known: d.HasDelta})
+	deltas := make([]insights.Delta, 0, len(points))
+	for _, point := range points {
+		work, ok := point.WorkAt(f0)
+		deltas = append(deltas, insights.Delta{Date: point.Day.In(set.Location).Format(time.DateOnly), Delta: work, Known: ok})
 	}
 	if y, ok := insights.TokenYield(set.LocalTokens, deltas); ok {
 		snap.Yield = &y
@@ -417,9 +434,34 @@ func localInsights(snap *WindowSnapshot, state history.State, set Settings, tota
 	}
 }
 
-// rollingHours fills the reading in hours of a rolling-hours window (§3.9).
-func rollingHours(snap *WindowSnapshot, period quotaperiod.Period, length int, now time.Time) {
-	hourly, ok := outlook.HourlyOutlook(snap.Used, snap.InstantPace, snap.HasInstantPace, period.End, !period.End.IsZero(), now)
+// rollingHours fills the reading in hours of a rolling-hours window (§3.9,
+// with offers D-3.39): the hours are weighted by the timeline's w.
+func rollingHours(snap *WindowSnapshot, period quotaperiod.Period, length int, now time.Time,
+	timeline quotaperiod.Timeline, f0 float64, weight quotaperiod.WeightFunc,
+) {
+	hoursLeft, _ := period.HoursUntilReset(now)
+	resetAhead := !period.End.IsZero() && period.End.After(now)
+	// The weighted hours of the window need both bounds; without them the
+	// window has no pacing and the real hours (zero) decide.
+	weightedLeft := hoursLeft
+	whWindow, whGone := float64(length), float64(length)
+	if resetAhead && !period.Start.IsZero() {
+		weightedLeft = timeline.WeightedHours(now, period.End, f0)
+		whWindow = timeline.WeightedHours(period.Start, period.End, f0)
+		whGone = timeline.WeightedHours(period.Start, now, f0)
+	}
+	v := 0.0
+	if snap.HasInstantPace {
+		v = snap.InstantPace
+	}
+	var autonomyHours float64
+	switch {
+	case snap.Used >= 100:
+		autonomyHours = 0
+	case v > 0 && resetAhead:
+		autonomyHours = timeline.HoursUntilWeighted(now, period.End, f0, (100-snap.Used)/v)
+	}
+	hourly, ok := outlook.HourlyOutlook(snap.Used, snap.InstantPace, snap.HasInstantPace, period.End, !period.End.IsZero(), now, weightedLeft, autonomyHours)
 	if ok {
 		snap.Hourly = &hourly
 		over, isOver := outlook.OveruseOf(snap.Used, hourly.ProjectedAtReset, !hourly.ResetPassed)
@@ -428,21 +470,42 @@ func rollingHours(snap *WindowSnapshot, period quotaperiod.Period, length int, n
 			snap.RunsOutAt = now.Add(time.Duration(hourly.AutonomyHours * float64(time.Hour)))
 		}
 	}
-	hoursLeft, _ := period.HoursUntilReset(now)
-	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, 0, hoursLeft)
-	if !period.End.IsZero() && period.End.After(now) {
-		snap.IdealUsed, snap.HasIdealUsed = pace.RollingIdealUsed(hoursLeft, length)
+	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, 0, weightedLeft)
+	if resetAhead {
+		if weight == nil {
+			snap.IdealUsed, snap.HasIdealUsed = pace.RollingIdealUsed(hoursLeft, length)
+		} else {
+			snap.IdealUsed, snap.HasIdealUsed = pace.RollingIdealUsedWeighted(whGone, whWindow)
+		}
 	}
-	ideal, hasIdeal := pace.RollingIdealHourly(length)
+	var ideal float64
+	var hasIdeal bool
+	if weight == nil {
+		ideal, hasIdeal = pace.RollingIdealHourly(length)
+	} else if resetAhead && !period.Start.IsZero() {
+		ideal, hasIdeal = pace.RollingIdealHourlyWeighted(whWindow)
+	}
 	gauge(snap, ideal, hasIdeal)
 }
 
 // dayBased fills the readings of a day-based window with known bounds and a
-// reset still ahead (§3.2 to §3.8, §3.13).
-func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.WorkingUnits, period quotaperiod.Period, set Settings, now time.Time, worked *float64) {
+// reset still ahead (§3.2 to §3.8, §3.13; with offers D-3.37 to D-3.39).
+// units are the real ones (preliminary, under-use quarters, run-out day), weighted
+// the N', E', R', U', H' the formulas use.
+func dayBased(snap *WindowSnapshot, state history.State, units, weighted quotaperiod.WorkingUnits,
+	period quotaperiod.Period, set Settings, now time.Time, worked *float64,
+	timeline quotaperiod.Timeline, f0 float64, weight quotaperiod.WeightFunc,
+) {
 	loc := set.Location
-	recent, hasRecent := pace.RecentPace(state.DailyUsage, set.Schedule, period, now, loc)
-	summary := outlook.Summarize(snap.Used, units.Elapsed, units.Remaining, recent, hasRecent)
+	recent, hasRecent := pace.RecentPace(state.DailyUsage, set.Schedule, period, now, loc, f0)
+	work := periodWork(snap.Used, state.DailyUsage, period, timeline, f0, now, loc)
+	p, hasPace := pace.Blend(work, units.Elapsed, recent, hasRecent)
+	autonomy, hasAutonomy := autonomyOf(snap.Used, p, hasPace, period, now, loc, set.Schedule, worked, timeline, f0, weight)
+	summary := outlook.Summarize(outlook.SummaryInput{
+		Used: snap.Used, PeriodWork: work, ElapsedUnits: units.Elapsed,
+		RemainingUnits: weighted.Remaining, UnitsToReset: units.Remaining,
+		RecentPace: recent, HasRecent: hasRecent, Autonomy: autonomy, HasAutonomy: hasAutonomy,
+	})
 	snap.Summary = &summary
 	if !summary.Preliminary {
 		if over, ok := outlook.OveruseOf(snap.Used, summary.Projection, true); ok {
@@ -454,22 +517,96 @@ func dayBased(snap *WindowSnapshot, state history.State, units quotaperiod.Worki
 			snap.Underuse = &under
 		}
 	}
-	if r, ok := outlook.Redistribute(snap.Remaining, units.FromToday, units.Total); ok {
+	if r, ok := outlook.Redistribute(snap.Remaining, weighted.FromToday, weighted.Total); ok {
 		snap.Redistribution = &r
 	}
 	inPeriod := !now.Before(period.Start)
 	// u(today): on a rolling-days window only today's part inside it, like U
-	// (D-3.15, #329); otherwise the whole day's unit.
+	// (D-3.15, #329); with offers u'(today), the mean over the whole of today.
+	dayUnit := period.DayUnitInside(now, loc, set.Schedule)
+	if weight != nil {
+		dayUnit = period.DayUnitInsideWeighted(now, loc, set.Schedule, weight)
+	}
 	snap.TodayBudget, snap.HasTodayBudget = outlook.TodayBudget(snap.Baseline, snap.HasBaseline && inPeriod,
-		units.FromToday, period.DayUnitInside(now, loc, set.Schedule))
+		weighted.FromToday, dayUnit)
 	snap.PaceAlert = snap.HasTodayBudget && outlook.PaceAlert(snap.UsedToday, snap.TodayBudget)
 
 	hoursLeft, _ := period.HoursUntilReset(now)
-	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, units.RemainingHours, hoursLeft)
-	snap.IdealUsed, snap.HasIdealUsed = pace.IdealUsed(units.Elapsed, units.Total)
-	share, _ := pace.EvenShare(units.Total)
+	snap.Ceiling, snap.HasCeiling = pace.Ceiling(snap.Remaining, weighted.RemainingHours, hoursLeft)
+	snap.IdealUsed, snap.HasIdealUsed = pace.IdealUsed(weighted.Elapsed, weighted.Total)
+	share, _ := pace.EvenShare(weighted.Total)
 	ideal, hasIdeal := pace.IdealHourly(share, set.Schedule.HoursPerDay)
 	gauge(snap, ideal, hasIdeal)
+}
+
+// autonomyOf returns a, the real working units until x reaches 100 at pace p
+// (D-3.10): with offers the weighted walk from now, past the reset with the
+// last weight (D-3.39); without them the plain (100 - x) / p, bit-identical (I-13).
+func autonomyOf(used, p float64, hasPace bool, period quotaperiod.Period, now time.Time, loc *time.Location,
+	schedule quotaperiod.Schedule, worked *float64, timeline quotaperiod.Timeline, f0 float64, weight quotaperiod.WeightFunc,
+) (float64, bool) {
+	if weight == nil {
+		a := pace.Autonomy(used, p, hasPace)
+		return a, !math.IsInf(a, 0)
+	}
+	switch {
+	case used >= 100:
+		return 0, true
+	case !hasPace || p <= 0:
+		return math.Inf(1), false
+	default:
+		return period.AutonomyUnits(now, loc, schedule, worked, timeline, f0, (100-used)/p), true
+	}
+}
+
+// periodWork returns X', the work done in the period in today's percentage
+// points (D-3.38): x plus, over the period's daily points, work(d)/f0 minus
+// the point's raw delta, plus the unaccounted part of x times (w(period start)
+// - 1). Without offers it is x, bit-identical (I-13).
+func periodWork(x float64, points []history.DailyPoint, period quotaperiod.Period, timeline quotaperiod.Timeline, f0 float64, now time.Time, loc *time.Location) float64 {
+	if period.Start.IsZero() {
+		return x
+	}
+	first := quotaperiod.DayStart(period.Start, loc)
+	today := quotaperiod.DayStart(now, loc)
+	var sumTerm, sumRaw float64
+	for _, point := range points {
+		day := quotaperiod.DayStart(point.Day, loc)
+		if day.Before(first) || day.After(today) {
+			continue
+		}
+		raw := point.RawDelta()
+		work := raw
+		if point.Work != nil {
+			work = *point.Work
+		}
+		sumTerm += work/f0 - raw
+		sumRaw += raw
+	}
+	unaccounted := max(0, x-sumRaw)
+	wStart := f0 / timeline.FactorAt(period.Start)
+	return max(0, x+sumTerm+unaccounted*(wStart-1))
+}
+
+// windowTimeline builds the offer timeline of the window at now (D-3.36): the
+// recorded entries at or before now plus the change points recomputed from
+// the offers in hand after now, and f0 = f(now).
+func windowTimeline(in Input, w Window, state history.State, now time.Time) (quotaperiod.Timeline, float64) {
+	f0 := usage.FactorAt(in.Response.Offers, in.ManualOffers, w.ID, now)
+	future := usage.FutureChanges(in.Response.Offers, in.ManualOffers, w.ID, now)
+	return quotaperiod.NewTimeline(state.FactorChanges, now, toFactorChanges(future)), f0
+}
+
+// toFactorChanges converts the usage change points into the timeline's.
+func toFactorChanges(in []usage.ChangePoint) []quotaperiod.FactorChange {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]quotaperiod.FactorChange, len(in))
+	for i, c := range in {
+		out[i] = quotaperiod.FactorChange{At: c.At, Factor: c.Factor}
+	}
+	return out
 }
 
 func gauge(snap *WindowSnapshot, ideal float64, hasIdeal bool) {
@@ -523,7 +660,8 @@ func record(in Input, w Window, x float64) history.State {
 		period = quotaperiod.Period{Kind: w.Kind}
 	}
 	factor := usage.FactorAt(in.Response.Offers, in.ManualOffers, w.ID, at)
-	return history.Record(stored, history.Sample{At: at, Used: x, Fresh: true, Factor: factor}, at, recordSettings(stored, period, in.Settings, at))
+	future := toFactorChanges(usage.FutureChanges(in.Response.Offers, in.ManualOffers, w.ID, at))
+	return history.Record(stored, history.Sample{At: at, Used: x, Fresh: true, Factor: factor, Future: future}, at, recordSettings(stored, period, in.Settings, at))
 }
 
 // recordSettings gives history.Record the calendar, the retention and the

@@ -22,7 +22,11 @@ type Hourly struct {
 // x >= 100, (100 - x) / v when v > 0, otherwise absent. With the reset passed
 // the hours left are 0, the projection is x and there is no autonomy
 // whatever x and v. It is false without a reset moment (hasReset false).
-func HourlyOutlook(used, instantPace float64, hasPace bool, resetsAt time.Time, hasReset bool, now time.Time) (Hourly, bool) {
+//
+// weightedHoursLeft and autonomyHours are the offer-aware values (#546, D-3.39):
+// the integral of w over the hours left and the real hours until 100 walking the
+// weights. With a constant factor they are the plain hoursLeft and (100-x)/v.
+func HourlyOutlook(used, instantPace float64, hasPace bool, resetsAt time.Time, hasReset bool, now time.Time, weightedHoursLeft, autonomyHours float64) (Hourly, bool) {
 	if !hasReset {
 		return Hourly{}, false
 	}
@@ -36,12 +40,12 @@ func HourlyOutlook(used, instantPace float64, hasPace bool, resetsAt time.Time, 
 	hoursLeft := resetsAt.Sub(now).Hours()
 	// float64() rounds the product: no fused multiply-add, same digits on
 	// every architecture (HYP#368).
-	out := Hourly{HoursLeft: hoursLeft, ProjectedAtReset: used + float64(v*hoursLeft)}
+	out := Hourly{HoursLeft: hoursLeft, ProjectedAtReset: used + float64(v*weightedHoursLeft)}
 	switch {
 	case used >= 100:
 		out.HasAutonomy = true
 	case v > 0:
-		out.AutonomyHours, out.HasAutonomy = (100-used)/v, true
+		out.AutonomyHours, out.HasAutonomy = autonomyHours, true
 	}
 	return out, true
 }

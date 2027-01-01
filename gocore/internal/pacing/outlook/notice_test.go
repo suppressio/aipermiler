@@ -68,7 +68,7 @@ func TestOveruseOfRollingHours(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	hourly, ok := outlook.HourlyOutlook(60, 20, true, now.Add(3*time.Hour), true, now)
+	hourly, ok := outlook.HourlyOutlook(60, 20, true, now.Add(3*time.Hour), true, now, 3, 2)
 	if !ok {
 		t.Fatal("OU-8: no hourly outlook")
 	}
@@ -77,7 +77,7 @@ func TestOveruseOfRollingHours(t *testing.T) {
 		t.Fatalf("OU-8: %+v, %v, autonomy %v; want step 0 at 120, 2 h", over, ok, hourly.AutonomyHours)
 	}
 
-	passed, _ := outlook.HourlyOutlook(60, 20, true, now.Add(-time.Minute), true, now)
+	passed, _ := outlook.HourlyOutlook(60, 20, true, now.Add(-time.Minute), true, now, 0, 2)
 	if _, ok := outlook.OveruseOf(60, passed.ProjectedAtReset, !passed.ResetPassed); ok {
 		t.Fatal("OU-9: an over-use with the reset passed")
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/outlook"
+	"github.com/suppressio/aipermiler/gocore/internal/pacing/pace"
 )
 
 func readFixture(t *testing.T, name string, into any) {
@@ -133,7 +134,15 @@ func TestHourlyOutlook(t *testing.T) {
 			t.Parallel()
 
 			resetsAt := now.Add(time.Duration(tc.HoursLeft * float64(time.Hour)))
-			got, ok := outlook.HourlyOutlook(tc.Used, tc.Pace, tc.HasPace, resetsAt, tc.HasReset, now)
+			v := 0.0
+			if tc.HasPace {
+				v = tc.Pace
+			}
+			autonomy := 0.0
+			if tc.Used < 100 && v > 0 {
+				autonomy = (100 - tc.Used) / v
+			}
+			got, ok := outlook.HourlyOutlook(tc.Used, tc.Pace, tc.HasPace, resetsAt, tc.HasReset, now, tc.HoursLeft, autonomy)
 			if ok != tc.OK {
 				t.Fatalf("ok = %v; want %v", ok, tc.OK)
 			}
@@ -220,7 +229,14 @@ func TestSummarize(t *testing.T) {
 		t.Run(tc.ID+" "+tc.Description, func(t *testing.T) {
 			t.Parallel()
 
-			got := outlook.Summarize(tc.Used, tc.Elapsed, tc.Remaining, tc.Recent, tc.HasRecent)
+			p, hasPace := pace.Blend(tc.Used, tc.Elapsed, tc.Recent, tc.HasRecent)
+			autonomy := pace.Autonomy(tc.Used, p, hasPace)
+			got := outlook.Summarize(outlook.SummaryInput{
+				Used: tc.Used, PeriodWork: tc.Used, ElapsedUnits: tc.Elapsed,
+				RemainingUnits: tc.Remaining, UnitsToReset: tc.Remaining,
+				RecentPace: tc.Recent, HasRecent: tc.HasRecent,
+				Autonomy: autonomy, HasAutonomy: !math.IsInf(autonomy, 0),
+			})
 			// Unknown autonomy is a flag, not +Inf: the value goes into JSON.
 			autonomyOK := got.HasAutonomy && near(got.Autonomy, tc.Autonomy, 0.1) && !math.IsInf(got.Autonomy, 0)
 			if tc.AutonomyInf {

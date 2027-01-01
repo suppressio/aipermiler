@@ -25,17 +25,19 @@ type Rating struct {
 // `days` days before today (D-3.22): per day min(1, |delta - share| / share),
 // symmetric so it no longer rewards saving (HYP#67); days off (share 0) and
 // reset days (no delta) are skipped;
-// today is never rated. It is false when no day is usable, when nothing was
+// today is never rated. With offers the share of the day is s * u'(day) (D-3.39):
+// totalUnits is N' and weight the timeline's mean-weight function; a nil weight
+// is the plain path (I-13). It is false when no day is usable, when nothing was
 // consumed on the rated days (five stars for an unused quota said nothing) or
 // without pacing (totalUnits <= 0). Rolling-hours windows have no rating: the
 // caller does not ask.
-func Rate(points []history.DailyPoint, schedule quotaperiod.Schedule, totalUnits float64, now time.Time, loc *time.Location, days int) (Rating, bool) {
+func Rate(points []history.DailyPoint, schedule quotaperiod.Schedule, totalUnits float64, now time.Time, loc *time.Location, days int, weight quotaperiod.WeightFunc) (Rating, bool) {
 	today := quotaperiod.DayStart(now, loc)
 	first := quotaperiod.AddDays(today, -days, loc)
 	var sum float64
 	var count int
 	consumed := false
-	for _, day := range Deltas(points, schedule, totalUnits, loc) {
+	for _, day := range Deltas(points, schedule, totalUnits, loc, weight) {
 		if day.Day.Before(first) || !day.Day.Before(today) || !day.HasShare || day.IdealShare <= 0 || !day.HasDelta {
 			continue
 		}

@@ -107,9 +107,9 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.2 Ideal pace
 
-**D-3.4 Even share** `s = 100 / N` (pp/unit); the share of a day is `s × u(day)`. Domain: `N > 0`, otherwise undefined (no pacing).
-**D-3.5 Ideal hourly pace** `s_h = s / hoursPerDay` for day-based windows; `100 / periodLength` for rolling hours (5 h → 20 pp/h).
-**D-3.29 Ideal used now** `x* = 100 × E / N` (pp) for day-based windows: where the used quota would be now at the even share (HYP#65); `100 × (1 − hoursLeft / periodLength)` for rolling hours. `0` at the period start (`E = 0`), `100` at the reset. Undefined (no marker, no ideal-based colour) when `N ≤ 0`, the period start is unknown, or the reset is missing or already past (I-6). It is the ideal of the main value's colour and the marker on its bar (§3.18).
+**D-3.4 Even share** `s = 100 / N` (pp/unit); the share of a day is `s × u(day)`. Domain: `N > 0`, otherwise undefined (no pacing). With offers: `s = 100 / N'`, `u'(day)` (§3.19, D-3.37, D-3.39).
+**D-3.5 Ideal hourly pace** `s_h = s / hoursPerDay` for day-based windows; `100 / periodLength` for rolling hours (5 h → 20 pp/h). With offers: `100 /` weighted hours of the window (§3.19).
+**D-3.29 Ideal used now** `x* = 100 × E / N` (pp) for day-based windows: where the used quota would be now at the even share (HYP#65); `100 × (1 − hoursLeft / periodLength)` for rolling hours. With offers: `x* = 100 × E' / N'`; rolling hours `100 ×` weighted hours gone `/` weighted hours of the window (§3.19). `0` at the period start (`E = 0`), `100` at the reset. Undefined (no marker, no ideal-based colour) when `N ≤ 0`, the period start is unknown, or the reset is missing or already past (I-6). It is the ideal of the main value's colour and the marker on its bar (§3.18).
 
 | # | Input | Expected |
 |---|---|---|
@@ -123,30 +123,30 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.3 Efficiency index
 
-**D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours. Not shown since HYP#67, which replaced it with D-3.30 (the service still sends it, for older apps).
+**D-3.6** `idx = s / (x / E)` — ideal pace over the actual period-average pace; > 1 consuming less than planned, < 1 more. Cumulative since the period start, no blending. Null when `x < 0.1` (noise), `N ≤ 0` or `E ≤ 0`. Not for rolling hours. Not shown since HYP#67, which replaced it with D-3.30 (the service still sends it, for older apps). With offers: `N'`, `E'` in place of `N`, `E` (§3.19).
 
-**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. Coloured on the pace scale with ideal 100 (§3.18), except while preliminary (§3.13), like the projection.
+**D-3.30 Pace percent** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): the actual period-average pace as a share of the ideal one, in the same direction as everything else: 100 on the ideal, over 100 faster, under 100 slower (HYP#67). Null where `idx` is. With offers: `π = 100 × x / x*`, `x*` of D-3.29 (§3.19). Coloured on the pace scale with ideal 100 (§3.18), except while preliminary (§3.13), like the projection.
 
 ### 3.4 Recent pace and blended pace
 
-**D-3.7 Recent pace** `p_r` (pp/unit): over the last 3 **completed** working days of the history (today excluded, days off without activity and reset days skipped): `Σ delta / Σ u`. Null with fewer than 2 usable days. On a rolling-days window `u` of a day is only its part inside the window, `Wᵣ(max(start, d), d + 1)` (D-2.2): the day the window started weighs the hours left after the start, a day before the start weighs 0 and is skipped (HYP#78). Billing cycles keep whole days, as without a known start.
+**D-3.7 Recent pace** `p_r` (pp/unit): over the last 3 **completed** working days of the history (today excluded, days off without activity and reset days skipped): `Σ delta / Σ u`. With offers: `Σ work(d)/f0 / Σ u(d)`, the work in today's percentage points over the real units (§3.19, D-3.38). Null with fewer than 2 usable days. On a rolling-days window `u` of a day is only its part inside the window, `Wᵣ(max(start, d), d + 1)` (D-2.2): the day the window started weighs the hours left after the start, a day before the start weighs 0 and is skipped (HYP#78). Billing cycles keep whole days, as without a known start.
 
 | # | Input | Expected |
 |---|---|---|
 | RP-1 | T-15 window [Wed 10-14 23:00, Wed 10-21 23:00), now Sat 10-17 18:38, schedule disabled; daily deltas 10-14 0, 10-15 12, 10-16 9 | u(10-14) = 1/24: `p_r` = 21 / (1/24 + 2) = 504/49 ≈ 10.29 (whole days gave 21 / 3 = 7) |
 | RP-2 | same window; deltas 10-13 5, 10-14 0, 10-16 9 (no point on 10-15) | 10-13 is before the start, skipped: `p_r` = 9 / (1/24 + 1) = 216/25 = 8.64 (whole days gave 14 / 3 ≈ 4.67) |
 
-**D-3.8 Blended pace** `p = (x / E + p_r) / 2` (just `x / E` when `p_r` is null; just `p_r` when `E = 0`; null when neither exists). It is the one pace used by projection, autonomy and the verdict.
+**D-3.8 Blended pace** `p = (x / E + p_r) / 2` (just `x / E` when `p_r` is null; just `p_r` when `E = 0`; null when neither exists). With offers the period average is `X'/E` with the real `E` (§3.19, D-3.38): `p = (X'/E + p_r) / 2`. It is the one pace used by projection, autonomy and the verdict.
 
 ### 3.5 Projection at reset and autonomy
 
-**D-3.9 Projection** `proj = x + p × R` (pp), **not capped at 100** (227% says how far over the pace leads). No pace → `x`.
-**D-3.10 Autonomy** `a = (100 − x) / p` working units, `0` when `x ≥ 100`, `∞` when `p ≤ 0` or unknown. Compared with the time left `R`.
+**D-3.9 Projection** `proj = x + p × R` (pp), **not capped at 100** (227% says how far over the pace leads). With offers: `proj = x + p × R'` (§3.19). No pace → `x`.
+**D-3.10 Autonomy** `a = (100 − x) / p` working units, `0` when `x ≥ 100`, `∞` when `p ≤ 0` or unknown. With offers: the **real** working units until `x` reaches 100 at pace `p`, walking the weights forward from now, past the reset with the last weight (§3.19, D-3.39); then `a < R` keeps its meaning. Compared with the time left `R`.
 
 ### 3.6 Instant pace and trend, ceiling, target (the gauge)
 
-**D-3.11 Instant pace** `v` (pp/h): from the last sample at or before `now − 1 h` (but not older than `now − 2 h`; otherwise the oldest sample inside the last hour) to the newest, `(x_new − x_old) / hours`. When `used` goes down inside that span (a reset), the pace starts again from the first sample after the last drop: the samples before it are not compared (until #361 the negative delta was clamped to 0, so the gauge read 0 for about an hour after every reset while consumption went on). Null with fewer than 2 samples in the span or less than 5 minutes between them.
-**D-3.12 Ceiling** `C = rem / H` (pp/h) — the fastest pace that does not exhaust the quota before the reset, over the hours that can actually be worked (D-2.7; calendar hours for rolling hours, and when no working time is left). `0` when `rem = 0`.
+**D-3.11 Instant pace** `v` (pp/h): from the last sample at or before `now − 1 h` (but not older than `now − 2 h`; otherwise the oldest sample inside the last hour) to the newest, `(x_new − x_old) / hours`. With offers each increment between two samples counts `× factor of the newer sample / f0` (§3.19, D-3.39). When `used` goes down inside that span (a reset), the pace starts again from the first sample after the last drop: the samples before it are not compared (until #361 the negative delta was clamped to 0, so the gauge read 0 for about an hour after every reset while consumption went on). Null with fewer than 2 samples in the span or less than 5 minutes between them.
+**D-3.12 Ceiling** `C = rem / H` (pp/h) — the fastest pace that does not exhaust the quota before the reset, over the hours that can actually be worked (D-2.7; calendar hours for rolling hours, and when no working time is left). With offers: `C = rem / H'`, and for rolling hours `rem /` weighted hours left (§3.19). `0` when `rem = 0`.
 **D-3.13 Target** `T = min(C, s_h)` — what the gauge compares `v` with. It is the ceiling when the user is behind (`C < s_h`: slow down) and the even hourly share otherwise: **the target never exceeds the ceiling and never rises because the reset is near** (I-1, I-2). Undefined (the gauge shows `v` without a target) when the period start is unknown (`s_h` unknown, I-6) or the reset is missing or already past.
 **D-3.14 Gauge position** `g(v, T)`: `0` if `v ≤ 0`; `1` if `T ≤ 0`; else `0.5 + log₂(v / T) / 4` clamped to `[0.02, 1]` (target in the middle, ½× at a quarter, 2× at three quarters, ≥ 4× at the end).
 
@@ -170,7 +170,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | G-12 | S, x = 66.9, Friday 10-30 17:00 (H = 0.1 h) | C = 331, **T = 0.57** (see §8, #72) |
 | G-13 | g(5, 10) / g(10, 10) / g(20, 10) / g(40, 10) / g(0, 10) / g(0.1, 10) / g(5, 0) | 0.25 / 0.5 / 0.75 / 1 / 0 / 0.02 / 1 |
 
-**D-3.28 Instant trend** (the gauge arrows, #132, approach on #302): `Δ = v(now) − v(now − 30 min)` (pp/h), both instant paces by D-3.11 from the samples as they were at that moment (samples after it are ignored). Each pace spans `h` hours, from its anchor to its newest sample; integer values make each pace uncertain by up to 1 point over its span, so the noise threshold is `θ = 2 × (1/h₁ + 1/h₂)` pp/h (about 4 pp/h with two full hours, one rule for every window). **Accelerating** when `Δ > θ`, **slowing down** when `Δ < −θ`, **steady** otherwise (no arrows), however fast or slow the consumption. **No trend** (null) when either pace is null (fewer than 2 samples or less than 5 minutes: the first 30 minutes after the app starts, or no sample for the last two hours), when the current read is not fresh (a failed refresh shows the last known values), or when a reset falls inside either span (`used` goes down between two of its samples; the span as anchored before D-3.11 restarts after the reset). No day-off rule: the trend is measured from consumption alone. On a slow window (rolling 7 days, monthly) one-point steps stay under `θ`: its hourly trend cannot be measured, and there are no arrows.
+**D-3.28 Instant trend** (the gauge arrows, #132, approach on #302): `Δ = v(now) − v(now − 30 min)` (pp/h), both instant paces by D-3.11 from the samples as they were at that moment (samples after it are ignored), both in the same `f0` (§3.19). Each pace spans `h` hours, from its anchor to its newest sample; integer values make each pace uncertain by up to 1 point over its span, so the noise threshold is `θ = 2 × (1/h₁ + 1/h₂)` pp/h (about 4 pp/h with two full hours, one rule for every window). **Accelerating** when `Δ > θ`, **slowing down** when `Δ < −θ`, **steady** otherwise (no arrows), however fast or slow the consumption. **No trend** (null) when either pace is null (fewer than 2 samples or less than 5 minutes: the first 30 minutes after the app starts, or no sample for the last two hours), when the current read is not fresh (a failed refresh shows the last known values), or when a reset falls inside either span (`used` goes down between two of its samples; the span as anchored before D-3.11 restarts after the reset). No day-off rule: the trend is measured from consumption alone. On a slow window (rolling 7 days, monthly) one-point steps stay under `θ`: its hourly trend cannot be measured, and there are no arrows.
 
 | # | Input (now 11:00) | Expected |
 |---|---|---|
@@ -189,10 +189,10 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.7 Today's budget
 
-**D-3.15 Today's budget** `B = (100 − x₀) / U × u(today)` (pp) — what was left at the **start** of the day spread over the working units from today on, times today's unit. **Fixed for the whole day**, unless the window resets during it (D-3.35). `x₀` is the day's baseline (§7). Undefined (null) without a baseline, on a day off, outside the period, or when `U = 0`. On a rolling-days window `u(today)` is only today's part inside the window, `Wᵣ(max(start, today), min(end, today + 1))` (D-2.2, #329), like `U`: on the first and the last, partial day `B` is the share of those hours, never more than what is left, and the chart shows the same budget for the day today and once it is past (D-3.23).
+**D-3.15 Today's budget** `B = (100 − x₀) / U × u(today)` (pp) — what was left at the **start** of the day spread over the working units from today on, times today's unit. With offers: `B = (100 − x₀) / U' × u'(today)`, both means over the whole of today, so `B` stays fixed when a known offer ends during the day (§3.19, OF-3). **Fixed for the whole day**, unless the window resets during it (D-3.35). `x₀` is the day's baseline (§7). Undefined (null) without a baseline, on a day off, outside the period, or when `U = 0`. On a rolling-days window `u(today)` is only today's part inside the window, `Wᵣ(max(start, today), min(end, today + 1))` (D-2.2, #329), like `U`: on the first and the last, partial day `B` is the share of those hours, never more than what is left, and the chart shows the same budget for the day today and once it is past (D-3.23).
 **D-3.16 Used today** `used_today = x − x₀`, never negative; if the value fell by more than **1 pp** below the baseline a reset happened in the day and `used_today = x` (the new count). After a reset recorded on the day (D-3.35) `x₀` is 0, so `used_today = x` also once the new count passes the old baseline. Both sides retain **full precision**: a live value needs no rounding before being compared with a stored one. Rounding happens only when the result is shown, in snapshot. A drop of up to 1 pp is noise (a provider falling back to an integer percent), not a reset.
 **D-3.35 Reset day** (#509): the window reset during the day when, between two fresh reads of the same day, a new period started or the value fell by more than **1 pp**; a previous read of 0 has nothing to reset. It is recorded on the day's point (§7) and holds for the rest of the day and once the day is past. The baseline set in the morning belongs to the old window, so from then on `x₀ = 0` in `B`, `used_today` and the day's budget in the chart, and the day's delta is null (D-3.21). It is the one case in which `B` changes during the day. The activity span (D-3.3) still compares the day's first sample with the recorded baseline: that sample was read before the reset.
-**D-3.17 Pace alert**: `used_today > 1.5 × B`, with `B > 0`.
+**D-3.17 Pace alert**: `used_today > 1.5 × B`, with `B > 0` — `B` of D-3.15, with offers the weighted one (§3.19).
 
 | # | Input | Expected |
 |---|---|---|
@@ -212,10 +212,11 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 | B-14 | rolling `[Wed 10-14 01:00, Wed 10-21 01:00)`, read at 00:05 with x = 97 (x₀ = 97), now 10:00, x = 1 | reset day: B = 100 / 7 × 23/24 = 13.69 (not 0.41), no alert |
 | B-15 | rolling `[Wed 10-14 22:00, Wed 10-21 22:00)`, Tue 10-20: x₀ = 97, 10:00 x = 97, 12:00 x = 1, now 13:00 x = 6, same period (the provider gave the quota back early) | reset day: U = 1 + 22/24, B = 52.17 (not 1.57), used_today = 6 |
 | B-16 | as B-15 with 40.0 then 39.6 | not a reset day: x₀ = 40, B = 31.30, used_today = 0 |
+| B-17 | OF-13: a 2x offer in force, B = 48/15 = 3.20, used_today = 5 | pace alert (5 > 1.5 × 3.20 = 4.80); without the offer B = 48/9 = 5.33, no alert |
 
 ### 3.8 Redistributed quota
 
-**D-3.18 Redistributed quota** `q = rem / U` (pp/unit): what is left **now** over the working units from today on (today whole). Next to it the even share `s` and `U`. It follows today's consumption while the day runs (B does not). Null when `U = 0` or `N = 0`. It is the primary pacing signal: it needs no history.
+**D-3.18 Redistributed quota** `q = rem / U` (pp/unit): what is left **now** over the working units from today on (today whole). With offers: `q = rem / U'` (§3.19). Next to it the even share `s` and `U`. It follows today's consumption while the day runs (B does not). Null when `U = 0` or `N = 0`. It is the primary pacing signal: it needs no history.
 **D-3.19 Ratio** `ρ = q / s`.
 
 | # | Input | Expected |
@@ -229,7 +230,7 @@ For billing cycles, D-2.4 to D-2.6 hold for `today` inside the period, `start �
 
 ### 3.9 Hourly outlook (rolling-hours windows)
 
-**D-3.20** `hoursLeft = max(0, resetsAt − now)`; `projectedAtReset = x + v × hoursLeft` (no measured pace counts as 0); `autonomyHours = 0` when `x ≥ 100`, `(100 − x) / v` when `v > 0`, otherwise null. Null without a reset moment. **Reset passed** (`resetsAt ≤ now`, stale data, E5): `hoursLeft = 0`, `projectedAtReset = x`, `autonomyHours` null whatever `x` and `v`, and the window has no forward-looking verdict (§3.10 step 2 does not apply).
+**D-3.20** `hoursLeft = max(0, resetsAt − now)`; `projectedAtReset = x + v × hoursLeft` (no measured pace counts as 0); with offers `x + v ×` (integral of `w` over the hours left) (§3.19); `autonomyHours = 0` when `x ≥ 100`, `(100 − x) / v` when `v > 0` — with offers the real hours until 100, walking the weights — otherwise null. Null without a reset moment. **Reset passed** (`resetsAt ≤ now`, stale data, E5): `hoursLeft = 0`, `projectedAtReset = x`, `autonomyHours` null whatever `x` and `v`, and the window has no forward-looking verdict (§3.10 step 2 does not apply). With offers also `x* = 100 ×` weighted hours gone `/` weighted hours of the window, `s_h = 100 /` weighted hours of the window, `C = rem /` weighted hours left (§3.19).
 
 | # | Input | Expected |
 |---|---|---|
@@ -270,7 +271,7 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 
 ### 3.11 Rating (consistency)
 
-**D-3.21 Daily delta** of a completed day: `x_end − x₀` of that day (pp), null on a reset day (D-3.35) or when negative (reset in between, not attributable); the day's baseline when recorded, otherwise the previous day's last value. **Ideal share of the day** `s × u(day)`.
+**D-3.21 Daily delta** of a completed day: `x_end − x₀` of that day (pp), null on a reset day (D-3.35) or when negative (reset in between, not attributable); the day's baseline when recorded, otherwise the previous day's last value. **Ideal share of the day** `s × u(day)` (with offers `s × u'(day)`, §3.19).
 **D-3.22 Rating (consistency)**: over the last 7 or 30 completed days with an ideal share > 0 and a delta: per day the deviation from the share `e = min(1, |delta − share| / share)` (so a day without use and a day at twice the share both give 1: the rating is **symmetric**, it no longer rewards saving, HYP#67), `avg = mean(e)`, stars `5` if `avg ≤ 0.10`, `4` if `≤ 0.25`, `3` if `≤ 0.50`, `2` if `≤ 0.75`, else `1`. Days off are excluded. **No rating** (null) when there is no usable day, **no consumption at all** on the rated days, or the window is rolling hours or without pacing. Today is never rated.
 
 | # | Input | Expected |
@@ -291,6 +292,7 @@ The widget opens on an exhausted or at-risk window first, then the most used, th
 - today: `B`;
 - future day: `q × u(d)`;
 - outside the period or without pacing: none.
+With offers the budgets and the shares use the weighted units of that day (`u'(d)`, `W'(d, end)`, `U'` from that day, `q × u'(d)`; §3.19, D-3.39); the bars and the deltas stay percentage points as consumed.
 `overBudget = delta > limit` where `limit` is the moving budget, or `s × u(d)` when there is none; strict inequality.
 On a rolling-days window (#329) a day is inside the period when it overlaps `[start, end)`, so the last, partial day counts too, and `u(d)` is only its part inside the window, `Wᵣ(max(start, d), min(end, d + 1))` (D-2.2); a past day's budget divides by `Wᵣ(max(start, d), end)`. Billing cycles keep whole local days.
 **D-3.24 Peak / average**: over completed days (before today) with a delta, days off included.
@@ -359,8 +361,8 @@ A tip is **data** (`{ key, params }`); the candidates are those whose condition 
 
 ### 3.15 Local insights (Claude, opt-in)
 
-**D-3.26 Yield**: over days present both in the quota history and in the local sessions, with a positive delta and output tokens: `Σ output tokens / Σ delta` (tokens per pp). Needs ≥ 3 days and ≥ 1 pp in total. Trend: yield of the second half over the first half, in %.
-**D-3.27 Consumption cause**: ≥ 5 compared days; days above the median delta vs the others; stated only when the share of tokens produced above 150k context is ≥ 1.5× and ≥ 20 points higher on the heavy days.
+**D-3.26 Yield**: over days present both in the quota history and in the local sessions, with a positive delta and output tokens: `Σ output tokens / Σ delta` (tokens per pp), with offers `Σ work(d)/f0` in place of `Σ delta` (§3.19). Needs ≥ 3 days and ≥ 1 pp in total. Trend: yield of the second half over the first half, in %.
+**D-3.27 Consumption cause**: ≥ 5 compared days; days above the median delta vs the others (with offers: above the median work); stated only when the share of tokens produced above 150k context is ≥ 1.5× and ≥ 20 points higher on the heavy days.
 
 | # | Input | Expected |
 |---|---|---|
@@ -391,9 +393,9 @@ The period end is, in order: the window's `resetsAt`, the provider's `subscripti
 
 Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notification (`x ≥ 80`): they warn when the pace leads past the quota before the reset, and when a good part of it would go unused. The thresholds are fixed constants, not settings.
 
-**D-3.31 Over-use**: `Π` is the projection of a day-based window (D-3.9), **not preliminary** (§3.13), or the projection at reset of a rolling-hours window (D-3.20) with its reset still ahead. Defined when `x < 100` and `Π ≥ 115`; its **step** is `k = ⌊(Π − 115) / 10⌋` (0 from 115, 1 from 125, 2 from 135…). Without it (under 115, exhausted, preliminary, no reset ahead) there is no over-use.
+**D-3.31 Over-use**: `Π` is the projection of a day-based window (D-3.9, with offers `x + p × R'` of D-3.39), **not preliminary** (§3.13), or the projection at reset of a rolling-hours window (D-3.20) with its reset still ahead. Defined when `x < 100` and `Π ≥ 115`; its **step** is `k = ⌊(Π − 115) / 10⌋` (0 from 115, 1 from 125, 2 from 135…). Without it (under 115, exhausted, preliminary, no reset ahead) there is no over-use.
 **D-3.32 Run-out moment** of an over-use: on a rolling-hours window `now + autonomyHours` (D-3.20); on a day-based window the **local day** on which the working units from now, counted day by day (what is left of today, then each day's unit, D-2.2), first reach the autonomy `a` (D-3.10). `Π > 100` gives `a < R`, so that day comes before the reset.
-**D-3.33 Under-use**: a day-based window, not preliminary, with `E / N ≥ 0.75` (three quarters of the working units of the period gone, D-2.2) and `Π < 80`: `unused = 100 − Π`, `left = 100 − x`. Never on a rolling-hours window: without a working-hours filter it would fire every few hours, at night too.
+**D-3.33 Under-use**: a day-based window, not preliminary, with `E / N ≥ 0.75` (three quarters of the **real** working units of the period gone, D-2.2) and `Π < 80` (`Π` of D-3.39 with offers): `unused = 100 − Π`, `left = 100 − x`. Never on a rolling-hours window: without a working-hours filter it would fire every few hours, at night too.
 **D-3.34 Almost out**: any window with `98 ≤ x < 100`, rolling hours included, preliminary or not: the last warning before the quota ends, with time to stop at a good point. At 100 it would say nothing new.
 
 | # | Input | Expected |
@@ -407,6 +409,7 @@ Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notif
 | OU-7 | day-based, x = 100, Π = 140 | no over-use (exhausted) |
 | OU-8 | rolling hours, x = 60, v = 20 pp/h, 3 h to the reset | projectedAtReset = 120, step 0, runs out in **2 h** |
 | OU-9 | rolling hours, reset passed | no over-use |
+| OU-10 | OF-1: a 2x offer ends before the reset, proj 115.87 | over-use step 0 appears because of the offer (without it proj 91.31) |
 | RO-1 | Mon–Fri 1, Sat–Sun 0; Tuesday, 0.5 of today left; a = 1.2 | runs out **Wednesday** (0.5 + 1 = 1.5 ≥ 1.2) |
 | RO-2 | as RO-1, a = 0.3 | runs out **today** |
 | RO-3 | Mon–Fri 1; Friday, 0.4 left; a = 0.9 | runs out **Monday** (the weekend counts 0) |
@@ -416,6 +419,7 @@ Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notif
 | UU-3 | day-based, E/N = 0.80, Π = 80 | no under-use |
 | UU-4 | day-based, E/N = 0.90, Π = 60, preliminary | no under-use |
 | UU-5 | rolling hours, 80 % of the window gone, projectedAtReset 40 | no under-use |
+| UU-6 | OF-12: a 2x offer started mid-window, proj 78.81 at E/N = 0.88 | under-use: unused **21.19**, left **27** (without the offer proj 80.57, none) |
 | AO-1 | x = 97.99 | not almost out |
 | AO-2 | x = 98 | almost out |
 | AO-3 | rolling hours, x = 99.5 | almost out |
@@ -449,6 +453,49 @@ Pace-based notifications (HYP#68, epic HYP#63) replace the fixed threshold notif
 **Pace scale** (HYP#65, epic HYP#63): the main value and the projection are coloured by their distance from the ideal, `d = value − ideal` (pp), in both directions: white (the neutral text colour) at `d = 0`, then gradually orange and red over the ideal, full red at `d ≥ 5`; blue and violet under it, full violet at `d ≤ −5` (for example `d = 2.5` is half way to red, `d = −2.5` half way to violet, `d = 7` full red). The ideal is `x*` (D-3.29) for the main value, 100 for the projection (D-3.9; no colour while preliminary) and for the projection at reset of a rolling-hours window (D-3.20). Without an ideal the value is not coloured. A subtle marker on the main bar shows `x*`, with its value in the tooltip. Colour is never the only signal: values and texts stay.
 
 Today's used/budget: orange from 80 % of the budget (a fixed constant since HYP#68, no longer the notification threshold), red above 100 % of it. Chart bar: red when `overBudget`. All from the same quantities as above, never from separately rounded copies.
+
+### 3.19 Quota offers: timeline, weights and work (#358, #546)
+
+An **offer** multiplies the quota: with factor 2 the same work moves the percentage half as fast. `f(t)` is the factor in force for the window at `t` (`usage.FactorAt`: a provider offer wins over a manual one on the same window, then the largest in force; 1 when none), `f0 = f(now)`.
+
+**D-3.36 Timeline and weight.** The timeline `f(t)` is a step function: before the first change `f = 1`. The **past** (`t ≤ now`) is the recorded step function of the window's history (`history.State.factorChanges`, D-3.40); the **future** (`t > now`) is always recomputed from the offers in hand (provider + manual) at the moment of the snapshot — also on a stale read — never from the recorded entries. The **weight** of an instant is `w(t) = f0 / f(t)`: one unit of steady work at `t` moves the percentage `w(t)` times what it moves now. With no offer, or one factor over the whole window, `w = 1` everywhere and every quantity below is bit-identical to the unweighted one (I-13, I-14): the code takes the plain path, the same numbers.
+
+**D-3.37 Weighted units.** `N'`, `E'`, `R'`, `U'`, `u'(day)` are `N`, `E`, `R`, `U`, `u(day)` with each part of a day multiplied by the mean weight over the calendar part of the day it stands for, clipped to the window: a whole day, its mean over the day; for today `e` uses the mean over [day start, now] and the rest of today the mean over [now, day end]; `U'` and `u'(today)` use the mean over the whole of today (so today's budget stays fixed when a known offer ends during the day, OF-3). Day lengths are the real ones (23/25 h on the days daylight saving time changes). `H' = R' × hoursPerDay`. Rolling hours: the same integral over hours. The **real** `N`, `E`, `R`, `U` stay what they are: what is shown as working units, what decides preliminary (`E < 2`) and the three quarters of the under-use (D-3.33). Invariant: `E' + R' = N'` (I-15).
+
+**D-3.38 Work in the period.** `work(d)` is `DailyPoint.Work`, or the day's delta when it is absent (#545). `X' = x + Σ` over the period's daily points of `(work(d)/f0 − rawDelta(d))` `+ P × (w(period start) − 1)`, where `rawDelta(d) = used − baseline` of the point (on a reset day, what the point says since the reset), `P = max(0, x − Σ rawDelta)` is the part of `x` no daily point accounts for (a fresh install mid-window) and `w(period start) = f0 / f(period start)`. Never below 0. Without offers every term is 0 and `X' = x`.
+
+**D-3.39 Formulas with the weighted units** (in place of the real ones wherever §3 says so):
+- `s = 100/N'`; `x* = 100 E'/N'`; `π = 100 x/x*`; `idx` accordingly; `s_h` from `s` (D-3.4, D-3.5, D-3.29, D-3.30).
+- `p_r = Σ work(d)/f0 / Σ u(d)` over the same days as D-3.7, with real units. Blend: `p = (X'/E + p_r)/2` with the real `E` (D-3.8).
+- `proj = x + p × R'` (D-3.9). `a` = the **real** working units until `x` reaches 100 at pace `p`, walking the weights forward from now, past the reset with the last weight (D-3.10); then `a < R` keeps its meaning, and the run-out day, the verdict and the tip keep using `a` and `R` as they are (D-3.32, §3.10, §3.14).
+- `B = (100 − x₀)/U' × u'(today)` (D-3.15); `q = rem/U'` (D-3.18); `C = rem/H'` (D-3.12); `T = min(C, s_h)` (D-3.13).
+- chart: a past day's budget and the share of each day use `u'(day)` and the weighted units from that day; upcoming budgets `q × u'(day)`; rating share `s × u'(day)` (D-3.22, D-3.23). Bars and deltas stay percentage points as consumed; streak and over-budget follow from the same budgets.
+- token yield and consumption cause (§3.15) compare days with each other: `work(d)/f0` in place of the delta.
+- instant pace `v`: each increment between two samples counts `× factor of the newer sample / f0` (D-3.11); the trend uses the same `f0` for both paces (D-3.28); reset detection inside the span stays on the raw values.
+- rolling hours: `projectedAtReset = x + v × (integral of w over the hours left)`; `autonomyHours` = real hours until 100, walking the weights; `x* = 100 ×` weighted hours gone `/` weighted hours of the window; `s_h = 100 /` weighted hours of the window; `C = rem /` weighted hours left (D-3.20).
+- used today, remaining, almost out: unchanged (D-3.2, D-3.16, D-3.34).
+
+**D-3.40 The recorded factor timeline** (`history.State.factorChanges`, `{at, factor}`, omitted when empty, so a store without offers stays byte-identical). `history.Record` writes it on every fresh read: keep the entries at or before the read, add one at the read if the factor differs from the value the timeline has there, then the **future** changes known now from the offers (so an offer whose end was known ends at its exact moment even if the app was closed then, OF-9). If the window has no daily point yet, the first entry is dated at the period's start when that is known (OF-8). Pruned by the daily retention, always keeping the last entry before the cutoff.
+
+Edge cases with offers (scenario S unless stated; "no offer" is the same input without the offer):
+
+| # | Input | Expected |
+|---|---|---|
+| OF-1 | 2x offer from the period start until **Fri 2026-10-23 00:00** (before the reset); now Tue 10-20 10:00, e = 0.375; 13 past working days with delta 4 pp each (work 8), x₀ = 52, x = 56 | N' = 28, E' = 13.375, R' = 14.625, U' = 15, H' = 117; s = 25/7 = 3.571, x* = 47.77; X' = 56, p_r = 4, p = 438/107 = 4.093; **proj = 115.87** (over-use step 0, runs out Fri 10-29), no offer 91.31; a = 6.69 < R = 8.625 (no offer 10.75); B = 48/15 = 3.20 (no offer 5.33); q = 44/15 = 2.933, ρ = 0.821 → behind; C = 44/117 = 0.376, T = 0.376; v = 3 (samples 09:00 53, 10:00 56 at factor 2) |
+| OF-2 | 2x offer from **Thu 2026-10-15 00:00**, no end; now 10-20 10:00; the 10 working days before 10-15 with delta 6 pp (factor 1, no work), the days 10-15/16/19 with delta 3 pp (work 6); x₀ = 69, x = 72 | N' = 32, E' = 23.375, R' = U' − e' = 8.625, U' = 9; s = 3.125, x* = 73.05; X' = 72 − 56/2 = 44, p_r = 3, p = 3.065; proj = 72 + p × 8.625 = **98.44** (no over-use), no offer 108.15 (also under 115); B = 31/9 = 3.44 (as no offer, U' = U here); q = 28/9, ρ = 0.996 → on track; a = 11.16 > R, no run-out |
+| OF-3 | 2x offer until **today 10-20 14:00**; x₀ = 60 | at 10:00 (f0 = 2): u'(today) = (14×1 + 10×2)/24 = 17/12, U' = 209/12, B = 40 × 17/209 = 3.25; at 15:00 (f0 = 1): u'(today) = 17/24, U' = 209/24, **B = the same 3.25** — the budget does not move when the offer ends during the day |
+| OF-4 | rolling 7 days [Wed 10-14 23:00, Wed 10-21 23:00), schedule disabled, 2x offer until **Fri 10-16 00:00** (before the reset), now Sat 10-17 18:38; points: 10-14 delta 0 (u = 1/24), 10-15 delta 6 work 12, 10-16 delta 4 (no work), today delta 20; x₀ = 10, x = 30 | N' = 155.5/24 = 6.479 (N = 7), E' = 3308/1440 = 2.297 (E = 2.818), R' = 6022/1440 = 4.182 = R, U' = 119/24, e' = 1118/1440; s = 4800/311 = 15.43, x* = 35.46; X' = 30 + 6 = 36, p_r = 384/49 = 7.84, p = 10.31; proj = 30 + p × 4.182 = **73.10**, no offer 62.50; B = 90 × 24/119 = 18.15 (as no offer) |
+| OF-5 | rolling 5 hours [10-20 08:00, 13:00), 2x offer until **11:00** (inside the window), now 10:00, samples 09:00 40, 10:00 42 | weighted hours of the window = 3×1 + 2×2 = 7, gone = 2, left = 5; x* = 200/7 = 28.57, s_h = 100/7 = 14.29; v = (42−40)×2/2 = 2; projectedAtReset = 42 + 2×5 = 52 (no offer 48); autonomyHours = 15 h walking the weights (no offer 29 h); C = 58/5 = 11.6, T = 11.6; on track |
+| OF-6 | two windows: `monthly` with the OF-1 offer, `weekly` [Wed 10-14 23:00, Wed 10-21 23:00) without | each window reads its own factor: `monthly` as OF-1 (N' = 28 …), `weekly` identical to a build without offers (N = 7, E = 4058/1440 …) |
+| OF-7 | 2x offer over the **whole** window [2026-09-30, 2026-11-02); history work = 2 × delta | w = 1 everywhere: N' = N, E' = E, R' = R, U' = U, X' = x, p_r, proj, B, q, C, T and the verdict **all equal** to the no-offer build with the same percentages (I-14) |
+| OF-8 | first read 10-20 10:00 factor 2, no daily point yet, period start 10-01, offer ends 10-23 | `factorChanges` = [{10-01, 2}, {10-23, 1}]: the first entry dated at the period's start; a later read on 10-23 with factor 1 adds nothing (the timeline already has 1 there) |
+| OF-9 | app closed when the offer ended: entries {start, 2}, {10-23 14:00, 1} recorded before 14:00; next read 10-23 18:00 factor 1 | the end stays at its exact moment **14:00** (no entry at 18:00); the snapshot at 18:00 reads f(12:00) = 2, f(15:00) = 1 |
+| OF-10 | stale read (`fresh` false) with the offers of the last good read ending 10-23 | the future is recomputed from the offers in hand also on the stale read: R' counts w = 2 from 10-23; the past comes from the recorded entries only |
+| OF-11 | OF-1 | over-use **appears** because of the offer: step 0 at proj 115.87; without it proj 91.31, none (OU-10) |
+| OF-12 | now Wed 2026-10-28 10:00 (E = 19.375, E/N = 0.88), 2x offer from 10-20 00:00 still in force; the 13 daily points before 10-20 sum to 52 at factor 1, those from 10-20 sum to 12 at factor 2; x₀ = 64, x = 73, p_r = 2 | X' = 73 − 26 = 47, p = 2.213, proj = **78.81** → under-use (unused 21.19, left 27); without the offer proj = 80.57, none (UU-6) |
+| OF-13 | as OF-1 but x = 57 (used_today = 5) | B = 48/15 = 3.20 with the offer → pace alert (5 > 4.80); without it B = 48/9 = 5.33, no alert (B-17) |
+
+Property (I-16): with constant work per working unit, a random schedule and a random offer (change points on day starts), the projection from any moment of the period equals the real final percentage of the window (small tolerance).
 
 ---
 
@@ -497,6 +544,10 @@ Each row says what the quantities are. "—" = undefined, the indicator is hidde
 - **I-10** Projection is never capped; remaining is never negative; utilization is never clamped for display.
 - **I-11** Calendar days are local.
 - **I-12** One writer per piece of state (§7).
+- **I-13** With no offer (or no factor change inside the window) every quantity is bit-identical to the unweighted model: the code takes the plain path, `w = 1` everywhere, `X' = x`, and no history field appears.
+- **I-14** An offer of one factor over the whole window changes nothing: `N' = N`, `E' = E`, `R' = R`, `U' = U`, `X' = x`, and the verdict, the projection, the budgets and the paces are the same as no offer with the same percentages (history `work = factor × delta`).
+- **I-15** `E' + R' = N'`; the weighted units add up like the real ones (I-8).
+- **I-16** With constant work per working unit, the projection from any moment of the period equals the real final percentage of the window (property test, small tolerance).
 
 ---
 
@@ -506,13 +557,14 @@ What is persisted, who writes it, when, at what precision. Everything else in th
 
 | State | Content | Single writer | When | Precision | Read by |
 |---|---|---|---|---|---|
-| `history.dailyUsage` | per account and window and local day: `used` (last value of the day), `dayStartUsed` (baseline), `reset` (the window reset during the day, D-3.35; absent when not), `work` (what the window would have consumed that day without offers, #545; absent when no offer was in force that day) | the refresh (`recordDailyUsage`) | the day's point on every **fresh** refresh; `dayStartUsed` set once when the point is created; `reset` set by the refresh that sees it, then never cleared; `work` accumulated read by read, restarted by a reset like `used`, never negative on a noise drop | full precision (exact) | deltas, chart, rating, recent pace, today's budget; `work` is recorded only, no pacing quantity reads it yet (#546) |
+| `history.dailyUsage` | per account and window and local day: `used` (last value of the day), `dayStartUsed` (baseline), `reset` (the window reset during the day, D-3.35; absent when not), `work` (what the window would have consumed that day without offers, #545; absent when no offer was in force that day) | the refresh (`recordDailyUsage`) | the day's point on every **fresh** refresh; `dayStartUsed` set once when the point is created; `reset` set by the refresh that sees it, then never cleared; `work` accumulated read by read, restarted by a reset like `used`, never negative on a noise drop | full precision (exact) | deltas, chart, rating, recent pace (`work/f0`, D-3.7), today's budget; `X'` (D-3.38) |
+| `history.factorChanges` | per account and window: the recorded step function of the offer factor in force, `{at, factor}`, omitted when empty (#546, D-3.40): entries at or before the last read are the past, the ones after it the changes known from that read's offers | the refresh, through `history.Record` | every fresh read: entries at or before the read kept, one added at the read if the factor differs from the timeline's value there, then the future changes known now from the offers; pruned by the daily retention, always keeping the last entry before the cutoff; the first entry of a window without daily points is dated at the period's start when known | exact timestamps | the past of the timeline f(t) (D-3.36); the future is always recomputed from the offers in hand |
 | `dayStartUsed` rule | previous day's last value if inside the period and not dropped by more than 1 pp; 0 if the period started after it or a reset happened; with no history 0 when the period started today, else the current value | `updateDailyPoint` (pure) through the same writer | at creation of the day's point | full precision (exact) | B, used_today, activity span |
-| `history.recentSamples` | timestamped `used` per account and window, with the optional `factor` (the offer factor in force at that read, #545; absent when 1) | the refresh (`recordRecentSample`) | only a **freshly fetched** value | full precision (exact) | instant pace and trend, activity span |
+| `history.recentSamples` | timestamped `used` per account and window, with the optional `factor` (the offer factor in force at that read, #545; absent when 1) | the refresh (`recordRecentSample`) | only a **freshly fetched** value | full precision (exact) | instant pace and trend (`× factor / f0`, D-3.11/D-3.28), activity span |
 | `history.lastGood` | last successful raw response per account, offers of that read included (#545) | the fetch path | on a successful fetch | exact | shown as stale when a fetch fails |
 | `meta.notifiedToday` | `<account>:pace:<day>` flags | the notification step | when a notification fires | — | the same step; only today's flags are kept |
 | `meta.paceNotices` | per account, window and reset: the last over-use step notified and its day, whether the under-use and the almost-out warning were notified (HYP#68) | the notification step | when an over-use or under-use notification fires; a window under 115 loses its step | — | the same step; an entry is dropped once its reset has passed |
-| Account settings | schedule, manual renewal day, host, …, the manual `offers` (#545: factor, windows, start, end; a provider offer wins over a manual one on the same window) | Settings, through the service (`PUT /api/v1/settings`, #337) | on user save | — | the factor in force at each read (recorded in the history; no pacing quantity reads it yet, #546) |
+| Account settings | schedule, manual renewal day, host, …, the manual `offers` (#545: factor, windows, start, end; a provider offer wins over a manual one on the same window) | Settings, through the service (`PUT /api/v1/settings`, #337) | on user save | — | the factor in force at each read and after now (the timeline of D-3.36/D-3.40) |
 | Local insights cache | tokens per day, first session of the day | the Go core (`aipermiler-core insights claude`) | at most every few minutes | — | yield, cause, activity span |
 
 Retention: daily points `retentionDays`; samples the whole current day and at least 4 hours.

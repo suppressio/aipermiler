@@ -16,7 +16,7 @@ func TestHourlyProjectionRoundsTheSameOnEveryArchitecture(t *testing.T) {
 
 	now := time.Date(2026, time.October, 20, 10, 0, 0, 0, time.UTC)
 	resetsAt := now.Add(130 * time.Minute)
-	got, ok := outlook.HourlyOutlook(1, 9.0/5, true, resetsAt, true, now)
+	got, ok := outlook.HourlyOutlook(1, 9.0/5, true, resetsAt, true, now, 130*time.Minute.Hours(), 99/(9.0/5))
 	if !ok || got.ProjectedAtReset != 4.9 {
 		t.Fatalf("HourlyOutlook = %+v, %v; want ProjectedAtReset exactly 4.9", got, ok)
 	}
