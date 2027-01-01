@@ -17,7 +17,8 @@ const realRequire = createRequire(filename);
 class FakeWindow extends EventEmitter {
   bounds = { x: 10, y: 20, width: 400, height: 500 };
   isDestroyed(): boolean { return false; }
-  getBounds(): typeof this.bounds { return this.bounds; }
+  getBounds(): typeof this.bounds { return { ...this.bounds, x: -32000, y: -32000 }; } // minimized, on Windows
+  getNormalBounds(): typeof this.bounds { return this.bounds; }
   setMenuBarVisibility(): void { /* not under test */ }
   loadFile(): Promise<void> { return Promise.resolve(); }
 }

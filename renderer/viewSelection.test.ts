@@ -29,7 +29,7 @@ test('Auto keeps panel browsing local; Manual follows the main view and its fall
   const local = { accountId: 'a', windowId: '5h' };
   const state = { view: view('auto', { accountId: 'b', windowId: 'weekly' }), localView: local,
     latestSnapshot: { accounts: [a, b] } };
-  const applyView = new Script(`${functions}\napplyView`).runInNewContext({ state, renderSnapshot: () => undefined }) as (updated: TrayViewState) => void;
+  const applyView = new Script(`${functions}\napplyView`).runInNewContext({ state, renderSnapshot: () => undefined, window: { aipermiler: { savePanel: () => undefined } }, ...sections() }) as (updated: TrayViewState) => void;
   applyView(view('auto', { accountId: 'b', windowId: '5h' }));
   assert.deepEqual(state.localView, local);
   const manual = view('manual', { accountId: 'b', windowId: 'weekly' });
@@ -132,6 +132,13 @@ test('the view and the folded sections survive the window, destroyed on close (H
   const moved = open(manual({ accountId: 'a', windowId: '5h' }), sections());
   moved.run('restorePanel')(before.last());
   assert.deepEqual({ ...(moved.run('panelView')() as UsageView) }, { accountId: 'a', windowId: '5h' });
+
+  // Moved away and back while the widget was open: the old click holds no more.
+  before.run('applyView')(manual({ accountId: 'b', windowId: 'weekly' }));
+  before.run('applyView')(manual({ accountId: 'a', windowId: 'weekly' }));
+  const back = open(manual({ accountId: 'a', windowId: 'weekly' }), sections());
+  back.run('restorePanel')(before.last());
+  assert.deepEqual({ ...(back.run('panelView')() as UsageView) }, { accountId: 'a', windowId: 'weekly' });
 
   const first = open(manual({ accountId: 'a', windowId: '5h' }), sections());
   first.run('restorePanel')(null);

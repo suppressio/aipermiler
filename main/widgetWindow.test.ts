@@ -20,6 +20,7 @@ class FakeWindow extends EventEmitter {
   shown = 0;
   focused = 0;
   minimized = false;
+  failFlush = false;
   isDestroyed(): boolean { return this.destroyed; }
   isMinimized(): boolean { return this.minimized; }
   restore(): void { this.minimized = false; }
@@ -49,7 +50,7 @@ function harness() {
     require: (name: string): unknown => name === './windows'
       ? {
         createMainWindow: () => { const w = new FakeWindow(); created.push(w); return w; },
-        flushMainWindowBounds: (w: FakeWindow) => { flushed.push(w); },
+        flushMainWindowBounds: (w: FakeWindow) => { flushed.push(w); if (w.failFlush) throw new Error('disk full'); },
       }
       : realRequire(name),
   });
@@ -152,4 +153,13 @@ test('a minimized widget is restored by every open and by the tray, never destro
     assert.equal(win.minimized, false);
     assert.equal(h.manager.get(), win);
   }
+});
+
+test('a failed bounds write still destroys the window', () => {
+  const h = harness();
+  const win = h.manager.open();
+  win.failFlush = true;
+  assert.throws(() => { h.manager.close(); }, /disk full/);
+  assert.equal(win.destroyed, true);
+  assert.deepEqual(h.closed, [win]);
 });

@@ -55,7 +55,8 @@ const pendingBounds = new WeakMap<BrowserWindow, NodeJS.Timeout>();
 
 function writeBounds(win: BrowserWindow, store: SettingsStore): void {
   if (win.isDestroyed()) return;
-  const live: LiveBounds = win.getBounds();
+  // Not getBounds(): on Windows a minimized window can report a position off the screen.
+  const live: LiveBounds = win.getNormalBounds();
   store.set('ui.bounds', boundsToPersist(live, store.get('ui').bounds, store.get('ui').compact));
 }
 

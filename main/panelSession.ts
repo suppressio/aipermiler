@@ -4,16 +4,15 @@
 import type { PanelSession } from '../types/ipc';
 import { isPlainRecord } from '../store/merge';
 
-/** Narrows a value from the renderer; throws on anything that is not a PanelSession. */
-export function requirePanelSession(value: unknown): PanelSession {
-  const fail = (): never => { throw new Error('Panel session: invalid value'); };
-  if (!isPlainRecord(value)) return fail();
-  const { view, selection, closedSections } = value;
-  if (typeof selection !== 'string' || !Array.isArray(closedSections)) return fail();
+/** Narrows a value from the renderer; null for anything that is not a PanelSession. */
+export function toPanelSession(value: unknown): PanelSession | null {
+  if (!isPlainRecord(value)) return null;
+  const { view, overrides, closedSections } = value;
+  if ((overrides !== null && typeof overrides !== 'string') || !Array.isArray(closedSections)) return null;
   const sections = closedSections.filter((id): id is string => typeof id === 'string');
-  if (view === null) return { view, selection, closedSections: sections };
-  if (!isPlainRecord(view)) return fail();
+  if (view === null) return { view, overrides, closedSections: sections };
+  if (!isPlainRecord(view)) return null;
   const { accountId, windowId } = view;
-  if (typeof accountId !== 'string' || (windowId !== null && typeof windowId !== 'string')) return fail();
-  return { view: { accountId, windowId }, selection, closedSections: sections };
+  if (typeof accountId !== 'string' || (windowId !== null && typeof windowId !== 'string')) return null;
+  return { view: { accountId, windowId }, overrides, closedSections: sections };
 }

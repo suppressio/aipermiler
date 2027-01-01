@@ -151,11 +151,12 @@ export interface IpcInvokeChannels {
 /**
  * The widget's own state, kept by the main process (memory only) while the window is
  * closed, because closing destroys it (HYP#138): the account and window on show, the
- * tray selection they were chosen under, and the ids of the sections folded.
+ * Manual tray selection a panel click overrides (null when none does), and the ids of
+ * the sections folded.
  */
 export interface PanelSession {
   view: { accountId: string; windowId: string | null } | null;
-  selection: string;
+  overrides: string | null;
   closedSections: string[];
 }
 
