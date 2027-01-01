@@ -21,7 +21,12 @@ function harness(windowState: 'alive' | 'destroyed' | 'absent' = 'alive') {
   let viewUpdates = 0;
   let destroyed = windowState === 'destroyed';
   const refreshOnce = script.runInNewContext({
-    mainWindow: windowState === 'absent' ? null : { isDestroyed: () => destroyed },
+    // refreshOnce reads the widget through liveWidget() (HYP#138): null when absent or
+    // destroyed means no send. The fake mirrors that contract.
+    liveWidget: () => {
+      if (windowState === 'absent' || destroyed) return null;
+      return { isDestroyed: () => destroyed };
+    },
     ipc_1: { sendToRenderer: (_window: unknown, channel: string, payload: unknown) => { events.push({ channel, payload }); } },
     usageReader: {
       read: (mode: ReadMode) => {

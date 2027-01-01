@@ -1057,6 +1057,15 @@ async function init(): Promise<void> {
     try { renderSnapshot(snapshot); }
     finally { syncMotion(); }
   });
+  // The snapshot the main process already holds: a widget recreated while the app runs
+  // (close destroys the window, HYP#138) shows it at once, without waiting for the
+  // refresh requested just below.
+  const lastSnapshot = await window.aipermiler.getUsage();
+  if (lastSnapshot) {
+    state.latestSnapshot = lastSnapshot;
+    renderSnapshot(lastSnapshot);
+    syncMotion();
+  }
   // Applies Settings changes live while the widget is open (accent color, always
   // on top from Settings/tray, language) — see preload.ts/main.ts, settings:update.
   window.aipermiler.onSettingsUpdate((updated) => {

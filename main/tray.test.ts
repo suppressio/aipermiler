@@ -8,14 +8,16 @@ import { createRequire } from 'node:module';
 import { DEFAULTS } from '../store/defaults';
 import { defaultAccountFor } from '../store/migrate';
 import { badgeEntries, pickBadge } from './trayBadge';
+import { setLocale, t } from './i18n/index';
 import type { CreateTrayDeps, TrayHandle } from './tray';
+import type { BrowserWindow } from 'electron';
 import type { AccountSnapshot, TrayBadgeChoice, TrayViewState, UsageSnapshot } from '../types/index';
 
 const filename = path.join(__dirname, 'tray.js');
 const source = new Script(readFileSync(filename, 'utf8'), { filename });
 const realRequire = createRequire(filename);
 
-type MenuEntry = { type?: string; checked?: boolean; enabled?: boolean; click?: () => void };
+type MenuEntry = { type?: string; label?: string; checked?: boolean; enabled?: boolean; click?: (menuItem?: { checked: boolean }) => void };
 
 function harness(platform: NodeJS.Platform = 'linux') {
   const settings = structuredClone(DEFAULTS);
@@ -34,6 +36,8 @@ function harness(platform: NodeJS.Platform = 'linux') {
   const titles: string[] = [];
   const trayImages: unknown[] = [];
   let menu: MenuEntry[] = [];
+  let toggles = 0;
+  let mainWindow: BrowserWindow | null = null;
   const app = new EventEmitter();
   class FakeTray extends EventEmitter {
     constructor(image: unknown) { super(); trayImages.push(image); }
@@ -61,11 +65,17 @@ function harness(platform: NodeJS.Platform = 'linux') {
     shown: pickBadge(snapshot.accounts, settings.ui.trayBadge, 'a')?.view ?? null,
     entries: badgeEntries(registry, snapshot.accounts, settings.ui.trayBadge.view) });
   assert.ok(exports.createTray);
-  const handle = exports.createTray({ store: { get: (key: keyof typeof settings) => settings[key] } as CreateTrayDeps['store'],
-    getMainWindow: () => null, openSettings: () => undefined, refreshNow: () => undefined,
+  const handle = exports.createTray({ store: {
+    get: (key: keyof typeof settings) => settings[key],
+    set: (key: keyof typeof settings, value: unknown) => { (settings as unknown as Record<string, unknown>)[key] = value; },
+  } as CreateTrayDeps['store'],
+    getMainWindow: () => mainWindow,
+    toggleMainWindow: () => { toggles += 1; },
+    openSettings: () => undefined, refreshNow: () => undefined,
     getViewState: state, selectView: (view: TrayBadgeChoice) => { settings.ui.trayBadge.view = view; handle.refreshMenu(); } });
   return { settings, snapshot, images, titles, trayImages, handle, registry, app,
-    menu: () => menu, tick: () => { assert.ok(timer); timer(); }, started: () => started, stopped: () => stopped };
+    menu: () => menu, tick: () => { assert.ok(timer); timer(); }, started: () => started, stopped: () => stopped,
+    toggles: () => toggles, setMainWindow: (w: BrowserWindow | null) => { mainWindow = w; } };
 }
 
 test('tray alternates every 2s even with animations off and stops on Critical off, Off and quit', () => {
@@ -129,4 +139,35 @@ test('macOS tray icon is the same PNG at 18 points, sharp on Retina (#410)', () 
   const linux = harness('linux');
   assert.equal(typeof (linux.trayImages[0] as { isEmpty?: unknown }).isEmpty, 'function');
   linux.app.emit('before-quit');
+});
+
+test('the Show/Hide entry delegates the open/close decision to the window manager (HYP#138)', () => {
+  setLocale('en');
+  const h = harness();
+  const toggle = h.menu().find((entry) => entry.label === t('tray.toggle'));
+  assert.ok(toggle, 'the tray menu has a Show/Hide entry');
+  toggle.click?.();
+  toggle.click?.();
+  assert.equal(h.toggles(), 2, 'every click toggles, whatever the window state is');
+  h.app.emit('before-quit');
+});
+
+test('Always on top applies to the live window only, and never to a destroyed one', () => {
+  setLocale('en');
+  const h = harness();
+  let applied: boolean | null = null;
+  const win = {
+    isDestroyed: () => false,
+    setAlwaysOnTop: (value: boolean) => { applied = value; },
+  } as unknown as BrowserWindow;
+  h.setMainWindow(win);
+  const entry = h.menu().find((e) => e.label === t('tray.alwaysOnTop'));
+  assert.ok(entry?.click);
+  entry.click({ checked: true });
+  assert.equal(applied, true);
+  // No window (closed/destroyed, HYP#138): nothing to apply to, no error.
+  h.setMainWindow(null);
+  entry.click({ checked: false });
+  assert.equal(applied, true, 'unchanged without a live window; the next open reads ui.alwaysOnTop');
+  h.app.emit('before-quit');
 });

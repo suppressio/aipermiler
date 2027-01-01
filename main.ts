@@ -11,7 +11,8 @@ import { app, dialog, BrowserWindow, Notification, shell, Menu, screen, session 
 import store, { DEFAULTS, openingWarnings } from './store/index';
 import { normalizeSettings } from './store/normalize';
 import { isPlainRecord } from './store/merge';
-import { applyCompact, createMainWindow, createSettingsWindow } from './main/windows';
+import { applyCompact, createSettingsWindow } from './main/windows';
+import { WidgetWindowManager } from './main/widgetWindow';
 import { createTray } from './main/tray';
 import { accountNoticeKey } from './main/accountNotice';
 import { badgeEntries, pickBadge, resolveLegacyView, sameChoice, trackAutoAccount } from './main/trayBadge';
@@ -97,8 +98,18 @@ function runDetached(label: string, task: Promise<unknown>): void {
   });
 }
 
-let mainWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
+// The widget window lives only while it is open: every close destroys it, every open
+// creates it again (HYP#138) — the app itself stays alive in the tray. All former
+// `mainWindow` uses go through liveWidget() (null when closed/destroyed).
+const widget = new WidgetWindowManager(store, { onOpen: onWidgetOpen, onClosed: onWidgetClosed });
+
+// The live widget window, or null when closed or destroyed (HYP#138): every use of the
+// window goes through here, never through a possibly destroyed reference.
+function liveWidget(): BrowserWindow | null {
+  const win = widget.get();
+  return win !== null && !win.isDestroyed() ? win : null;
+}
 // Last snapshot sent to the widget: the diagnostic report shows how the app read the data.
 let lastSnapshot: UsageSnapshot | null = null;
 
@@ -136,19 +147,36 @@ let lastHoverState = false;
 // changes to the renderer via IPC.
 // ---------------------------------------------------------------------------
 function startWindowHoverPolling(): void {
-  if (hoverPollTimer) clearInterval(hoverPollTimer);
+  if (hoverPollTimer) return;
   hoverPollTimer = setInterval(() => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const win = liveWidget();
+    if (!win) return;
     const cursor = screen.getCursorScreenPoint();
-    const bounds = mainWindow.getBounds();
+    const bounds = win.getBounds();
     const isOver =
       cursor.x >= bounds.x && cursor.x < bounds.x + bounds.width &&
       cursor.y >= bounds.y && cursor.y < bounds.y + bounds.height;
     if (isOver !== lastHoverState) {
       lastHoverState = isOver;
-      sendToRenderer(mainWindow, 'window:hoverChanged', isOver);
+      sendToRenderer(win, 'window:hoverChanged', isOver);
     }
   }, 120);
+}
+
+// The cursor poll runs only while the widget window exists (#138): started when the
+// window opens, stopped when it is destroyed — never with no window.
+function stopWindowHoverPolling(): void {
+  if (hoverPollTimer) clearInterval(hoverPollTimer);
+  hoverPollTimer = null;
+  lastHoverState = false;
+}
+
+function onWidgetOpen(): void {
+  startWindowHoverPolling();
+}
+
+function onWidgetClosed(): void {
+  stopWindowHoverPolling();
 }
 
 // The core's service reads the providers on its own loop (#283) and keeps the history:
@@ -493,7 +521,10 @@ function maybeNotifyPaceNotices(snapshot: UsageSnapshot): void {
     const w = account?.windows.find((x) => x.window.id === notice.window.windowId);
     if (!account || !w || !Notification.isSupported()) continue;
     const names = { account: account.label, window: windowLabel(w.window, account.provider) };
-    new Notification({ title: 'AIpermiler', body: paceNoticeText(notice, names, w.window.resetsAt) }).show();
+    const notification = new Notification({ title: 'AIpermiler', body: paceNoticeText(notice, names, w.window.resetsAt) });
+    // A click on the notification opens the widget again if it was closed (HYP#138).
+    notification.on('click', () => { widget.open(); });
+    notification.show();
     logNotice({
       kind: notice.kind, accountId: notice.window.accountId, windowId: notice.window.windowId,
       ...(notice.kind === 'overuse' ? { step: notice.overuse.step } : {}),
@@ -550,10 +581,13 @@ function maybeNotifyPace(snapshot: UsageSnapshot): void {
     if (!paced || !over) continue;
 
     if (Notification.isSupported()) {
-      new Notification({
+      const notification = new Notification({
         title: 'AIpermiler',
         body: t('notify.pace', { account: account.label, used: formatNumber(over.usedToday), budget: formatNumber(over.budget) }),
-      }).show();
+      });
+      // A click on the notification opens the widget again if it was closed (HYP#138).
+      notification.on('click', () => { widget.open(); });
+      notification.show();
       logNotice({ kind: 'today', accountId: account.accountId, windowId: paced.window.id }, now);
     }
     notifiedToday[flagKey] = true;
@@ -627,16 +661,18 @@ function takeQueuedRefresh(): { mode: ReadMode } | null {
 // A refresh (a mode) shows the refreshing state in the widget; the minute's poll does not.
 async function refreshOnce(mode: ReadMode): Promise<void> {
   const visible = mode !== null;
-  if (visible && mainWindow && !mainWindow.isDestroyed()) {
-    sendToRenderer(mainWindow, 'usage:refreshing', true);
+  const winAtStart = liveWidget();
+  if (visible && winAtStart) {
+    sendToRenderer(winAtStart, 'usage:refreshing', true);
   }
   let snapshot: UsageSnapshot;
   const startedAt = Date.now();
   try {
     snapshot = await usageReader.read(mode);
   } catch (err) {
-    if (visible && mainWindow && !mainWindow.isDestroyed()) {
-      sendToRenderer(mainWindow, 'usage:refreshing', false);
+    const win = liveWidget();
+    if (visible && win) {
+      sendToRenderer(win, 'usage:refreshing', false);
     }
     console.error('[main] usage read failed:', err);
     schedulePoll();
@@ -647,8 +683,9 @@ async function refreshOnce(mode: ReadMode): Promise<void> {
   updateTrayView(snapshot);
   maybeNotifyPaceNotices(snapshot);
   maybeNotifyPace(snapshot);
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    sendToRenderer(mainWindow, 'usage:update', snapshot);
+  const win = liveWidget();
+  if (win) {
+    sendToRenderer(win, 'usage:update', snapshot);
   }
 }
 
@@ -682,8 +719,9 @@ function broadcastView(): TrayViewState {
   const state = getTrayViewState();
   if (lastSnapshot) trayHandle?.updateUsage({ ...lastSnapshot, accounts: badgeAccounts() });
   else trayHandle?.refreshMenu();
-  for (const win of [mainWindow, settingsWindow]) {
-    if (win && !win.isDestroyed()) sendToRenderer(win, 'view:update', state);
+  const win = liveWidget();
+  for (const w of [win, settingsWindow]) {
+    if (w && !w.isDestroyed()) sendToRenderer(w, 'view:update', state);
   }
   return state;
 }
@@ -883,7 +921,8 @@ async function saveCoreSettings(rawPatch: unknown): Promise<CoreSettingsSaveResu
   broadcastView();
   // The service hands the changed accounts to its loop itself (#284): read what it holds.
   runDetached('read usage', refreshAndBroadcast(null));
-  if (mainWindow && !mainWindow.isDestroyed()) sendToRenderer(mainWindow, 'settings:update', redactSecretsForRenderer(store.store));
+  const win = liveWidget();
+  if (win) sendToRenderer(win, 'settings:update', redactSecretsForRenderer(store.store));
   return { ok: true, settings: settingsView(saved, view) };
 }
 
@@ -928,7 +967,8 @@ function openSettingsWindow(): void {
   // window activates it but is not forwarded to the web content — seen as
   // "tab not clickable right after closing Settings", issue #25).
   settingsWindow.once('closed', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.focus();
+    const win = liveWidget();
+    if (win) win.focus();
   });
 }
 
@@ -979,14 +1019,18 @@ function startUpdateChecks(): void {
 function broadcastSettings(): void {
   broadcastView();
   const redacted = redactSecretsForRenderer(store.store);
-  for (const win of [mainWindow, settingsWindow]) {
-    if (win && !win.isDestroyed()) sendToRenderer(win, 'settings:update', redacted);
+  const win = liveWidget();
+  for (const w of [win, settingsWindow]) {
+    if (w && !w.isDestroyed()) sendToRenderer(w, 'settings:update', redacted);
   }
 }
 
 function registerIpcHandlers(): void {
   handle('view:get', () => getTrayViewState());
   handle('settings:get', () => redactSecretsForRenderer(store.store));
+  // The last snapshot the main process has: a widget (re)created while the app runs
+  // pulls it at once instead of staying blank until the next read (HYP#138).
+  handle('usage:get', () => lastSnapshot);
 
   handle('settings:load', () => loadSettings());
   handle('settings:saveCore', (_event, patch: unknown) => saveCoreSettings(patch));
@@ -1013,8 +1057,9 @@ function registerIpcHandlers(): void {
     // Propagates the change to the widget if open: some fields (e.g. accent color) have
     // no dedicated IPC like ui.windowStyle/ui.alwaysOnTop and would otherwise apply only
     // after the next window restart (user feedback).
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      sendToRenderer(mainWindow, 'settings:update', redacted);
+    const win = liveWidget();
+    if (win) {
+      sendToRenderer(win, 'settings:update', redacted);
     }
     return redacted;
   });
@@ -1028,7 +1073,8 @@ function registerIpcHandlers(): void {
   handle('window:setAlwaysOnTop', (_event, rawValue: unknown) => {
     const value = requireBoolean(rawValue, 'Always on top');
     store.set('ui.alwaysOnTop', value);
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setAlwaysOnTop(value, 'floating');
+    const win = liveWidget();
+    if (win) win.setAlwaysOnTop(value, 'floating');
     // Also propagates to the Settings window if open (e.g. toggled from the pin in the
     // widget title bar): same logic as settings:set above, so that the "Always on top"
     // checkbox does not drift.
@@ -1041,27 +1087,31 @@ function registerIpcHandlers(): void {
   handle('window:setCompact', (_event, rawValue: unknown) => {
     const value = requireBoolean(rawValue, 'Compact view');
     store.set('ui.compact', value);
-    if (mainWindow && !mainWindow.isDestroyed()) applyCompact(mainWindow, store, value);
+    const win = liveWidget();
+    if (win) applyCompact(win, store, value);
     return value;
   });
 
   handle('window:setStyle', (_event, rawStyle: unknown) => {
     const style = requireOneOf(rawStyle, WINDOW_STYLES, 'Window style');
     store.set('ui.windowStyle', style);
-    const wasVisible = mainWindow ? mainWindow.isVisible() : true;
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
-    const newWindow = createMainWindow(store);
-    mainWindow = newWindow;
-    if (!wasVisible) newWindow.hide();
+    // Rebuild only while the widget is open; closed (destroyed, HYP#138) there is
+    // nothing to rebuild — the next open creates the window with the new skin.
+    if (liveWidget()) {
+      widget.close();
+      widget.open();
+    }
     return style;
   });
 
   listen('window:minimize', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+    const win = liveWidget();
+    if (win) win.minimize();
   });
 
   listen('window:close', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+    // Every close destroys the window; the tray/app keep running (HYP#138).
+    widget.close();
   });
 
   handle('accounts:add', async (_event, rawProvider: unknown) => {
@@ -1479,10 +1529,10 @@ app.whenReady().then(async () => {
   await purgeStoredCodexSessions();
   await moveCopilotTokensToKeyring();
 
-  const win = createMainWindow(store);
-  mainWindow = win;
+  widget.open();
   trayHandle = createTray({
-    getMainWindow: () => mainWindow,
+    getMainWindow: () => widget.get(),
+    toggleMainWindow: () => { widget.toggle(); },
     getViewState: getTrayViewState,
     selectView: (choice) => { setTrayView(choice); },
     openSettings: openSettingsWindow,
@@ -1496,7 +1546,8 @@ app.whenReady().then(async () => {
   // would duplicate the Claude/Copilot API call every time the widget opens.
 
   schedulePoll();
-  startWindowHoverPolling();
+  // The cursor poll starts with the window (onWidgetOpen), not here: with no window
+  // there is nothing to poll (HYP#138).
   // A core that cannot run is reported in the log buffer (diagnostic report) at once,
   // not only when a provider first reads through it.
   runDetached('core version check', core.version().then((v) => {
@@ -1521,9 +1572,9 @@ app.whenReady().then(async () => {
   startUpdateChecks();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      mainWindow = createMainWindow(store);
-    }
+    // macOS dock click: open the widget again if it was closed (destroyed), even when
+    // the Settings window is still open (HYP#138).
+    widget.open();
   });
 }).catch((err: unknown) => {
   // Startup failed (window, tray, migration…): without this the app would stay alive

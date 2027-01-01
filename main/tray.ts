@@ -16,7 +16,10 @@ const ICON_PATH = path.join(APP_DIR, 'renderer', 'assets', 'tray-icon.png');
 const MAC_TRAY_POINTS = 18;
 
 export interface CreateTrayDeps {
+  /** The live widget window, or null when closed (destroyed, HYP#138). */
   getMainWindow: () => BrowserWindow | null;
+  /** Open the widget when closed, destroy it when open (the manager decides, HYP#138). */
+  toggleMainWindow: () => void;
   openSettings: () => void;
   refreshNow: () => void;
   /** Only what the tray uses, so tests can pass a plain object instead of a store instance. */
@@ -34,7 +37,7 @@ export interface TrayHandle {
   updateUsage: (snapshot: UsageSnapshot) => void;
 }
 
-export function createTray({ getMainWindow, openSettings, refreshNow, store, getViewState, selectView }: CreateTrayDeps): TrayHandle {
+export function createTray({ getMainWindow, toggleMainWindow, openSettings, refreshNow, store, getViewState, selectView }: CreateTrayDeps): TrayHandle {
   // If the custom icon does not exist (missing asset), an empty fallback icon is used:
   // Electron does not crash, but a real cross-platform asset must ship in builds (see
   // scripts/generate-icons.js).
@@ -113,13 +116,8 @@ export function createTray({ getMainWindow, openSettings, refreshNow, store, get
     renderFrame();
   };
 
-  const toggleMainWindow = () => {
-    const win = getMainWindow();
-    if (!win || win.isDestroyed()) return;
-    if (win.isVisible()) win.hide();
-    else win.show();
-  };
-
+  // Show/Hide: with the window open it closes (destroys) it, when closed it opens it
+  // again — the decision lives in the manager (HYP#138), not here.
   const buildMenu = () => {
     const ui = store.get('ui');
     const available = store.get('updates').available;
