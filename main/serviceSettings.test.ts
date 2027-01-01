@@ -550,3 +550,9 @@ test('#440: a new account reaches the service with its work schedule disabled', 
     assert.deepEqual(schedule.days, [0, 1, 1, 1, 1, 1, 0], provider);
   }
 });
+
+test("an account's own offers are manual ones only: a provider's is dropped (#548)", () => {
+  const offer = { label: '2x', factor: 2, upTo: false, windows: ['codex-7d'], startsAt: null, endsAt: null };
+  const accounts = normalizeAccounts([{ id: 'codex-1', provider: 'codex', label: 'Codex', offers: [{ ...offer, source: 'provider' }, { ...offer, source: 'manual' }] }]);
+  assert.deepEqual(at(accounts, 0).offers, [{ ...offer, source: 'manual' }]);
+});

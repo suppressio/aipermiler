@@ -35,36 +35,34 @@ for (const locale of ['en', 'it'] as const) {
     const en = locale === 'en';
     // No end: no clause.
     assert.equal(offerUntilText(offer({ endsAt: null }), NOW), null);
-    // Later, same year: the short date, no year ("until 20 Nov" / "fino al 20 nov").
-    assert.equal(offerUntilText(offer({ endsAt: END_LATER }), NOW), en ? 'until 20 Nov' : 'fino al 20 nov');
-    // Another year: the year is shown ("until 8 Jan 2027" / "fino al 8 gen 2027").
-    assert.equal(offerUntilText(offer({ endsAt: '2027-01-08T10:00:00Z' }), NOW), en ? 'until 8 Jan 2027' : 'fino al 8 gen 2027');
+    // Later, same year: the short date, no year ("until 20 Nov" / "scade 20 nov").
+    assert.equal(offerUntilText(offer({ endsAt: END_LATER }), NOW), en ? 'until 20 Nov' : 'scade 20 nov');
+    // Another year: the year is shown ("until 8 Jan 2027" / "scade 8 gen 2027").
+    assert.equal(offerUntilText(offer({ endsAt: '2027-01-08T10:00:00Z' }), NOW), en ? 'until 8 Jan 2027' : 'scade 8 gen 2027');
     // Tomorrow: short date and time.
     const tomorrowLocal = new Date(2026, 10, 5, 9, 30);
     assert.equal(
       offerUntilText(offer({ endsAt: tomorrowLocal.toISOString() }), NOW),
-      en ? 'until 5 Nov at 09:30' : 'fino al 5 nov alle 09:30',
+      en ? 'until 09:30 tomorrow' : 'scade domani alle 09:30',
     );
     // Today: the time only, with "today".
     const todayLocal = new Date(2026, 10, 4, 18, 45);
     assert.equal(
       offerUntilText(offer({ endsAt: todayLocal.toISOString() }), NOW),
-      en ? 'until 18:45 today' : 'fino alle 18:45 di oggi',
+      en ? 'until 18:45 today' : 'scade oggi alle 18:45',
     );
     // An unparsable end is no clause.
     assert.equal(offerUntilText(offer({ endsAt: 'garbage' }), NOW), null);
   });
 
-  test(`the mark on the window's name line in ${locale}: full and compact, comma for up to (#548)`, () => {
+  test(`the mark on the window's name line in ${locale}: full and compact (#548)`, () => {
     setLocale(locale);
     const en = locale === 'en';
-    // Plain offer with an end: one space ("2× until 20 Nov" / "2× fino al 20 nov").
-    assert.equal(offerMarkText(offer({ factor: 2, endsAt: END_LATER }), NOW, false), en ? '2× until 20 Nov' : '2× fino al 20 nov');
-    // "Up to" with an end: a comma ("up to 2×, until 20 Nov" / "fino a 2×, fino al 20 nov"),
-    // because "fino a 2× fino al 20 nov" would repeat "fino".
+    // With an end ("2×, until 20 Nov" / "2×, scade 20 nov").
+    assert.equal(offerMarkText(offer({ factor: 2, endsAt: END_LATER }), NOW, false), en ? '2×, until 20 Nov' : '2×, scade 20 nov');
     assert.equal(
       offerMarkText(offer({ factor: 2, upTo: true, endsAt: END_LATER }), NOW, false),
-      en ? 'up to 2×, until 20 Nov' : 'fino a 2×, fino al 20 nov',
+      en ? 'up to 2×, until 20 Nov' : 'fino a 2×, scade 20 nov',
     );
     // The compact view shows the short mark only, with or without an end.
     assert.equal(offerMarkText(offer({ factor: 2, endsAt: END_LATER }), NOW, true), '2×');
@@ -82,15 +80,15 @@ for (const locale of ['en', 'it'] as const) {
     assert.equal(
       offerTooltip(offer({ label: 'Weekend 2x', factor: 2, endsAt: END_LATER }), NOW),
       en
-        ? 'Weekend 2x — 2× until 20 Nov: while it lasts the quota counts 2× as much, so the daily budget is lower'
-        : 'Weekend 2x — 2× fino al 20 nov: finché dura, la quota vale 2×, quindi il budget giornaliero è più basso',
+        ? 'Weekend 2x — 2×, until 20 Nov: while it lasts the quota counts 2× as much, so the daily budget is lower'
+        : 'Weekend 2x — 2×, scade 20 nov: finché dura, la quota vale 2×, quindi il budget giornaliero è più basso',
     );
-    // "Up to" with an end keeps its comma in the tooltip too.
+    // "Up to" with an end.
     assert.equal(
       offerTooltip(offer({ label: 'Weekend 2x', factor: 2, upTo: true, endsAt: END_LATER }), NOW),
       en
         ? 'Weekend 2x — up to 2×, until 20 Nov: while it lasts the quota counts 2× as much, so the daily budget is lower'
-        : 'Weekend 2x — fino a 2×, fino al 20 nov: finché dura, la quota vale 2×, quindi il budget giornaliero è più basso',
+        : 'Weekend 2x — fino a 2×, scade 20 nov: finché dura, la quota vale 2×, quindi il budget giornaliero è più basso',
     );
     // Without an end: no stray space after the mark.
     assert.equal(

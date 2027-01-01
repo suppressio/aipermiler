@@ -159,7 +159,7 @@ function normalizeOffers(raw: unknown): Offer[] {
     if (typeof label !== 'string' || (typeof factor !== 'number' && factor !== null) || typeof upTo !== 'boolean'
       || !Array.isArray(windows) || !windows.every((w) => typeof w === 'string')
       || (startsAt !== null && typeof startsAt !== 'string') || (endsAt !== null && typeof endsAt !== 'string')
-      || (source !== 'manual' && source !== 'provider')) continue;
+      || source !== 'manual') continue; // the provider's offers are never an account's own
     // A null factor (an emptied input) stays a number so the type is honest: NaN
     // serializes to null, which the core reads as 0 and refuses on that row (#548 review).
     out.push({ label, factor: typeof factor === 'number' ? factor : Number.NaN, upTo, windows, startsAt, endsAt, source });

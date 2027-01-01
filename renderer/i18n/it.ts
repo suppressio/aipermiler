@@ -27,9 +27,9 @@ export const it: Record<MessageKey, string> = {
   // L'offerta in corso su una finestra (#548): il contrassegno accanto al nome della finestra.
   'widget.offer.mark': '{factor}×',
   'widget.offer.markUpTo': 'fino a {factor}×',
-  'widget.offer.until': 'fino al {date}',
-  'widget.offer.untilToday': 'fino alle {time} di oggi',
-  'widget.offer.untilTomorrow': 'fino al {date} alle {time}',
+  'widget.offer.until': 'scade {date}',
+  'widget.offer.untilToday': 'scade oggi alle {time}',
+  'widget.offer.untilTomorrow': 'scade domani alle {time}',
   'widget.offer.tooltip': '{label} — {mark}: finché dura, la quota vale {factor}×, quindi il budget giornaliero è più basso',
   'widget.stale': '{label} — dato non aggiornato (ultimo aggiornamento riuscito: {time})',
   'widget.withError': '{label} ({error})',

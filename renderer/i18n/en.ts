@@ -31,7 +31,7 @@ export const en = {
   'widget.offer.markUpTo': 'up to {factor}×',
   'widget.offer.until': 'until {date}',
   'widget.offer.untilToday': 'until {time} today',
-  'widget.offer.untilTomorrow': 'until {date} at {time}',
+  'widget.offer.untilTomorrow': 'until {time} tomorrow',
   'widget.offer.tooltip': '{label} — {mark}: while it lasts the quota counts {factor}× as much, so the daily budget is lower',
   'widget.stale': '{label} — data not up to date (last successful update: {time})',
   'widget.withError': '{label} ({error})',
