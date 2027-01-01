@@ -179,9 +179,9 @@ func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, work
 			result.Total = result.Elapsed + result.Remaining
 		default:
 			dayEnd := AddDays(today, 1, loc)
-			e := todayElapsed(now, loc, schedule, workedHours)
-			uToday := 0.0 // the day of the reset does not count in W
+			var e, uToday float64 // both 0 on the day of the reset, which W does not count
 			if today.Before(DayStart(p.End, loc)) {
+				e = todayElapsed(now, loc, schedule, workedHours)
 				uToday = schedule.DayUnit(today, loc)
 			}
 			after := between(dayEnd, p.End)
