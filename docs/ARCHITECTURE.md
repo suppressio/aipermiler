@@ -30,12 +30,14 @@ This had to be confirmed explicitly because it changes the `fetchUsage()` interf
     id: string,                              // 'five_hour' | 'seven_day' | 'seven_day_opus' | 'ai_credits' | ...
     label: string,
     periodType: 'rolling-hours' | 'rolling-days' | 'billing-cycle',
-    periodLength: number | null,             // hours, days or months by periodType (5, 7, 1); null = unknown, no pacing
+    periodLength: number | null,             // hours, days or months by periodType (5, 7, 1); null = unknown period: billing-cycle of null length, shown, never paced (#545)
     unit: 'percentage' | 'count',
     used: number,                            // 0-100 for percentage, absolute value for count
     total: number | null,                    // null when the service exposes no total (Claude case)
     resetsAt: Date,
   }>,
+  offers: Array<{ label: string, factor: number, upTo: boolean, windows: string[],
+                  startsAt: Date | null, endsAt: Date | null, source: 'provider' | 'manual' }>,  // #545, omitted when empty
   dailyHistory: Array<{ date: string, perWindow: Record<string, number> }>,
 }
 ```

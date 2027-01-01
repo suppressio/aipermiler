@@ -7,9 +7,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/suppressio/aipermiler/gocore/internal/github"
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/history"
@@ -56,7 +61,97 @@ type accountSettings struct {
 	// LocalInsights and AuthMethod are additive in v1 (#336).
 	LocalInsights bool   `json:"localInsights,omitempty"`
 	AuthMethod    string `json:"authMethod,omitempty"`
+	// Offers are the manual offers entered by hand (#358, #545), omitted
+	// when empty.
+	Offers offerList `json:"offers,omitempty"`
 }
+
+// offerList decodes its offers one by one, so a wrong-typed field reports the
+// documented accounts[i].offers[j].field path, not the decoder's offers.j.field.
+type offerList []usage.Offer
+
+// offerPathError is a rejected offer with the field path relative to the
+// account (offers, offers[j] or offers[j].field) and why.
+type offerPathError struct{ path, problem string }
+
+func (e *offerPathError) Error() string { return e.path + ": " + e.problem }
+
+// offerTypeName names a JSON type for the error message.
+func offerTypeName(t reflect.Type) string {
+	return "JSON " + t.String()
+}
+
+// wireOffer is one offer on the wire: the dates are strings, parsed here so
+// that a string that is not an RFC 3339 date reports offers[j].startsAt (or
+// endsAt) instead of a generic malformed offer.
+type wireOffer struct {
+	Label    string            `json:"label"`
+	Factor   float64           `json:"factor"`
+	UpTo     bool              `json:"upTo"`
+	Windows  []string          `json:"windows"`
+	StartsAt *string           `json:"startsAt"`
+	EndsAt   *string           `json:"endsAt"`
+	Source   usage.OfferSource `json:"source"`
+}
+
+// offerAt parses one wire offer's date field, reporting offers[j].<field>.
+func offerAt(j int, field string, value *string) (*time.Time, error) {
+	if value == nil {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, *value)
+	if err != nil {
+		return nil, &offerPathError{fmt.Sprintf("offers[%d].%s", j, field), "must be an RFC 3339 date or null"}
+	}
+	return &parsed, nil
+}
+
+// UnmarshalJSON decodes one offer at a time and reports a malformed one as an
+// offerPathError.
+func (l *offerList) UnmarshalJSON(data []byte) error {
+	var raws []json.RawMessage
+	if err := json.Unmarshal(data, &raws); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) {
+			return &offerPathError{"offers", "must be a JSON array"}
+		}
+		return err
+	}
+	out := make([]usage.Offer, 0, len(raws))
+	for j, raw := range raws {
+		var wire wireOffer
+		if err := json.Unmarshal(raw, &wire); err != nil {
+			var typeErr *json.UnmarshalTypeError
+			if errors.As(err, &typeErr) && typeErr.Field != "" {
+				return &offerPathError{fmt.Sprintf("offers[%d].%s", j, typeErr.Field), "must be a " + offerTypeName(typeErr.Type)}
+			}
+			return &offerPathError{fmt.Sprintf("offers[%d]", j), "must be a JSON object"}
+		}
+		startsAt, err := offerAt(j, "startsAt", wire.StartsAt)
+		if err != nil {
+			return err
+		}
+		endsAt, err := offerAt(j, "endsAt", wire.EndsAt)
+		if err != nil {
+			return err
+		}
+		out = append(out, usage.Offer{
+			Label: wire.Label, Factor: wire.Factor, UpTo: wire.UpTo, Windows: wire.Windows,
+			StartsAt: startsAt, EndsAt: endsAt, Source: wire.Source,
+		})
+	}
+	*l = out
+	return nil
+}
+
+const (
+	// maxOffers bounds one account's manual offers (#545).
+	maxOffers = 20
+	// maxOfferLabel is the longest label of a manual offer, in characters.
+	maxOfferLabel = 60
+	// maxOfferFactor is the largest factor of a manual offer.
+	maxOfferFactor = 100
+)
 
 // scheduleSettings is store.Schedule with a slice, so a wrong number of days
 // is seen instead of padded or cut by the decoder.
@@ -217,8 +312,12 @@ func decodeSettings(body io.Reader) (settingsRequest, error) {
 		var account accountSettings
 		if err := json.Unmarshal(rawAccount, &account); err != nil {
 			var typeErr *json.UnmarshalTypeError
-			if errors.As(err, &typeErr) && typeErr.Field != "" {
+			var offerErr *offerPathError
+			switch {
+			case errors.As(err, &typeErr) && typeErr.Field != "":
 				return req, invalid(fmt.Sprintf("accounts[%d].%s", i, typeErr.Field), "must be a JSON %s", typeErr.Type)
+			case errors.As(err, &offerErr):
+				return req, invalid(fmt.Sprintf("accounts[%d].%s", i, offerErr.path), "%s", offerErr.problem)
 			}
 			return req, invalid(fmt.Sprintf("accounts[%d]", i), "must be a JSON object")
 		}
@@ -306,6 +405,44 @@ func checkAccount(path string, a *accountSettings) error {
 	if a.BinaryPath != nil && ((a.Provider != "claude" && a.Provider != "codex") || !filepath.IsAbs(*a.BinaryPath)) {
 		return invalid(field("binaryPath"), "must be an absolute path, on claude and codex accounts only")
 	}
+	if err := checkOffers(field, a.Offers); err != nil {
+		return err
+	}
+	return nil
+}
+
+// checkOffers validates an account's manual offers in place (#545): the source
+// is always "manual", the factor finite and over 0 up to 100, the label 1-60
+// characters after trimming, at least one window id, the end after the start when
+// both are set, at most 20 offers.
+func checkOffers(field func(string) string, offers offerList) error {
+	if len(offers) > maxOffers {
+		return invalid(field("offers"), "at most %d offers", maxOffers)
+	}
+	for j := range offers {
+		offer := &offers[j]
+		at := fmt.Sprintf("offers[%d]", j)
+		if offer.Source != usage.OfferManual {
+			return invalid(field(at+".source"), "must be %q", usage.OfferManual)
+		}
+		if math.IsNaN(offer.Factor) || math.IsInf(offer.Factor, 0) || offer.Factor <= 0 || offer.Factor > maxOfferFactor {
+			return invalid(field(at+".factor"), "must be a finite number over 0 and at most %d", maxOfferFactor)
+		}
+		label := strings.TrimSpace(offer.Label)
+		if label == "" || utf8.RuneCountInString(label) > maxOfferLabel {
+			return invalid(field(at+".label"), "must be 1-%d characters", maxOfferLabel)
+		}
+		offer.Label = label
+		if len(offer.Windows) == 0 {
+			return invalid(field(at+".windows"), "at least one window id")
+		}
+		if slices.Contains(offer.Windows, "") {
+			return invalid(field(at+".windows"), "window ids must be non-empty")
+		}
+		if offer.StartsAt != nil && offer.EndsAt != nil && !offer.EndsAt.After(*offer.StartsAt) {
+			return invalid(field(at+".endsAt"), "must be after startsAt")
+		}
+	}
 	return nil
 }
 
@@ -333,6 +470,7 @@ func applyAccounts(current []store.Account, next []accountSettings) ([]store.Acc
 		copy(account.Schedule.Days[:], n.Schedule.Days)
 		account.Host, account.Scope, account.ManualQuota, account.BinaryPath = n.Host, n.Scope, n.ManualQuota, n.BinaryPath
 		account.LocalInsights, account.AuthMethod = n.LocalInsights, n.AuthMethod
+		account.Offers = []usage.Offer(n.Offers)
 		out = append(out, account)
 	}
 	return out, nil
@@ -375,7 +513,7 @@ func writeSettings(w http.ResponseWriter, s store.State) {
 			ID: a.ID, Provider: a.Provider, Label: a.Label, Enabled: a.Enabled, RenewalDay: a.RenewalDay,
 			Schedule: scheduleSettings{Enabled: a.Schedule.Enabled, Days: a.Schedule.Days[:], HoursPerDay: a.Schedule.HoursPerDay},
 			Host:     a.Host, Scope: a.Scope, ManualQuota: a.ManualQuota, BinaryPath: binary,
-			LocalInsights: a.LocalInsights, AuthMethod: a.AuthMethod,
+			LocalInsights: a.LocalInsights, AuthMethod: a.AuthMethod, Offers: offerList(a.Offers),
 		})
 	}
 	data, _ := json.Marshal(doc) // plain data: cannot fail

@@ -9,9 +9,11 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/history"
 	"github.com/suppressio/aipermiler/gocore/internal/store"
+	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
 
 func strPtr(s string) *string { return &s }
@@ -41,9 +43,18 @@ func fixtureState(t *testing.T) (store.Settings, []store.Account) {
 				Schedule: store.Schedule{Days: every, HoursPerDay: 8}, Scope: "personal", ManualQuota: 300,
 				AuthMethod: "pat",
 			},
-			{ID: "codex", Provider: "codex", Label: "Codex", Enabled: true, Schedule: store.Schedule{Days: every, HoursPerDay: 8}},
+			{
+				ID: "codex", Provider: "codex", Label: "Codex", Enabled: true, Schedule: store.Schedule{Days: every, HoursPerDay: 8},
+				Offers: []usage.Offer{{
+					Label: "Weekend 2x", Factor: 2, Windows: []string{"codex-7d"}, Source: usage.OfferManual,
+					StartsAt: ptrTime(time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)),
+					EndsAt:   ptrTime(time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)),
+				}},
+			},
 		}
 }
+
+func ptrTime(t time.Time) *time.Time { return &t }
 
 func newSettingsAPI(t *testing.T, settings store.Settings, accounts ...store.Account) *apiFixture {
 	t.Helper()
@@ -219,6 +230,89 @@ func validAccount() map[string]any {
 	}
 }
 
+// validOffer is a manual offer the settings validation accepts (#545).
+func validOffer() map[string]any {
+	return map[string]any{
+		"label": "2x", "factor": 2, "upTo": true, "windows": []any{"w"},
+		"startsAt": "2026-10-31T00:00:00Z", "endsAt": "2026-11-30T00:00:00Z", "source": "manual",
+	}
+}
+
+// The label limit counts characters (runes), not bytes: a 60-character label
+// with accents and emoji is accepted (#545 review).
+func TestPutSettingsOfferLabelCountsRunes(t *testing.T) {
+	t.Parallel()
+	api := newSettingsAPI(t, store.Empty().Settings)
+	label := strings.Repeat("à", 20) + strings.Repeat("🎉", 20) + strings.Repeat("x", 20) // 60 runes, 140 bytes
+	if got := len(label); got != 140 {
+		t.Fatalf("test label is %d bytes, want 140", got)
+	}
+	doc := validDocument()
+	offer := validOffer()
+	offer["label"] = label
+	accountOf(doc, 0)["offers"] = []any{offer}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := api.do(t, http.MethodPut, "/api/v1/settings", string(data))
+	if w.Code != http.StatusOK {
+		t.Fatalf("a 60-rune label was refused: status %d body %s", w.Code, w.Body)
+	}
+	if got := api.st.Snapshot().Account("a").Offers[0].Label; got != label {
+		t.Errorf("label stored as %q, want %q", got, label)
+	}
+	if got := accountOf(decode(t, w.Body.Bytes()), 0)["offers"].([]any)[0].(map[string]any)["label"]; got != label { //nolint:forcetypeassert // built above
+		t.Errorf("label served as %v", got)
+	}
+}
+
+// A manual offer is accepted, stored as manual and served back (#545): the
+// round trip through GET/PUT keeps it, and an account that keeps its history
+// keeps its offers only when the document sends them.
+func TestPutSettingsAcceptsManualOffers(t *testing.T) {
+	t.Parallel()
+	api := newSettingsAPI(t, store.Empty().Settings, store.Account{ID: "existing", Provider: "codex", Enabled: true, Schedule: store.Schedule{HoursPerDay: 8}})
+	doc := validDocument()
+	accountOf(doc, 1)["id"] = "existing"
+	accountOf(doc, 1)["provider"] = "codex"
+	accountOf(doc, 1)["offers"] = []any{validOffer()}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := api.do(t, http.MethodPut, "/api/v1/settings", string(data))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	account := api.st.Snapshot().Account("existing")
+	if account == nil || len(account.Offers) != 1 {
+		t.Fatalf("offers stored as %+v", account)
+	}
+	offer := account.Offers[0]
+	if offer.Source != usage.OfferManual || offer.Factor != 2 || !offer.UpTo || offer.Label != "2x" ||
+		len(offer.Windows) != 1 || offer.Windows[0] != "w" ||
+		offer.StartsAt == nil || !offer.StartsAt.Equal(time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)) ||
+		offer.EndsAt == nil || !offer.EndsAt.Equal(time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("offer = %+v", offer)
+	}
+	got := accountOf(decode(t, w.Body.Bytes()), 1)
+	if offers, ok := got["offers"].([]any); !ok || len(offers) != 1 {
+		t.Fatalf("answer lacks the offers: %s", w.Body)
+	}
+	// A later PUT without offers replaces them: the document is written whole.
+	doc2 := validDocument()
+	accountOf(doc2, 1)["id"], accountOf(doc2, 1)["provider"] = "existing", "codex"
+	data2, _ := json.Marshal(doc2)
+	w2 := api.do(t, http.MethodPut, "/api/v1/settings", string(data2))
+	if w2.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", w2.Code, w2.Body)
+	}
+	if got := api.st.Snapshot().Account("existing"); len(got.Offers) != 0 {
+		t.Errorf("offers = %+v; want none after a document without them", got.Offers)
+	}
+}
+
 func validDocument() map[string]any {
 	return map[string]any{
 		"schemaVersion": 1,
@@ -305,6 +399,72 @@ func TestPutSettingsRejectsInvalidInput(t *testing.T) {
 			accountOf(d, 0)["provider"] = "glm"
 			accountOf(d, 0)["binaryPath"] = filepath.Join(t.TempDir(), "x")
 		}, field: "accounts[0].binaryPath"},
+		{name: "offers not an array", change: func(d map[string]any) { accountOf(d, 0)["offers"] = map[string]any{} }, field: "accounts[0].offers"},
+		{name: "offer not an object", change: func(d map[string]any) { accountOf(d, 0)["offers"] = []any{5} }, field: "accounts[0].offers[0]"},
+		{name: "offer factor of the wrong type", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{map[string]any{"label": "2x", "factor": "2", "upTo": false, "windows": []any{"w"}, "source": "manual"}}
+		}, field: "accounts[0].offers[0].factor"},
+		{name: "offer factor 0", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["factor"] = 0 //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].factor"},
+		{name: "offer factor over 100", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["factor"] = 101 //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].factor"},
+		{name: "offer label empty", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["label"] = "  " //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].label"},
+		{name: "offer label too long", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["label"] = strings.Repeat("x", 61) //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].label"},
+		{name: "offer label of 61 runes in multibyte characters", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["label"] = strings.Repeat("🎉", 61) //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].label"},
+		{name: "offer without windows", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["windows"] = []any{} //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].windows"},
+		{name: "offer with an empty window id", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["windows"] = []any{""} //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].windows"},
+		{name: "offer ending before it starts", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			o := accountOf(d, 0)["offers"].([]any)[0].(map[string]any) //nolint:forcetypeassert // built above
+			o["startsAt"], o["endsAt"] = "2026-11-30T00:00:00Z", "2026-10-31T00:00:00Z"
+		}, field: "accounts[0].offers[0].endsAt"},
+		{name: "offer with the same start and end", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			o := accountOf(d, 0)["offers"].([]any)[0].(map[string]any) //nolint:forcetypeassert // built above
+			o["endsAt"] = o["startsAt"]
+		}, field: "accounts[0].offers[0].endsAt"},
+		{name: "offer with a provider source", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["source"] = "provider" //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].source"},
+		{name: "offer start of the wrong type", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["startsAt"] = 5 //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].startsAt"},
+		{name: "offer start not a date", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["startsAt"] = "tomorrow" //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].startsAt"},
+		{name: "offer end not a date", change: func(d map[string]any) {
+			accountOf(d, 0)["offers"] = []any{validOffer()}
+			accountOf(d, 0)["offers"].([]any)[0].(map[string]any)["endsAt"] = "next week" //nolint:forcetypeassert // built above
+		}, field: "accounts[0].offers[0].endsAt"},
+		{name: "21 offers", change: func(d map[string]any) {
+			offers := make([]any, 21)
+			for i := range offers {
+				offers[i] = validOffer()
+			}
+			accountOf(d, 0)["offers"] = offers
+		}, field: "accounts[0].offers"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

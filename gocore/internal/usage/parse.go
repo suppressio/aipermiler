@@ -33,6 +33,10 @@ type wireWindow struct {
 	ResetsAt     *time.Time `json:"resetsAt"`
 }
 
+// wireOffer mirrors Offer with the same fields, so it converts to it; its tags
+// make the time fields decode from RFC 3339 strings.
+type wireOffer Offer
+
 type wireDocument struct {
 	SchemaVersion int        `json:"schemaVersion"`
 	Provider      string     `json:"provider"`
@@ -43,6 +47,7 @@ type wireDocument struct {
 		PlanTier             *string      `json:"planTier"`
 		SubscriptionRenewsAt *time.Time   `json:"subscriptionRenewsAt"`
 		QuotaWindows         []wireWindow `json:"quotaWindows"`
+		Offers               []wireOffer  `json:"offers"`
 	} `json:"usage"`
 	Error *struct {
 		Code     Code   `json:"code"`
@@ -91,6 +96,9 @@ func ParseDocument(data []byte) (Document, error) {
 	}
 	for _, w := range wire.Usage.QuotaWindows {
 		doc.Usage.QuotaWindows = append(doc.Usage.QuotaWindows, QuotaWindow(w))
+	}
+	for _, o := range wire.Usage.Offers {
+		doc.Usage.Offers = append(doc.Usage.Offers, Offer(o))
 	}
 	return doc, nil
 }

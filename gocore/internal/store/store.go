@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -90,12 +91,13 @@ type Window struct {
 }
 
 // LastGood is the last successful read of an account, shown as stale when a
-// later fetch fails.
+// later fetch fails. Offers are the offers of that last read (#545).
 type LastGood struct {
-	UpdatedAt            time.Time  `json:"updatedAt"`
-	PlanTier             *string    `json:"planTier"`
-	SubscriptionRenewsAt *time.Time `json:"subscriptionRenewsAt"`
-	QuotaWindows         []Window   `json:"quotaWindows"`
+	UpdatedAt            time.Time     `json:"updatedAt"`
+	PlanTier             *string       `json:"planTier"`
+	SubscriptionRenewsAt *time.Time    `json:"subscriptionRenewsAt"`
+	QuotaWindows         []Window      `json:"quotaWindows"`
+	Offers               []usage.Offer `json:"offers,omitempty"`
 }
 
 // NewLastGood converts a successful provider read.
@@ -107,7 +109,7 @@ func NewLastGood(u usage.Usage, at time.Time) LastGood {
 			Unit: w.Unit, Used: w.Used, Total: w.Total, ResetsAt: w.ResetsAt,
 		})
 	}
-	return LastGood{UpdatedAt: at, PlanTier: u.PlanTier, SubscriptionRenewsAt: u.SubscriptionRenewsAt, QuotaWindows: windows}
+	return LastGood{UpdatedAt: at, PlanTier: u.PlanTier, SubscriptionRenewsAt: u.SubscriptionRenewsAt, QuotaWindows: windows, Offers: slices.Clone(u.Offers)}
 }
 
 // Usage converts back to the provider document.
@@ -119,7 +121,7 @@ func (l LastGood) Usage() usage.Usage {
 			Unit: w.Unit, Used: w.Used, Total: w.Total, ResetsAt: w.ResetsAt,
 		})
 	}
-	return usage.Usage{PlanTier: l.PlanTier, SubscriptionRenewsAt: l.SubscriptionRenewsAt, QuotaWindows: windows}
+	return usage.Usage{PlanTier: l.PlanTier, SubscriptionRenewsAt: l.SubscriptionRenewsAt, QuotaWindows: windows, Offers: l.Offers}
 }
 
 // Account is one account's settings, history and last good read. Secrets are
@@ -144,6 +146,10 @@ type Account struct {
 	// Neither changes a quota read.
 	LocalInsights bool   `json:"localInsights,omitempty"`
 	AuthMethod    string `json:"authMethod,omitempty"`
+	// Offers are the manual offers entered by hand (#358, #545): the same
+	// shape as the contract's offers, source always "manual". Omitted when
+	// empty, so a store written before them is rewritten unchanged.
+	Offers []usage.Offer `json:"offers,omitempty"`
 	// History is per quota window id.
 	History  map[string]history.State `json:"history"`
 	LastGood *LastGood                `json:"lastGood"`

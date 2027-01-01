@@ -75,6 +75,14 @@ func TestContractFixtures(t *testing.T) {
 	}{
 		{name: "usage-ok", value: sampleUsage()},
 		{name: "usage-count-window", value: usage.Usage{SubscriptionRenewsAt: ptr(fixedNow().Add(30 * 24 * time.Hour)), QuotaWindows: []usage.QuotaWindow{{ID: "credits", Label: "Monthly credits", PeriodType: usage.PeriodBillingCycle, PeriodLength: ptr(1.0), Unit: usage.UnitCount, Used: 250, Total: ptr(1000.0), ResetsAt: ptr(fixedNow().Add(30 * 24 * time.Hour))}}}},
+		{name: "usage-offers", value: usage.Usage{PlanTier: ptr("plus"), QuotaWindows: []usage.QuotaWindow{
+			{ID: "five-hour", Label: "5 hours", PeriodType: usage.PeriodRollingHours, PeriodLength: ptr(5.0), Unit: usage.UnitPercentage, Used: 21, Total: ptr(100.0), ResetsAt: ptr(fixedNow().Add(time.Hour))},
+			{ID: "weekly", Label: "7 days", PeriodType: usage.PeriodRollingDays, PeriodLength: ptr(7.0), Unit: usage.UnitPercentage, Used: 42, Total: ptr(100.0), ResetsAt: ptr(fixedNow().Add(7 * 24 * time.Hour))},
+			{ID: "bonus", Label: "Bonus pool", PeriodType: usage.PeriodBillingCycle, PeriodLength: nil, Unit: usage.UnitPercentage, Used: 12, Total: nil, ResetsAt: nil},
+		}, Offers: []usage.Offer{{
+			Label: "2x", Factor: 2, UpTo: true, Windows: []string{"five-hour", "weekly"}, Source: usage.OfferProvider,
+			StartsAt: ptr(time.Date(2026, 10, 30, 21, 10, 0, 0, time.UTC)), EndsAt: ptr(time.Date(2026, 11, 3, 16, 0, 0, 0, time.UTC)),
+		}}}},
 		{name: "usage-stale", value: func() usage.Usage {
 			u := sampleUsage()
 			u.Stale = &usage.StaleInfo{Code: usage.CodeUnavailable, Message: "Provider is temporarily unavailable"}
@@ -131,8 +139,8 @@ func TestAllFixturesAreVersionedDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 21 {
-		t.Fatalf("fixture count = %d; want 21", len(files))
+	if len(files) != 22 { // usage-offers (#545) joined the others
+		t.Fatalf("fixture count = %d; want 22", len(files))
 	}
 	// The service's own documents (#248, #284, #326, #339, #435), reproduced by internal/service;
 	// tip-params (#376) is checked by internal/pacing/advice.

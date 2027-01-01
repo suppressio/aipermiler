@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FormatDriftError } from '../services/_shape';
-import type { ClaudeLocalInsights, LocalDailyTokens, QuotaWindow, RawAccountUsage, ToolUsageShare } from '../types/index';
+import type { ClaudeLocalInsights, LocalDailyTokens, Offer, QuotaWindow, RawAccountUsage, ToolUsageShare } from '../types/index';
 
 /** Contract version this client understands (docs/CORE-CLI.md, "Versioning"). */
 export const CORE_SCHEMA_VERSION = 1;
@@ -325,14 +325,44 @@ function parseWindow(value: unknown, index: number): QuotaWindow {
   };
 }
 
+function parseOffer(value: unknown, index: number): Offer {
+  const field = `usage.offers[${String(index)}]`;
+  if (!isRecord(value)) throw new CoreOutputError(`Core document: ${field} must be an object`);
+  const { label, factor, upTo, windows, startsAt, endsAt, source } = value;
+  if (typeof label !== 'string' || label === '') throw new CoreOutputError(`Core document: ${field}.label must be a non-empty string`);
+  if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0) {
+    throw new CoreOutputError(`Core document: ${field}.factor must be a finite number over 0`);
+  }
+  if (typeof upTo !== 'boolean') throw new CoreOutputError(`Core document: ${field}.upTo must be a boolean`);
+  if (!Array.isArray(windows) || windows.length === 0 || !windows.every((w) => typeof w === 'string' && w !== '')) {
+    throw new CoreOutputError(`Core document: ${field}.windows must be a non-empty array of window ids`);
+  }
+  if (source !== 'provider' && source !== 'manual') throw new CoreOutputError(`Core document: ${field}.source must be provider or manual`);
+  return {
+    label,
+    factor,
+    upTo,
+    windows: windows as string[],
+    startsAt: nullableString(startsAt, `${field}.startsAt`),
+    endsAt: nullableString(endsAt, `${field}.endsAt`),
+    source,
+  };
+}
+
 function parseUsage(value: unknown): RawAccountUsage {
   if (!isRecord(value)) throw new CoreOutputError('Core document: usage must be an object');
   if (!Array.isArray(value.quotaWindows)) throw new CoreOutputError('Core document: usage.quotaWindows must be an array');
-  return {
+  const usage: RawAccountUsage = {
     planTier: nullableString(value.planTier, 'usage.planTier'),
     subscriptionRenewsAt: nullableString(value.subscriptionRenewsAt, 'usage.subscriptionRenewsAt'),
     quotaWindows: value.quotaWindows.map((w: unknown, i) => parseWindow(w, i)),
   };
+  // Absent (not []) when the core sends no offers (#545).
+  if (value.offers !== undefined) {
+    if (!Array.isArray(value.offers)) throw new CoreOutputError('Core document: usage.offers must be an array');
+    usage.offers = value.offers.map((o: unknown, i) => parseOffer(o, i));
+  }
+  return usage;
 }
 
 // A client that sees an unknown error code treats it as `unavailable` (docs/CORE-CLI.md).

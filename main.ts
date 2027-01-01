@@ -58,6 +58,7 @@ import {
   mirrorAccounts,
   showUpgradeNotice,
   toServiceDocument,
+  withServiceOffers,
   type ServiceSettingsDocument,
 } from './main/serviceSettings';
 import type { CoreSettingsSaveResult, PanelSession, ServiceAction, ServiceActionResult, ServiceControl, SettingsLoad } from './types/ipc';
@@ -903,10 +904,12 @@ async function saveCoreSettings(rawPatch: unknown): Promise<CoreSettingsSaveResu
   const accounts = enforceSingleSignInAccounts(enforceSingleLocalInsights(accountsToSave(patched, known)));
   let saved: ServiceSettingsDocument;
   try {
-    saved = await throughService(() => settingsService.put(toServiceDocument({
+    // The app does not edit the accounts' manual offers yet (#545): the ones of the
+    // fresh GET above go back with the document, so a save does not lose them.
+    saved = await throughService(() => settingsService.put(withServiceOffers(toServiceDocument({
       accounts, refreshIntervalMinutes, notifications,
       retentionDays: before.settings.retentionDays, notificationThresholdPercent: before.settings.notificationThresholdPercent,
-    })));
+    }), before)));
   } catch (err) {
     // Nothing written: the form shows the message on the field it names.
     if (err instanceof ServiceSettingsInvalidError) return { ok: false, field: fieldOfInvalidSettings(err.path, accounts), message: err.message };
