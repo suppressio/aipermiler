@@ -33,7 +33,7 @@ func TestLaunchdInstall(t *testing.T) {
 		"<key>ProgramArguments</key><array><string>/Applications/AIpermiler Core/aipermiler-core&amp;</string><string>serve</string></array>",
 		"<key>RunAtLoad</key><true/>",
 		"<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>",
-		"<key>StandardErrorPath</key><string>/Users/u/Library/Logs/aipermiler-core.log</string>",
+		"<key>StandardErrorPath</key><string>" + filepath.FromSlash("/Users/u/Library/Logs/aipermiler-core.log") + "</string>",
 	} {
 		if !strings.Contains(string(data), part) {
 			t.Errorf("plist has no %q:\n%s", part, data)
