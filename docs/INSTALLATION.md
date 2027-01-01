@@ -111,6 +111,24 @@ The core goes to `/usr/local/bin/aipermiler-core` and starts when you log in; th
 
 2. The AppImage has its own core and runs the service only while the app is open: Settings → Service → *Start*. It cannot install the service at login, since it runs from a temporary folder: for that, use the `.deb` or the core archive.
 
+### Tray icon on GNOME
+
+GNOME shows tray icons only with the AppIndicator extension. Without it AIpermiler has no icon, so there is no tray menu to open the widget again or to quit. On Debian:
+
+1. Install the extension, then log out and in again:
+
+   ```bash
+   sudo apt install gnome-shell-extension-appindicator
+   ```
+
+2. Turn it on:
+
+   ```bash
+   gnome-extensions enable ubuntu-appindicators@ubuntu.com
+   ```
+
+**Check:** the AIpermiler icon is in the top bar while the app runs.
+
 ### Core alone (a server, no app)
 
 - **Debian, Ubuntu:** `sudo apt install ./aipermiler-core-*.deb`. Installing the complete `.deb` over it replaces it; to go back to the core alone, remove `aipermiler` first.
