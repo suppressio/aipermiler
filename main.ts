@@ -13,6 +13,7 @@ import { normalizeSettings } from './store/normalize';
 import { isPlainRecord } from './store/merge';
 import { applyCompact, createSettingsWindow } from './main/windows';
 import { WidgetWindowManager } from './main/widgetWindow';
+import { requirePanelSession } from './main/panelSession';
 import { createTray } from './main/tray';
 import { accountNoticeKey } from './main/accountNotice';
 import { badgeEntries, pickBadge, resolveLegacyView, sameChoice, trackAutoAccount } from './main/trayBadge';
@@ -59,7 +60,7 @@ import {
   toServiceDocument,
   type ServiceSettingsDocument,
 } from './main/serviceSettings';
-import type { CoreSettingsSaveResult, ServiceAction, ServiceActionResult, ServiceControl, SettingsLoad } from './types/ipc';
+import type { CoreSettingsSaveResult, PanelSession, ServiceAction, ServiceActionResult, ServiceControl, SettingsLoad } from './types/ipc';
 import { handle, listen, sendToRenderer } from './main/ipc';
 import type {
   AccountConfig,
@@ -112,6 +113,8 @@ function liveWidget(): BrowserWindow | null {
 }
 // Last snapshot sent to the widget: the diagnostic report shows how the app read the data.
 let lastSnapshot: UsageSnapshot | null = null;
+// What was on show in the widget when it was closed, for the next open (HYP#138).
+let panelSession: PanelSession | null = null;
 
 // Last main-process errors/warnings, in memory only, for the diagnostic report: an
 // installed app has no visible console (diagnostics/logBuffer.ts).
@@ -1031,6 +1034,8 @@ function registerIpcHandlers(): void {
   // The last snapshot the main process has: a widget (re)created while the app runs
   // pulls it at once instead of staying blank until the next read (HYP#138).
   handle('usage:get', () => lastSnapshot);
+  handle('panel:get', () => panelSession);
+  listen('panel:save', (_event, raw: unknown) => { panelSession = requirePanelSession(raw); });
 
   handle('settings:load', () => loadSettings());
   handle('settings:saveCore', (_event, patch: unknown) => saveCoreSettings(patch));
@@ -1540,10 +1545,8 @@ app.whenReady().then(async () => {
     store,
   });
 
-  // The refresh on first load is already triggered by the renderer itself
-  // (renderer/app.ts calls requestUsageRefresh() on DOMContentLoaded, both at first
-  // start and after a skin change that recreates the window) — a second trigger here
-  // would duplicate the Claude/Copilot API call every time the widget opens.
+  // The first read is requested by the renderer itself (renderer/app.ts, when there is no
+  // snapshot yet): a second trigger here would read every provider twice at startup.
 
   schedulePoll();
   // The cursor poll starts with the window (onWidgetOpen), not here: with no window

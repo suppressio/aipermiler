@@ -8,7 +8,7 @@ import type { TrayViewState, UsageView } from '../types/index';
 
 // Exercise the actual panel selection wiring without a browser or Electron.
 const source = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'app.js'), 'utf8');
-const functions = ['panelView', 'applyView', 'choosePanelView', 'selectAccount', 'selectWindowSnapshot'].map(name => {
+const functions = ['panelView', 'applyView', 'choosePanelView', 'savePanel', 'restorePanel', 'selectAccount', 'selectWindowSnapshot'].map(name => {
   const body = source.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))?.[0];
   assert.ok(body, `${name} must exist in the built renderer`);
   return body;
@@ -19,6 +19,11 @@ const b = { ...a, accountId: 'b' };
 const view = (mode: 'auto' | 'manual', shown: UsageView): TrayViewState => ({
   selection: { view: mode === 'auto' ? { mode } : { mode, ...shown }, critical: true }, shown, entries: [],
 });
+
+const sections = (closed: string[] = []) => {
+  const open = new Map(['tips-section', 'local-insights'].map((id) => [id, { open: !closed.includes(id) }]));
+  return { PANEL_SECTIONS: [...open.keys()], HTMLDetailsElement: Object, byId: (id: string) => open.get(id) };
+};
 
 test('Auto keeps panel browsing local; Manual follows the main view and its fallback', () => {
   const local = { accountId: 'a', windowId: '5h' };
@@ -52,7 +57,7 @@ test('a panel click with the badge Off browses locally and leaves the badge Off'
   const sent: unknown[] = [];
   const state = { view: off, localView: null as UsageView | null, latestSnapshot: { accounts: [a, b] } };
   const context = { state, renderSnapshot: () => undefined, runGuarded: () => undefined,
-    window: { aipermiler: { setView: (choice: unknown) => { sent.push(choice); } } } };
+    window: { aipermiler: { setView: (choice: unknown) => { sent.push(choice); }, savePanel: () => undefined } }, ...sections() };
   const choose = new Script(`${functions}\nchoosePanelView`).runInNewContext(context) as (view: UsageView) => void;
   choose({ accountId: 'b', windowId: '5h' });
   assert.deepEqual(sent, []);
@@ -81,7 +86,7 @@ test('an account without windows opens locally in Manual until the selection cha
   const state = { view: view('manual', { accountId: 'a', windowId: '5h' }), localView: null, localOverride: false,
     latestSnapshot: { accounts: [a, empty] } };
   const context = { state, renderSnapshot: () => undefined, runGuarded: () => undefined,
-    window: { aipermiler: { setView: (choice: unknown) => { sent.push(choice); } } } };
+    window: { aipermiler: { setView: (choice: unknown) => { sent.push(choice); }, savePanel: () => undefined } }, ...sections() };
   const run = (name: string) => new Script(`${functions}\n${name}`).runInNewContext(context) as (arg?: unknown) => unknown;
   run('choosePanelView')({ accountId: 'c', windowId: null });
   assert.deepEqual(sent, []);
@@ -101,4 +106,41 @@ test('an account without windows opens locally in Manual until the selection cha
   run('applyView')(view('manual', { accountId: 'a', windowId: 'weekly' }));
   assert.equal(state.localOverride, false);
   assert.equal((run('selectAccount')(state.latestSnapshot) as { accountId: string }).accountId, 'a');
+});
+
+test('the view and the folded sections survive the window, destroyed on close (HYP#138)', () => {
+  const chosen = { accountId: 'b', windowId: '5h' };
+  const manual = (shown: UsageView) => view('manual', shown);
+  const open = (tray: TrayViewState, dom: ReturnType<typeof sections>) => {
+    const saved: string[] = [];
+    const state = { view: tray, localView: null as UsageView | null, localOverride: false, latestSnapshot: { accounts: [a, b] } };
+    const context = { state, renderSnapshot: () => undefined, ...dom,
+      window: { aipermiler: { savePanel: (session: unknown) => { saved.push(JSON.stringify(session)); } } } };
+    const run = (name: string) => new Script(`${functions}\n${name}`).runInNewContext(context) as (arg?: unknown) => unknown;
+    return { state, dom, run, last: () => JSON.parse(saved.at(-1) ?? 'null') as unknown };
+  };
+  const before = open(manual({ accountId: 'a', windowId: 'weekly' }), sections(['tips-section']));
+  before.run('choosePanelView')(chosen);
+
+  const again = open(manual({ accountId: 'a', windowId: 'weekly' }), sections());
+  again.run('restorePanel')(before.last());
+  assert.deepEqual({ ...(again.run('panelView')() as UsageView) }, chosen);
+  assert.equal(again.dom.byId('tips-section')?.open, false);
+  assert.equal(again.dom.byId('local-insights')?.open, true);
+
+  // The tray selection changed while the widget was closed: it wins, as with a window open.
+  const moved = open(manual({ accountId: 'a', windowId: '5h' }), sections());
+  moved.run('restorePanel')(before.last());
+  assert.deepEqual({ ...(moved.run('panelView')() as UsageView) }, { accountId: 'a', windowId: '5h' });
+
+  const first = open(manual({ accountId: 'a', windowId: '5h' }), sections());
+  first.run('restorePanel')(null);
+  assert.equal(first.state.localView, null);
+});
+
+test('opening the widget asks for a read only when there is no snapshot yet (HYP#138)', () => {
+  const init = /async function init\([^]*?\n\}/.exec(source)?.[0] ?? '';
+  const calls = init.match(/^ *requestRefresh\(\);/gm) ?? [];
+  assert.equal(calls.length, 2, 'the refresh button and the start with no snapshot');
+  assert.match(init, /\} *\n? *else \{\s*requestRefresh\(\);/);
 });
