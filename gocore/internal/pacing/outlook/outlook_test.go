@@ -98,7 +98,7 @@ func TestRedistribute(t *testing.T) {
 		t.Run(tc.ID+" "+tc.Description, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := outlook.Redistribute(tc.Remaining, tc.Units, tc.Total)
+			got, ok := outlook.Redistribute(tc.Remaining, tc.Units, tc.Total, tc.Units)
 			if ok != tc.OK {
 				t.Fatalf("ok = %v; want %v", ok, tc.OK)
 			}

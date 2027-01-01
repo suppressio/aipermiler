@@ -81,7 +81,7 @@ func TestWorkingUnitsFixtures(t *testing.T) {
 			s := schedule(tc.Schedule)
 			s.Worked = tc.Worked
 			if tc.Operation == "between" {
-				got := quotaperiod.WorkingUnitsBetween(instant(t, tc.Start), instant(t, tc.End), loc, s)
+				got := quotaperiod.WorkingUnitsBetween(instant(t, tc.Start), instant(t, tc.End), loc, s, nil)
 				closeTo(t, "W", got, tc.ExpectedBetween)
 				return
 			}
@@ -99,7 +99,7 @@ func TestWorkingUnitsFixtures(t *testing.T) {
 			}
 			p := quotaperiod.Period{Kind: tc.Kind, Start: instant(t, tc.Start), End: instant(t, tc.End)}
 			now := instant(t, tc.Now)
-			got, ok := p.Units(now, loc, s, tc.WorkedHours)
+			got, ok := p.Units(now, loc, s, tc.WorkedHours, nil)
 			if !ok {
 				t.Fatal("day units unexpectedly unavailable")
 			}
@@ -145,7 +145,7 @@ func TestPeriodFixtures(t *testing.T) {
 			if p.Kind != tc.Kind || !p.Start.Equal(instant(t, tc.Start)) || !p.End.Equal(instant(t, tc.End)) {
 				t.Fatalf("period = %+v; want %s [%s, %s)", p, tc.Kind, tc.Start, tc.End)
 			}
-			_, ok := p.Units(now, loc, schedule(""), nil)
+			_, ok := p.Units(now, loc, schedule(""), nil, nil)
 			if ok != tc.DayUnits {
 				t.Errorf("day units available = %v, want %v", ok, tc.DayUnits)
 			}
@@ -250,14 +250,14 @@ func TestDayWithoutMidnight(t *testing.T) {
 
 	workdays := quotaperiod.Schedule{Enabled: true, Days: [7]float64{1, 1, 1, 1, 1, 1, 1}, HoursPerDay: 8}
 	month := quotaperiod.Period{Kind: quotaperiod.BillingCycle, Start: at(9, 1, 0, 0), End: at(10, 1, 0, 0)}
-	units, ok := month.Units(at(9, 6, 12, 0), loc, workdays, nil)
+	units, ok := month.Units(at(9, 6, 12, 0), loc, workdays, nil, nil)
 	if !ok || units.Total != 30 || units.Elapsed != 5 || units.Remaining != 25 {
 		t.Errorf("billing units = %+v, %v; want N 30, E 5, R 25 (D-2.2, D-2.5)", units, ok)
 	}
 
 	// Noon to noon over the day: half of the 5th, the whole 6th, half of the 7th.
 	short := quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: at(9, 5, 12, 0), End: at(9, 7, 12, 0)}
-	if units, ok := short.Units(short.Start, loc, workdays, nil); !ok || math.Abs(units.Total-2) > 1e-9 {
+	if units, ok := short.Units(short.Start, loc, workdays, nil, nil); !ok || math.Abs(units.Total-2) > 1e-9 {
 		t.Errorf("rolling N = %v, %v; want 2 (D-2.2)", units.Total, ok)
 	}
 
@@ -265,7 +265,7 @@ func TestDayWithoutMidnight(t *testing.T) {
 	week := quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: at(9, 3, 12, 0), End: at(9, 10, 12, 0)}
 	for _, p := range []quotaperiod.Period{month, week} {
 		for now := at(9, 5, 0, 0); now.Before(at(9, 8, 0, 0)); now = now.Add(30 * time.Minute) {
-			units, ok := p.Units(now, loc, quotaperiod.Schedule{}, nil)
+			units, ok := p.Units(now, loc, quotaperiod.Schedule{}, nil, nil)
 			if !ok || units.TodayElapsed < 0 || units.TodayElapsed > 1 || math.Abs(units.Elapsed+units.Remaining-units.Total) > 1e-9 {
 				t.Errorf("%s at %v: %+v, %v breaks I-8", p.Kind, now, units, ok)
 			}

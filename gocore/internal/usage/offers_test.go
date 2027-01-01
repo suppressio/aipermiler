@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
 	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
 
@@ -208,7 +209,7 @@ func TestFutureChanges(t *testing.T) {
 	t.Run("provider wins over manual on the same window", func(t *testing.T) {
 		t.Parallel()
 		got := usage.FutureChanges(provider, manual, "w", start)
-		want := []usage.ChangePoint{{At: at(9, 0), Factor: 2}, {At: at(12, 0), Factor: 3}} // at 12:00 the provider offer ended but the manual 3x is still in force
+		want := []quotaperiod.FactorChange{{At: at(9, 0), Factor: 2}, {At: at(12, 0), Factor: 3}} // at 12:00 the provider offer ended but the manual 3x is still in force
 		if len(got) != len(want) {
 			t.Fatalf("changes = %+v, want %+v", got, want)
 		}
@@ -250,7 +251,7 @@ func TestFutureChanges(t *testing.T) {
 			{Label: "3x", Factor: 3, Windows: []string{"w"}, Source: usage.OfferProvider, StartsAt: ptr(at(10, 0)), EndsAt: ptr(at(12, 0))},
 		}
 		got := usage.FutureChanges(offers, nil, "w", start)
-		want := []usage.ChangePoint{{At: at(9, 0), Factor: 2}, {At: at(10, 0), Factor: 3}, {At: at(12, 0), Factor: 1}} // at 11:00 the 2x ends but the 3x is still in force: no change
+		want := []quotaperiod.FactorChange{{At: at(9, 0), Factor: 2}, {At: at(10, 0), Factor: 3}, {At: at(12, 0), Factor: 1}} // at 11:00 the 2x ends but the 3x is still in force: no change
 		if len(got) != len(want) {
 			t.Fatalf("changes = %+v, want %+v", got, want)
 		}

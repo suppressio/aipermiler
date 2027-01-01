@@ -32,7 +32,7 @@ func RecentPace(points []history.DailyPoint, schedule quotaperiod.Schedule, peri
 	var work, units []float64
 	for _, point := range sorted {
 		delta, ok := point.Delta()
-		unit := period.DayUnitInside(point.Day, loc, schedule)
+		unit := period.DayUnitInside(point.Day, loc, schedule, nil) // real units: p_r is work per unit of work time
 		if !point.Day.Before(today) || !ok || unit <= 0 {
 			continue
 		}

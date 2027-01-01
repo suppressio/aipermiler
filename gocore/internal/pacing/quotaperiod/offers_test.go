@@ -28,7 +28,7 @@ func TestTimelineFactorAt(t *testing.T) {
 	t.Run("D-3.36 factor at an instant", func(t *testing.T) {
 		t.Parallel()
 		tl := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(start, 2)}, now,
-			[]quotaperiod.FactorChange{tlChange(offerEnd, 1)})
+			[]quotaperiod.FactorChange{tlChange(offerEnd, 1)}, 2)
 		closeTo(t, "before the first change", tl.FactorAt(start.Add(-time.Hour)), 1)
 		closeTo(t, "at the first change", tl.FactorAt(start), 2)
 		closeTo(t, "between", tl.FactorAt(now), 2)
@@ -39,19 +39,25 @@ func TestTimelineFactorAt(t *testing.T) {
 		t.Parallel()
 		// A recorded entry after now (a future change of an earlier read) is
 		// dropped: the future is recomputed from the offers.
-		tl := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(start, 2), tlChange(offerEnd, 1)}, now, nil)
+		tl := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(start, 2), tlChange(offerEnd, 1)}, now, nil, 2)
 		closeTo(t, "f(now) from the recorded past", tl.FactorAt(now), 2)
 		closeTo(t, "f after now", tl.FactorAt(offerEnd), 2) // not 1: the recorded future entry was dropped
 	})
 	t.Run("I-13 the zero timeline has no change and weight 1", func(t *testing.T) {
 		t.Parallel()
 		var tl quotaperiod.Timeline
-		if !tl.Empty() || tl.Weight(2) != nil {
-			t.Error("the zero timeline must be empty with a nil weight")
+		if !tl.Empty() || tl.Weight(start, end, 1) != nil {
+			t.Error("the zero timeline with f0 = 1 must be empty with a nil weight")
 		}
+		// With f0 = 2 (an unbounded offer in hand, nothing recorded) the weight
+		// is 2, not nil: the plain path would be wrong (D-3.36).
+		if tl.Weight(start, end, 2) == nil {
+			t.Error("the zero timeline with f0 = 2 must have a weight")
+		}
+		closeTo(t, "weight of a day", tl.Weight(start, end, 2)(start, start.Add(24*time.Hour)), 2)
 		closeTo(t, "f", tl.FactorAt(now), 1)
-		closeTo(t, "mean weight", tl.MeanWeight(start, end, 2), 1)
-		closeTo(t, "weighted hours", tl.WeightedHours(now, end, 3), end.Sub(now).Hours())
+		closeTo(t, "mean weight", tl.MeanWeight(start, end, 2), 2)
+		closeTo(t, "weighted hours", tl.WeightedHours(now, end, 3), 3*end.Sub(now).Hours())
 	})
 }
 
@@ -64,8 +70,8 @@ func TestWeightedUnits(t *testing.T) {
 	p, now, _ := scenarioS(t)
 	offerEnd := time.Date(2026, time.October, 23, 0, 0, 0, 0, loc)
 	tl := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(p.Start, 2)}, now,
-		[]quotaperiod.FactorChange{tlChange(offerEnd, 1)})
-	weight := tl.Weight(2)
+		[]quotaperiod.FactorChange{tlChange(offerEnd, 1)}, 2)
+	weight := tl.Weight(p.Start, p.End, 2)
 	if weight == nil {
 		t.Fatal("a timeline with changes must have a weight")
 	}
@@ -89,7 +95,7 @@ func TestWeightedUnits(t *testing.T) {
 		rh := quotaperiod.Period{Kind: quotaperiod.RollingHours,
 			Start: time.Date(2026, time.October, 20, 8, 0, 0, 0, loc), End: time.Date(2026, time.October, 20, 13, 0, 0, 0, loc)}
 		tl5 := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(rh.Start, 2)}, now,
-			[]quotaperiod.FactorChange{tlChange(time.Date(2026, time.October, 20, 11, 0, 0, 0, loc), 1)})
+			[]quotaperiod.FactorChange{tlChange(time.Date(2026, time.October, 20, 11, 0, 0, 0, loc), 1)}, 2)
 		closeTo(t, "weighted hours of the window", tl5.WeightedHours(rh.Start, rh.End, 2), 7)
 		closeTo(t, "weighted hours gone", tl5.WeightedHours(rh.Start, now, 2), 2)
 		closeTo(t, "weighted hours left", tl5.WeightedHours(now, rh.End, 2), 5)
@@ -99,7 +105,7 @@ func TestWeightedUnits(t *testing.T) {
 	})
 	t.Run("D-3.37 OF-1 weighted units", func(t *testing.T) {
 		t.Parallel()
-		got, ok := p.UnitsWeighted(now, loc, schedule(""), worked, weight)
+		got, ok := p.Units(now, loc, schedule(""), worked, weight)
 		if !ok {
 			t.Fatal("no weighted units")
 		}
@@ -121,7 +127,7 @@ func TestWeightedUnits(t *testing.T) {
 		for _, day := range []int{1, 8, 15, 20, 25, 30} {
 			n := time.Date(2026, time.October, day, 10, 0, 0, 0, loc)
 			plain := units(t, p, n, loc, schedule(""), worked)
-			got, ok := p.UnitsWeighted(n, loc, schedule(""), worked, nil)
+			got, ok := p.Units(n, loc, schedule(""), worked, nil)
 			if !ok || got != plain {
 				t.Errorf("day %d: weighted nil = %+v, plain = %+v", day, got, plain)
 			}
@@ -131,11 +137,11 @@ func TestWeightedUnits(t *testing.T) {
 		t.Parallel()
 		dayBefore := time.Date(2026, time.October, 22, 0, 0, 0, 0, loc) // factor 2, u' = 1
 		dayAfter := time.Date(2026, time.October, 26, 0, 0, 0, 0, loc)  // factor 1, u' = 2
-		closeTo(t, "u' before the end", p.DayUnitInsideWeighted(dayBefore, loc, schedule(""), weight), 1)
-		closeTo(t, "u' after the end", p.DayUnitInsideWeighted(dayAfter, loc, schedule(""), weight), 2)
+		closeTo(t, "u' before the end", p.DayUnitInside(dayBefore, loc, schedule(""), weight), 1)
+		closeTo(t, "u' after the end", p.DayUnitInside(dayAfter, loc, schedule(""), weight), 2)
 		// From 10-22: the day itself at w = 1, then the 6 weekdays from the 23rd at w = 2.
-		closeTo(t, "W' from 10-22", p.UnitsFromWeighted(dayBefore, loc, schedule(""), weight), 1+12)
-		closeTo(t, "W from 10-22", p.UnitsFrom(dayBefore, loc, schedule("")), 7)
+		closeTo(t, "W' from 10-22", p.UnitsFrom(dayBefore, loc, schedule(""), weight), 1+12)
+		closeTo(t, "W from 10-22", p.UnitsFrom(dayBefore, loc, schedule(""), nil), 7)
 	})
 	t.Run("D-3.39 autonomy walks the weights (OF-1)", func(t *testing.T) {
 		t.Parallel()
@@ -159,7 +165,7 @@ func TestWeightedUnits(t *testing.T) {
 		rhEnd := time.Date(2026, time.October, 20, 13, 0, 0, 0, loc)
 		offerEnd := time.Date(2026, time.October, 20, 11, 0, 0, 0, loc)
 		tl5 := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(rhStart, 2)}, now,
-			[]quotaperiod.FactorChange{tlChange(offerEnd, 1)})
+			[]quotaperiod.FactorChange{tlChange(offerEnd, 1)}, 2)
 		// target = (100 - 42) / v with v = 2: 29 weighted hours; the walk goes
 		// past the reset at the last weight (w = 2): 1 h + 2 h + 12 h = 15 h.
 		closeTo(t, "autonomy hours", tl5.HoursUntilWeighted(now, rhEnd, 2, 29), 15)
@@ -169,7 +175,7 @@ func TestWeightedUnits(t *testing.T) {
 	})
 	t.Run("I-13 mean weight of a constant factor is exactly 1", func(t *testing.T) {
 		t.Parallel()
-		tl := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(p.Start, 2)}, now, nil)
+		tl := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(p.Start, 2)}, now, nil, 2)
 		for _, day := range []int{2, 9, 16, 20, 27, 30} {
 			d := time.Date(2026, time.October, day, 0, 0, 0, 0, loc)
 			if got := tl.MeanWeight(d, d.Add(24*time.Hour), 2); got != 1 {
@@ -177,7 +183,7 @@ func TestWeightedUnits(t *testing.T) {
 			}
 		}
 		// A change outside the span leaves the weight exactly 1 too.
-		tl2 := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(time.Date(2026, time.September, 1, 0, 0, 0, 0, loc), 3)}, now, nil)
+		tl2 := quotaperiod.NewTimeline([]quotaperiod.FactorChange{tlChange(time.Date(2026, time.September, 1, 0, 0, 0, 0, loc), 3)}, now, nil, 3)
 		if got := tl2.MeanWeight(time.Date(2026, time.October, 20, 0, 0, 0, 0, loc), time.Date(2026, time.October, 21, 0, 0, 0, 0, loc), 3); got != 1 {
 			t.Errorf("mean weight with a change before the span = %.17g, want exactly 1", got)
 		}
@@ -197,8 +203,8 @@ func TestWeightedPathsMatchPlainWithoutOffers(t *testing.T) {
 				n := time.Date(2026, time.October, day, hour, 30, 0, 0, loc)
 				for _, s := range []quotaperiod.Schedule{schedule(""), schedule("disabled"), schedule("half-friday")} {
 					for _, w := range []*float64{nil, hours(0.5), hours(3), hours(12)} {
-						plain, ok1 := period.Units(n, loc, s, w)
-						got, ok2 := period.UnitsWeighted(n, loc, s, w, nil)
+						plain, ok1 := period.Units(n, loc, s, w, nil)
+						got, ok2 := period.Units(n, loc, s, w, nil)
 						if ok1 != ok2 || got != plain {
 							t.Fatalf("%s %s: weighted nil = %+v (%v), plain = %+v (%v)", name, n, got, ok2, plain, ok1)
 						}

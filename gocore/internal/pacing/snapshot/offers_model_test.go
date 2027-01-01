@@ -27,8 +27,8 @@ func offer2x(startsAt, endsAt *time.Time) []usage.Offer {
 	return []usage.Offer{{Label: "2x", Factor: 2, Windows: []string{"monthly"}, Source: usage.OfferProvider, StartsAt: startsAt, EndsAt: endsAt}}
 }
 
-func offerOn(window string, factor float64, startsAt, endsAt *time.Time) []usage.Offer {
-	return []usage.Offer{{Label: "promo", Factor: factor, Windows: []string{window}, Source: usage.OfferProvider, StartsAt: startsAt, EndsAt: endsAt}}
+func offerOn(window string, startsAt, endsAt *time.Time) []usage.Offer {
+	return []usage.Offer{{Label: "promo", Factor: 2, Windows: []string{window}, Source: usage.OfferProvider, StartsAt: startsAt, EndsAt: endsAt}}
 }
 
 func chg(at time.Time, factor float64) quotaperiod.FactorChange {
@@ -44,12 +44,12 @@ func reading(at time.Time, used, factor float64) history.Reading {
 }
 
 // weekdayPoints builds the daily points of the working days of October 2026
-// before the given day, each with the given delta (and work = factor × delta
-// when factor is not 1), ending at endUsed.
-func weekdayPoints(t *testing.T, loc *time.Location, before time.Time, delta, work float64, endUsed float64) []history.DailyPoint {
+// before the given day, each with delta 4 pp (and the given work), ending at
+// used 52.
+func weekdayPoints(t *testing.T, loc *time.Location, before time.Time, work float64) []history.DailyPoint {
 	t.Helper()
 	var points []history.DailyPoint
-	used := endUsed
+	used := 52.0
 	for d := before; d.After(time.Date(2026, time.October, 1, 0, 0, 0, 0, loc).Add(-24 * time.Hour)); d = d.Add(-24 * time.Hour) {
 		day := startOfDay(d, loc)
 		if day.Weekday() == time.Saturday || day.Weekday() == time.Sunday {
@@ -58,12 +58,12 @@ func weekdayPoints(t *testing.T, loc *time.Location, before time.Time, delta, wo
 		if day.Before(time.Date(2026, time.October, 1, 0, 0, 0, 0, loc)) {
 			continue
 		}
-		p := history.DailyPoint{Day: day, Used: used, DayStartUsed: used - delta}
+		p := history.DailyPoint{Day: day, Used: used, DayStartUsed: used - 4}
 		if work != 0 {
 			p.Work = ptr(work)
 		}
 		points = append([]history.DailyPoint{p}, points...)
-		used -= delta
+		used -= 4
 	}
 	return points
 }
@@ -75,7 +75,7 @@ func ofOne(t *testing.T, x float64, offers []usage.Offer, factorChanges []quotap
 	now := at(t, time.October, 20, 10, 0)
 	in := scenario(t, now, x)
 	loc := rome(t)
-	points := weekdayPoints(t, loc, now, 4, 8, 52)
+	points := weekdayPoints(t, loc, now, 8)
 	points = append(points, history.DailyPoint{Day: startOfDay(now, loc), Used: x, DayStartUsed: 52, Work: ptr(2 * (x - 52))})
 	in.History["monthly"] = history.State{
 		DailyUsage:    points,
@@ -104,9 +104,9 @@ func TestOfferEndsBeforeReset(t *testing.T) {
 		exact(t, "E", w.Units.Elapsed, 13.375)
 		exact(t, "R", w.Units.Remaining, 8.625)
 		// The formulas use the weighted ones (D-3.39).
-		exact(t, "q", w.Redistribution.PerUnit, 44.0/15)
+		exact(t, "q", w.Redistribution.PerUnit, 44.0/15) // rem / U', U' = 15
 		exact(t, "s", w.Redistribution.EvenShare, 25.0/7)
-		exact(t, "U'", w.Redistribution.Units, 15)
+		exact(t, "U shown", w.Redistribution.Units, 9) // the real U: a number of working units (#546 review)
 		exact(t, "B", w.TodayBudget, 48.0/15)
 		exact(t, "C", w.Ceiling, 44.0/117)
 		exact(t, "T", w.Target, 44.0/117)
@@ -259,7 +259,7 @@ func TestOfferEndsDuringToday(t *testing.T) {
 
 	buildAt := func(now time.Time, x float64) snapshot.WindowSnapshot {
 		in := scenario(t, now, x)
-		points := weekdayPoints(t, loc, now, 4, 8, 52)
+		points := weekdayPoints(t, loc, now, 8)
 		points = append(points, history.DailyPoint{Day: startOfDay(now, loc), Used: x, DayStartUsed: 60, Work: ptr(2 * (x - 60))})
 		in.History["monthly"] = history.State{
 			DailyUsage:    points,
@@ -273,15 +273,26 @@ func TestOfferEndsDuringToday(t *testing.T) {
 	t.Run("OF-3 at 10:00 (f0 = 2)", func(t *testing.T) {
 		t.Parallel()
 		w := buildAt(at(t, time.October, 20, 10, 0), 62)
-		exact(t, "u'(today)", slotOn(t, w, startOfDay(at(t, time.October, 20, 0, 0), loc)).DayUnit, 17.0/12)
-		exact(t, "U'", w.Redistribution.Units, 209.0/12)
+		slot := slotOn(t, w, startOfDay(at(t, time.October, 20, 0, 0), loc))
+		// DayUnit is the real unit of the day; FullShare carries the weight, so
+		// FullShare x DayUnit = s x u'(today) with u'(today) = 17/12 (D-3.23).
+		exact(t, "dayUnit", slot.DayUnit, 1)
+		nPrime := 1705.0 / 56 // E' = 107/8, R' = 239/14
+		exact(t, "fullShare", slot.FullShare, 100.0/nPrime*17.0/12)
+		exact(t, "fullShare x dayUnit = s x u'(today)", slot.FullShare*slot.DayUnit, 100.0/nPrime*17.0/12)
+		exact(t, "q", w.Redistribution.PerUnit, 38*12.0/209) // rem / U', U' = 209/12
+		exact(t, "U shown", w.Redistribution.Units, 9)       // the real U
 		exact(t, "B", w.TodayBudget, 40*17.0/209)
 	})
 	t.Run("OF-3 at 15:00 (f0 = 1)", func(t *testing.T) {
 		t.Parallel()
 		w := buildAt(at(t, time.October, 20, 15, 0), 64)
-		exact(t, "u'(today)", slotOn(t, w, startOfDay(at(t, time.October, 20, 0, 0), loc)).DayUnit, 17.0/24)
-		exact(t, "U'", w.Redistribution.Units, 209.0/24)
+		slot := slotOn(t, w, startOfDay(at(t, time.October, 20, 0, 0), loc))
+		exact(t, "dayUnit", slot.DayUnit, 1)
+		nPrime := 451.0 / 30                                        // E' = 13/2 + 8/15 = 211/30, R' = 8
+		exact(t, "fullShare", slot.FullShare, 100.0/nPrime*17.0/24) // u'(today) = 17/24
+		exact(t, "q", w.Redistribution.PerUnit, 36*24.0/209)        // U' = 209/24
+		exact(t, "U shown", w.Redistribution.Units, 9)
 		exact(t, "B", w.TodayBudget, 40*17.0/209) // the same budget as at 10:00
 	})
 }
@@ -317,7 +328,7 @@ func TestOfferOnRollingDays(t *testing.T) {
 
 	t.Run("OF-4 with the offer", func(t *testing.T) {
 		t.Parallel()
-		in := buildWith(offerOn("weekly", 2, &windowStart, &offerEnd), []quotaperiod.FactorChange{chg(windowStart, 2), chg(offerEnd, 1)}, true)
+		in := buildWith(offerOn("weekly", &windowStart, &offerEnd), []quotaperiod.FactorChange{chg(windowStart, 2), chg(offerEnd, 1)}, true)
 		w := build(t, in)
 		// The real units are the T-15 ones.
 		exact(t, "N", w.Units.Total, 7)
@@ -368,7 +379,7 @@ func TestOfferOnRollingHours(t *testing.T) {
 
 	t.Run("OF-5 with the offer", func(t *testing.T) {
 		t.Parallel()
-		w := buildWith(offerOn("five_hour", 2, &start, &offerEnd), []quotaperiod.FactorChange{chg(start, 2), chg(offerEnd, 1)}, true)
+		w := buildWith(offerOn("five_hour", &start, &offerEnd), []quotaperiod.FactorChange{chg(start, 2), chg(offerEnd, 1)}, true)
 		if w.Hourly == nil {
 			t.Fatal("no hourly outlook")
 		}
@@ -516,7 +527,7 @@ func TestStaleReadRecomputesTheFutureFromTheOffers(t *testing.T) {
 	in.Response.Fresh = false
 	in.Response.FetchedAt = at(t, time.October, 20, 9, 0)
 	in.Response.Offers = offer2x(nil, &offerEnd)
-	points := weekdayPoints(t, loc, now, 4, 8, 52)
+	points := weekdayPoints(t, loc, now, 8)
 	points = append(points, history.DailyPoint{Day: startOfDay(now, loc), Used: 55, DayStartUsed: 52, Work: ptr(6.0)})
 	in.History["monthly"] = history.State{
 		DailyUsage:    points,
@@ -525,8 +536,10 @@ func TestStaleReadRecomputesTheFutureFromTheOffers(t *testing.T) {
 	}
 	res := snapshot.Build(in)
 	w := res.Account.Windows[0]
-	// The days after 10-23 count w = 2: U' = 1 + 2 + 12 = 15, as on a fresh read.
-	exact(t, "U'", w.Redistribution.Units, 15)
+	// The days after 10-23 count w = 2: U' = 1 + 2 + 12 = 15, as on a fresh read;
+	// q uses it, while Units shows the real U = 9.
+	exact(t, "q", w.Redistribution.PerUnit, 45.0/15)
+	exact(t, "U shown", w.Redistribution.Units, 9)
 	if !reflect.DeepEqual(res.History, in.History) {
 		t.Error("OF-10: the stale read was recorded")
 	}
@@ -599,7 +612,8 @@ func TestOfferMakesUnderuseAppear(t *testing.T) {
 
 // I-16: with constant work per working unit, a random schedule and a random
 // offer, the projection from any moment of the period equals the real final
-// percentage of the window.
+// percentage of the window. The scheduled case stays aligned to days: one read
+// at 18:00 per day, only the reads up to now recorded, now at 10:00.
 func TestOfferPropertyProjectionEqualsFinalPercentage(t *testing.T) {
 	t.Parallel()
 	loc := rome(t)
@@ -632,29 +646,28 @@ func TestOfferPropertyProjectionEqualsFinalPercentage(t *testing.T) {
 				offers = []usage.Offer{{Label: "promo", Factor: factor, Windows: []string{"monthly"}, Source: usage.OfferProvider, StartsAt: &s, EndsAt: &e}}
 			}
 			factorAt := func(at time.Time) float64 { return usage.FactorAt(offers, nil, "monthly", at) }
-			// Simulate one fresh read per day at 18:00 with constant work per unit.
 			rate := 2.0 + rng.Float64()*3
-			state := history.State{}
-			usedByDay := map[int]float64{}
-			used := 0.0
+			// The real final percentage of the window: constant work per unit.
+			final := 0.0
 			for d := 1; d <= 31; d++ {
+				day := time.Date(2026, time.October, d, 18, 0, 0, 0, loc)
+				final += rate * schedule.DayUnit(day, loc) / factorAt(day)
+			}
+			// Record only the reads up to now: one per day at 18:00 before today.
+			nowDay := 5 + rng.Intn(24)
+			now := time.Date(2026, time.October, nowDay, 10, 0, 0, 0, loc)
+			state := history.State{}
+			used := 0.0
+			for d := 1; d < nowDay; d++ {
 				day := time.Date(2026, time.October, d, 18, 0, 0, 0, loc)
 				f := factorAt(day)
 				used += rate * schedule.DayUnit(day, loc) / f
-				usedByDay[d] = used
-				var future []quotaperiod.FactorChange
-				for _, c := range usage.FutureChanges(offers, nil, "monthly", day) {
-					future = append(future, quotaperiod.FactorChange{At: c.At, Factor: c.Factor})
-				}
-				state = history.Record(state, history.Sample{At: day, Used: used, Fresh: true, Factor: f, Future: future}, day,
+				state = history.Record(state, history.Sample{At: day, Used: used, Fresh: true, Factor: f, Future: usage.FutureChanges(offers, nil, "monthly", day)}, day,
 					history.NewSettings(loc, 90, periodStart, state.DailyUsage, day))
 			}
-			final := used
-			nowDay := 2 + rng.Intn(28)
-			now := time.Date(2026, time.October, nowDay, 10, 0, 0, 0, loc)
 			in := snapshot.Input{
 				History:  map[string]history.State{"monthly": state},
-				Response: snapshot.Response{Windows: []snapshot.Window{billingS(t, usedByDay[nowDay-1])}, Offers: offers, FetchedAt: now, Fresh: true},
+				Response: snapshot.Response{Windows: []snapshot.Window{billingS(t, used)}, Offers: offers, FetchedAt: now, Fresh: true},
 				Settings: snapshot.Settings{Location: loc, Schedule: schedule, ChartDays: 7, TipDraw: 0.5},
 				Now:      now,
 			}
@@ -664,6 +677,111 @@ func TestOfferPropertyProjectionEqualsFinalPercentage(t *testing.T) {
 			}
 			if math.Abs(w.Summary.Projection-final) > 1e-6 {
 				t.Errorf("I-16: projection = %.9f, real final percentage = %.9f (offers %+v)", w.Summary.Projection, final, offers)
+			}
+		})
+	}
+}
+
+// I-16 (schedule disabled): work is uniform in time, so with offers at any
+// minute and now at any minute, the projection from any moment of the period
+// equals the real final percentage exactly — on a billing cycle and on a
+// rolling 7-day window, with two offers in the period. The reads stay one per
+// day at 12:00 (plus one at now), so the recent pace over the last 3 days is
+// exact too.
+func TestOfferPropertyUniformWorkAnyMinute(t *testing.T) {
+	t.Parallel()
+	loc := rome(t)
+	for seed := int64(1); seed <= 16; seed++ {
+		seed := seed
+		t.Run(fmt.Sprintf("I-16 uniform seed %d", seed), func(t *testing.T) {
+			t.Parallel()
+			rng := rand.New(rand.NewSource(1000 + seed))
+			// September 2026 has no daylight saving change: every day is 24 h.
+			billing := rng.Intn(2) == 0
+			var period quotaperiod.Period
+			id := "monthly"
+			if billing {
+				period = quotaperiod.Period{Kind: quotaperiod.BillingCycle,
+					Start: time.Date(2026, time.September, 1, 0, 0, 0, 0, loc), End: time.Date(2026, time.October, 1, 0, 0, 0, 0, loc)}
+			} else {
+				id = "weekly"
+				end := time.Date(2026, time.September, 8+rng.Intn(15), rng.Intn(24), rng.Intn(60), 0, 0, loc)
+				period = quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: end.Add(-7 * 24 * time.Hour), End: end}
+			}
+			// Two offers with bounds at any minute around the period.
+			var offers []usage.Offer
+			for i := 0; i < 2; i++ {
+				if rng.Intn(4) == 0 {
+					continue
+				}
+				factor := []float64{2, 3}[rng.Intn(2)]
+				s := period.Start.Add(time.Duration(rng.Intn(40*24*60))*time.Minute - 12*time.Hour)
+				e := s.Add(time.Duration(1+rng.Intn(30*24*60)) * time.Minute)
+				offers = append(offers, usage.Offer{Label: "promo", Factor: factor, Windows: []string{id}, Source: usage.OfferProvider, StartsAt: &s, EndsAt: &e})
+			}
+			factorAt := func(at time.Time) float64 { return usage.FactorAt(offers, nil, id, at) }
+			rate := 1.0 + rng.Float64()*3 // pp per hour of work
+			// Now at any minute, at least 4 days into the period (so the last 3
+			// completed days are full days).
+			span := int(period.End.Sub(period.Start) / time.Minute)
+			now := period.Start.Add(time.Duration((4*24*60 + rng.Intn(span-5*24*60)) * int(time.Minute)))
+			// Each read adds rate x dt / f(read) of used; the model's work for
+			// it is rate x dt exactly.
+			state := history.State{}
+			used := 0.0
+			cursor := period.Start
+			record := func(t time.Time) {
+				f := factorAt(t)
+				used += rate * t.Sub(cursor).Hours() / f
+				state = history.Record(state, history.Sample{At: t, Used: used, Fresh: true, Factor: f, Future: usage.FutureChanges(offers, nil, id, t)}, t,
+					history.NewSettings(loc, 90, period.Start, state.DailyUsage, t))
+				cursor = t
+			}
+			// Reads every 24 h from the window start (plus one at now): each
+			// covers exactly 24 h, so the recent pace over the last 3 days is
+			// exact, and nothing before the first read is unaccounted.
+			for t := period.Start; t.Before(now); t = t.Add(24 * time.Hour) {
+				record(t)
+			}
+			if now.After(cursor) {
+				record(now)
+			}
+			x := used
+			// The real final percentage: the exact integral of rate / f over
+			// (now, end], piecewise constant on the offer bounds.
+			final := x
+			for c := now; c.Before(period.End); {
+				next := period.End
+				for _, o := range offers {
+					for _, bound := range []time.Time{*o.StartsAt, *o.EndsAt} {
+						if bound.After(c) && bound.Before(next) {
+							next = bound
+						}
+					}
+				}
+				final += rate * next.Sub(c).Hours() / factorAt(c)
+				c = next
+			}
+			window := snapshot.Window{ID: id, Unit: pace.Percentage, Used: x, ResetsAt: period.End}
+			if billing {
+				window.Kind = quotaperiod.BillingCycle
+				window.Length = 1
+			} else {
+				window.Kind = quotaperiod.RollingDays
+				window.Length = 7
+			}
+			in := snapshot.Input{
+				History:  map[string]history.State{id: state},
+				Response: snapshot.Response{Windows: []snapshot.Window{window}, Offers: offers, FetchedAt: now, Fresh: true},
+				Settings: snapshot.Settings{Location: loc, Schedule: quotaperiod.Schedule{Enabled: false, HoursPerDay: 8}, ChartDays: 7, TipDraw: 0.5},
+				Now:      now,
+			}
+			w := build(t, in)
+			if w.Summary == nil || !w.Summary.HasPace {
+				t.Fatalf("no pace: %+v", w.Summary)
+			}
+			if math.Abs(w.Summary.Projection-final) > 1e-6 {
+				t.Errorf("I-16 uniform: projection = %.9f, real final = %.9f (billing %v, offers %+v, now %v)", w.Summary.Projection, final, billing, offers, now)
 			}
 		})
 	}

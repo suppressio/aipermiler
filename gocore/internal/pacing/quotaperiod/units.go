@@ -36,14 +36,10 @@ func (s Schedule) DayUnit(day time.Time, loc *time.Location) float64 {
 }
 
 // WorkingUnitsBetween sums whole local days in [start, end), truncating both
-// bounds to local midnight. This is W for billing cycles (D-2.2).
-func WorkingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule) float64 {
-	return workingUnitsBetween(start, end, loc, schedule, nil)
-}
-
-// WorkingUnitsBetweenWeighted is W with each day weighted by its mean weight
-// over the day (D-3.37); a nil weight is the plain W, bit-identical (I-13).
-func WorkingUnitsBetweenWeighted(start, end time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
+// bounds to local midnight. This is W for billing cycles (D-2.2); with an offer
+// timeline it is W' (D-3.37), each day weighted by its mean weight over the
+// day. A nil weight is the plain W, bit-identical (I-13).
+func WorkingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
 	return workingUnitsBetween(start, end, loc, schedule, weight)
 }
 
@@ -71,14 +67,10 @@ func applyWeight(weight WeightFunc, a, b time.Time, units float64) float64 {
 // window, Wᵣ(max(start, day), min(end, day + 1)) (D-2.2), so the day the window
 // started weighs the hours after the start, the day it resets the hours before
 // the reset (#329), and a day outside it 0 (HYP#78). Otherwise the whole day's
-// unit.
-func (p Period) DayUnitInside(day time.Time, loc *time.Location, schedule Schedule) float64 {
-	return p.dayUnitInside(day, loc, schedule, nil)
-}
-
-// DayUnitInsideWeighted is u'(day) (D-3.37): the day's unit times the mean weight
-// over its calendar part inside the window; a nil weight is the plain one (I-13).
-func (p Period) DayUnitInsideWeighted(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
+// unit. With an offer timeline it is u'(day) (D-3.37), the unit times the mean
+// weight over the day's part inside the window; a nil weight is the plain one,
+// bit-identical (I-13).
+func (p Period) DayUnitInside(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
 	return p.dayUnitInside(day, loc, schedule, weight)
 }
 
@@ -103,13 +95,9 @@ func (p Period) dayUnitInside(day time.Time, loc *time.Location, schedule Schedu
 // UnitsFrom is the working units from the start of a local day to the reset:
 // on a rolling-days window with a known start Wᵣ(max(start, day), end), the
 // part of each day inside the window (D-2.2, #329); otherwise whole local days,
-// W(day, end). Zero without a reset or past it.
-func (p Period) UnitsFrom(day time.Time, loc *time.Location, schedule Schedule) float64 {
-	return p.unitsFrom(day, loc, schedule, nil)
-}
-
-// UnitsFromWeighted is W'(day, end) (D-3.37); a nil weight is the plain one (I-13).
-func (p Period) UnitsFromWeighted(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
+// W(day, end). Zero without a reset or past it. With an offer timeline it is
+// W'(day, end) (D-3.37); a nil weight is the plain one, bit-identical (I-13).
+func (p Period) UnitsFrom(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
 	return p.unitsFrom(day, loc, schedule, weight)
 }
 
@@ -141,17 +129,10 @@ type WorkingUnits struct {
 // Units returns day-based units, or false for rolling hours or missing bounds.
 // workedHours is today's observed activity span, nil when no activity was seen;
 // rolling days ignore it and use weighted real overlap instead (D-2.3..D-2.6).
-func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) (WorkingUnits, bool) {
-	return p.units(now, loc, schedule, workedHours, nil)
-}
-
-// UnitsWeighted returns the weighted units N', E', R', U', e', H' (D-3.37); a
-// nil weight is the plain Units, bit-identical (I-13).
-func (p Period) UnitsWeighted(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64, weight WeightFunc) (WorkingUnits, bool) {
-	return p.units(now, loc, schedule, workedHours, weight)
-}
-
-func (p Period) units(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64, weight WeightFunc) (WorkingUnits, bool) {
+// With an offer timeline weight is not nil and the result is the weighted
+// N', E', R', U', e', H' (D-3.37); a nil weight is the plain units, bit-identical
+// (I-13).
+func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64, weight WeightFunc) (WorkingUnits, bool) {
 	if (p.Kind != BillingCycle && p.Kind != RollingDays) || p.Start.IsZero() || p.End.IsZero() {
 		return WorkingUnits{}, false
 	}
@@ -172,20 +153,55 @@ func (p Period) units(now time.Time, loc *time.Location, schedule Schedule, work
 	case !current.Before(p.End):
 		result.Elapsed = result.Total
 	default:
-		if p.Kind == RollingDays {
+		switch {
+		case weight == nil && p.Kind == RollingDays:
+			// The plain path, unchanged: R = U − e and N the walk over the window.
 			dayStart := today
 			if p.Start.After(dayStart) {
 				dayStart = p.Start
 			}
 			result.FromToday = between(dayStart, p.End)
-			result.TodayElapsed = p.rollingTodayElapsed(now, loc, schedule, workedHours, weight)
+			result.TodayElapsed = p.rollingTodayElapsed(now, loc, schedule, workedHours)
 			result.Elapsed = between(p.Start, dayStart) + result.TodayElapsed
 			result.Remaining = result.FromToday - result.TodayElapsed
-		} else {
-			result.TodayElapsed = todayElapsed(now, loc, schedule, workedHours, weight)
+		case weight == nil:
+			result.TodayElapsed = todayElapsed(now, loc, schedule, workedHours)
 			result.FromToday = between(today, p.End)
 			result.Elapsed = between(p.Start, today) + result.TodayElapsed
 			result.Remaining = result.FromToday - result.TodayElapsed
+		case p.Kind == RollingDays:
+			dayStart := today
+			if p.Start.After(dayStart) {
+				dayStart = p.Start
+			}
+			dayEnd := AddDays(today, 1, loc)
+			if p.End.Before(dayEnd) {
+				dayEnd = p.End
+			}
+			e := p.rollingTodayElapsed(now, loc, schedule, workedHours)
+			uToday := rollingUnitsBetween(dayStart, dayEnd, loc, schedule, nil)
+			after := between(AddDays(today, 1, loc), p.End)
+			result.TodayElapsed = e * weight(dayStart, now)
+			result.Elapsed = between(p.Start, dayStart) + result.TodayElapsed
+			// The rest of today stands for [now, end of today's part inside the
+			// window) at its mean weight (D-3.37); U' and u'(today) keep the
+			// mean over the whole of today, and N' = E' + R' (I-15).
+			result.Remaining = (uToday-e)*weight(now, dayEnd) + after
+			result.FromToday = uToday*weight(dayStart, dayEnd) + after
+			result.Total = result.Elapsed + result.Remaining
+		default:
+			dayEnd := AddDays(today, 1, loc)
+			if p.End.Before(dayEnd) {
+				dayEnd = p.End
+			}
+			e := todayElapsed(now, loc, schedule, workedHours)
+			uToday := schedule.DayUnit(today, loc)
+			after := between(dayEnd, p.End)
+			result.TodayElapsed = e * weight(today, now)
+			result.Elapsed = between(p.Start, today) + result.TodayElapsed
+			result.Remaining = (uToday-e)*weight(now, dayEnd) + after
+			result.FromToday = uToday*weight(today, dayEnd) + after
+			result.Total = result.Elapsed + result.Remaining
 		}
 	}
 	result.RemainingHours = result.Remaining * schedule.HoursPerDay
@@ -209,10 +225,10 @@ func (p Period) UnitsToReset(now time.Time, loc *time.Location, schedule Schedul
 	if !today.Before(p.End) {
 		return 0, true
 	}
-	return WorkingUnitsBetween(today, p.End, loc, schedule) - todayElapsed(now, loc, schedule, workedHours, nil), true
+	return WorkingUnitsBetween(today, p.End, loc, schedule, nil) - todayElapsed(now, loc, schedule, workedHours), true
 }
 
-func todayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64, weight WeightFunc) float64 {
+func todayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) float64 {
 	var elapsed float64
 	if !schedule.Enabled {
 		// The fraction of the local day, whose length is 23 or 25 hours when
@@ -227,17 +243,15 @@ func todayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHo
 			elapsed = min(unit, max(2, *workedHours)/schedule.HoursPerDay)
 		}
 	}
-	// e' uses the mean weight over [day start, now] (D-3.37).
-	return applyWeight(weight, DayStart(now, loc), now, elapsed)
+	return elapsed
 }
 
 // rollingTodayElapsed is e for a rolling-days window (D-2.3): today's part
 // inside the window worked so far, clipped to the window start and its end.
 // Schedule disabled: the calendar fraction elapsed. Enabled: the activity span
 // with the 2 h floor, 0 while no activity was seen, capped at today's part of
-// the window. The weighted form e' multiplies it by the mean weight over
-// [window-clipped day start, now] (D-3.37).
-func (p Period) rollingTodayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64, weight WeightFunc) float64 {
+// the window.
+func (p Period) rollingTodayElapsed(now time.Time, loc *time.Location, schedule Schedule, workedHours *float64) float64 {
 	dayStart := DayStart(now, loc)
 	if p.Start.After(dayStart) {
 		dayStart = p.Start
@@ -256,7 +270,7 @@ func (p Period) rollingTodayElapsed(now time.Time, loc *time.Location, schedule 
 			elapsed = min(rollingUnitsBetween(dayStart, dayEnd, loc, schedule, nil), max(2, *workedHours)/schedule.HoursPerDay)
 		}
 	}
-	return applyWeight(weight, dayStart, now, elapsed)
+	return elapsed
 }
 
 // rollingRemaining is R for a rolling-days window from now: what is left of
@@ -266,7 +280,7 @@ func (p Period) rollingRemaining(now time.Time, loc *time.Location, schedule Sch
 	if p.Start.After(dayStart) {
 		dayStart = p.Start
 	}
-	return rollingUnitsBetween(dayStart, p.End, loc, schedule, nil) - p.rollingTodayElapsed(now, loc, schedule, workedHours, nil)
+	return rollingUnitsBetween(dayStart, p.End, loc, schedule, nil) - p.rollingTodayElapsed(now, loc, schedule, workedHours)
 }
 
 func rollingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
@@ -316,10 +330,10 @@ func (p Period) RunOutDay(now time.Time, loc *time.Location, schedule Schedule, 
 			}
 			sum += rollingUnitsBetween(from, to, loc, schedule, nil)
 			if day.Equal(today) {
-				sum -= p.rollingTodayElapsed(now, loc, schedule, workedHours, nil)
+				sum -= p.rollingTodayElapsed(now, loc, schedule, workedHours)
 			}
 		case day.Equal(today):
-			sum += schedule.DayUnit(day, loc) - todayElapsed(now, loc, schedule, workedHours, nil)
+			sum += schedule.DayUnit(day, loc) - todayElapsed(now, loc, schedule, workedHours)
 		default:
 			sum += schedule.DayUnit(day, loc)
 		}

@@ -77,14 +77,53 @@ func TestRecordFactorChanges(t *testing.T) {
 	t.Run("pruned by the daily retention, keeping the last entry before the cutoff", func(t *testing.T) {
 		t.Parallel()
 		state := history.State{}
+		state = record(state, day(time.September, 5, 10, 0), 10, 2, change(day(time.September, 10, 0, 0), 3))
+		state = record(state, day(time.September, 20, 10, 0), 20, 3)
+		state = record(state, day(time.October, 20, 10, 0), 30, 1)
+		got := changesOf(state)
+		// Retention 30 days from 10-20: the cutoff is 09-21; the 09-05 start entry is
+		// dropped but the last entry before the cutoff (09-10 00:00, factor 3) is
+		// kept, and the 10-20 read at factor 1 adds its own entry.
+		if len(got) != 2 || !got[0].At.Equal(day(time.September, 10, 0, 0)) || got[0].Factor != 3 ||
+			!got[1].At.Equal(day(time.October, 20, 10, 0)) || got[1].Factor != 1 {
+			t.Errorf("factorChanges = %+v, want the last entry before the cutoff plus the read's", got)
+		}
+	})
+	t.Run("OF-14 D-3.40 all offers older than the retention: back to no field", func(t *testing.T) {
+		t.Parallel()
+		state := history.State{}
 		state = record(state, day(time.September, 5, 10, 0), 10, 2, change(day(time.September, 10, 0, 0), 1))
 		state = record(state, day(time.September, 20, 10, 0), 20, 1)
 		state = record(state, day(time.October, 20, 10, 0), 30, 1)
 		got := changesOf(state)
-		// Retention 30 days from 10-20: the cutoff is 09-21; the 09-10 end entry is
-		// dropped but the last entry before the cutoff (09-10 00:00) is kept.
-		if len(got) != 1 || !got[0].At.Equal(day(time.September, 10, 0, 0)) || got[0].Factor != 1 {
-			t.Errorf("factorChanges = %+v, want only the last entry before the cutoff", got)
+		// The only kept entry is the last one before the cutoff and its factor is 1:
+		// it says what "before the first entry" already says, so it is dropped.
+		if got != nil {
+			t.Errorf("factorChanges = %+v, want nil", got)
+		}
+	})
+	t.Run("OF-14 D-3.40 an unannounced end replaces nothing: all four changes kept", func(t *testing.T) {
+		t.Parallel()
+		state := history.State{}
+		state = record(state, day(time.October, 5, 18, 0), 40, 1) // daily point exists: entries at the reads
+		state = record(state, day(time.October, 6, 10, 0), 42, 2)
+		state = record(state, day(time.October, 15, 10, 0), 50, 1) // the offer ended unannounced
+		state = record(state, day(time.October, 18, 10, 0), 55, 3) // a second offer
+		state = record(state, day(time.October, 22, 10, 0), 60, 1)
+		got := changesOf(state)
+		want := []quotaperiod.FactorChange{
+			change(day(time.October, 6, 10, 0), 2),
+			change(day(time.October, 15, 10, 0), 1),
+			change(day(time.October, 18, 10, 0), 3),
+			change(day(time.October, 22, 10, 0), 1),
+		}
+		if len(got) != len(want) {
+			t.Fatalf("factorChanges = %+v, want %+v", got, want)
+		}
+		for i := range want {
+			if !got[i].At.Equal(want[i].At) || got[i].Factor != want[i].Factor {
+				t.Fatalf("factorChanges = %+v, want %+v", got, want)
+			}
 		}
 	})
 	t.Run("D-3.40 no offer: no entries, byte-identical state", func(t *testing.T) {
