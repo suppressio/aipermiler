@@ -86,14 +86,14 @@
          detail (offers-slot), the rows are built by settings.ts from the account's
          manual offers; the provider's own offers are listed read-only. -->
     <template id="tpl-offers">
-      <details class="account-offers" open>
+      <details class="account-offers">
         <summary>
           <span class="account-schedule-title" data-i18n="settings.offers.title">Offers</span>
         </summary>
-        <p class="hint" data-i18n="settings.offers.hint"></p>
+        <p class="hint" data-i18n="settings.offers.hint">A quota offer multiplies the quota of the windows it covers: with 2× the same work moves the percentage half as fast, so the daily budget is lower while it lasts. Offers the provider announces are listed read-only; for one it announces but does not expose, enter it here by hand.</p>
         <div data-role="offers-provider"></div>
         <div data-role="offers-list"></div>
-        <p class="hint" data-role="offers-need-read" data-i18n="settings.offers.needRead" hidden></p>
+        <p class="hint" data-role="offers-need-read" data-i18n="settings.offers.needRead" hidden>The windows of this account appear here once it has been read at least once.</p>
         <div class="field-row connect-row">
           <button type="button" class="btn-secondary" data-action="offer-add" data-i18n="settings.offers.add">Add an offer</button>
         </div>
@@ -112,7 +112,6 @@
           <label><span data-i18n="settings.offers.factor">Factor</span>
             <input type="number" data-offer-field="factor" min="0" max="100" step="0.5" />
           </label>
-          <label><input type="checkbox" data-offer-field="upTo" /> <span data-i18n="settings.offers.upTo">“up to”</span></label>
           <button type="button" class="btn-secondary btn-small" data-action="offer-remove" data-i18n="settings.offers.remove">Remove</button>
         </div>
         <div class="offer-windows" data-role="offer-windows"></div>

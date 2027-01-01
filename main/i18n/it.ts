@@ -18,6 +18,8 @@ export const it: Record<MainMessageKey, string> = {
   'windows.codex-5h': 'Limite 5 ore',
   'windows.codex-7d': 'Limite settimanale',
   'windows.codex-30d': 'Limite 30 giorni',
+  'windows.codexHours': 'Limite {n} ore',
+  'windows.codexDays': 'Limite {n} giorni',
   'windows.glm-5h': 'Crediti 5 ore',
   'windows.glm-7d': 'Crediti settimanali',
   // Mistral (#523): ogni id di finestra che il core può emettere, merged e member inclusi.

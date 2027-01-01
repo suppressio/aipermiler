@@ -19,6 +19,8 @@ export const en = {
   'windows.codex-5h': '5-hour limit',
   'windows.codex-7d': 'Weekly limit',
   'windows.codex-30d': '30-day limit',
+  'windows.codexHours': '{n}-hour limit',
+  'windows.codexDays': '{n}-day limit',
   'windows.glm-5h': '5-hour credits',
   'windows.glm-7d': 'Weekly credits',
   // Mistral (#523): every window id the core can emit, merged and member included.

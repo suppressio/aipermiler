@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { AccountConfig, CopilotAccountSettings } from '../types/index';
-import { defaultAccountFor } from '../store/migrate';
+import { defaultAccountFor, normalizeAccounts } from '../store/migrate';
 import { ServiceUnusableError } from './serviceClient';
 import {
   ServiceSettingsInvalidError,
@@ -31,7 +31,6 @@ import {
   settlesUpgradeNotice,
   mayCopyCoreGlobals,
   toServiceAccount,
-  pruneEndedOffers,
   toServiceDocument,
   withConnectionFields,
 } from './serviceSettings';
@@ -178,25 +177,23 @@ test('the Settings document round trip with offers added, changed and removed (#
   assert.equal(back3.accounts.find((a) => a.id === 'claude')?.offers, undefined);
 });
 
-test('pruneEndedOffers drops only the offers that ended more than the retention ago (#548)', () => {
-  const now = new Date('2026-11-04T15:00:00Z');
-  const accounts = accountsFromService(parseSettingsDocument(SETTINGS), []);
-  const codex = accounts.find((a) => a.id === 'codex');
-  assert.ok(codex);
-  codex.offers = [
-    { label: 'recent end', factor: 2, upTo: false, windows: ['codex-7d'], startsAt: null, endsAt: '2026-11-01T00:00:00Z', source: 'manual' }, // 3 days ago: kept
-    { label: 'old end', factor: 2, upTo: false, windows: ['codex-7d'], startsAt: null, endsAt: '2026-07-01T00:00:00Z', source: 'manual' }, // 126 days ago: dropped
-    { label: 'no end', factor: 3, upTo: true, windows: ['codex-7d'], startsAt: null, endsAt: null, source: 'manual' }, // kept
-    { label: 'future end', factor: 2, upTo: false, windows: ['codex-7d'], startsAt: null, endsAt: '2026-12-01T00:00:00Z', source: 'manual' }, // kept
-  ];
-  const pruned = pruneEndedOffers(accounts, 90, now);
-  const got = pruned.find((a) => a.id === 'codex');
-  assert.deepEqual(got?.offers.map((o) => o.label), ['recent end', 'no end', 'future end']);
-  // The original draft is untouched, and the other accounts keep their offers as they are.
-  assert.equal(codex.offers.length, 4);
-  // Retention 0: every ended offer goes.
-  const pruned0 = pruneEndedOffers(accounts, 0, now);
-  assert.deepEqual(pruned0.find((a) => a.id === 'codex')?.offers.map((o) => o.label), ['no end', 'future end']);
+// An emptied factor input is a real number in the draft (NaN, not a null cast to
+// number): it serializes to null, which the core reads as 0 and refuses, and the
+// field error lands on that row's factor input (#548 review).
+test('an empty offer factor comes back as a field error on that row (#548)', () => {
+  const raw = [{
+    id: 'codex-1', provider: 'codex', label: 'Codex',
+    offers: [{ label: 'Empty factor', factor: null, upTo: false, windows: ['codex-5h'], startsAt: null, endsAt: null, source: 'manual' }],
+  }];
+  const accounts = normalizeAccounts(raw);
+  const offer = at(accounts, 0).offers[0];
+  assert.ok(offer !== undefined);
+  assert.equal(typeof offer.factor, 'number'); // honest type: no `as number` lie
+  assert.ok(Number.isNaN(offer.factor));
+  // What a save sends: NaN serializes to null, the core reads it as 0 and refuses.
+  assert.ok(JSON.stringify(accounts).includes('"factor":null'));
+  const sent = accounts.map((a) => ({ id: a.id }));
+  assert.deepEqual(fieldOfInvalidSettings('accounts[0].offers[0].factor', sent), { accountId: 'codex-1', path: 'offers.0.factor' });
 });
 
 test("the service's answer parser is not stricter than the core: a 60-character label with accents and emoji parses (#545)", () => {

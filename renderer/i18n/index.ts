@@ -109,6 +109,17 @@ export function formatDate(value: Date | string): string {
   return new Date(value).toLocaleDateString(intlLocale());
 }
 
+/**
+ * Short date: "4 Jan", with the year only when it is not the current one
+ * ("4 Jan 2027"). For lines where a full date would wrap.
+ */
+export function formatDateShort(value: Date | string, now: Date): string {
+  const date = new Date(value);
+  const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+  if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric';
+  return new Intl.DateTimeFormat(intlLocale(), options).format(date);
+}
+
 export function formatTime(value: Date | string): string {
   return new Date(value).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
 }

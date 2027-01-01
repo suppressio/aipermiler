@@ -56,7 +56,6 @@ import {
   settlesUpgradeNotice,
   keepNoRenewalDay,
   mirrorAccounts,
-  pruneEndedOffers,
   showUpgradeNotice,
   toServiceDocument,
   type ServiceSettingsDocument,
@@ -904,11 +903,8 @@ async function saveCoreSettings(rawPatch: unknown): Promise<CoreSettingsSaveResu
   const accounts = enforceSingleSignInAccounts(enforceSingleLocalInsights(accountsToSave(patched, known)));
   let saved: ServiceSettingsDocument;
   try {
-    // Offers that ended more than the history's retention ago are dropped here (#548):
-    // the pacing of the days they covered still reads them until then (D-3.40).
-    const pruned = pruneEndedOffers(accounts, before.settings.retentionDays, new Date());
     saved = await throughService(() => settingsService.put(toServiceDocument({
-      accounts: pruned, refreshIntervalMinutes, notifications,
+      accounts, refreshIntervalMinutes, notifications,
       retentionDays: before.settings.retentionDays, notificationThresholdPercent: before.settings.notificationThresholdPercent,
     })));
   } catch (err) {
