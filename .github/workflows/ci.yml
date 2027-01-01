@@ -92,7 +92,7 @@ jobs:
           done
 
       - name: golangci-lint (includes the import rules)
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15
           working-directory: gocore
