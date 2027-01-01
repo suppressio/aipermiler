@@ -34,6 +34,8 @@ export class WidgetWindowManager {
   open(): BrowserWindow {
     const existing = this.get();
     if (existing) {
+      // show() alone leaves a minimized window in the taskbar.
+      if (existing.isMinimized()) existing.restore();
       existing.show();
       existing.focus();
       return existing;
@@ -69,9 +71,10 @@ export class WidgetWindowManager {
     win.destroy();
   }
 
-  /** Tray click / tray menu entry: open when closed, close (destroy) when open. */
+  /** Tray click / tray menu entry: open when closed or minimized, close (destroy) when open. */
   toggle(): void {
-    if (this.get()) this.close();
+    const win = this.get();
+    if (win && !win.isMinimized()) this.close();
     else this.open();
   }
 }

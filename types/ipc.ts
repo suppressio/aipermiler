@@ -105,6 +105,8 @@ export interface IpcInvokeChannels {
   // The last snapshot the main process holds, or null before the first read: a widget
   // (re)created while the app runs pulls it so it is never blank (HYP#138).
   'usage:get': { args: []; result: UsageSnapshot | null };
+  // What the user had chosen in the widget before closing it, or null (HYP#138).
+  'panel:get': { args: []; result: PanelSession | null };
   'settings:set': { args: [patch: Partial<AppSettings>]; result: AppSettings };
   // Settings window (#337): accounts and core settings read from and written to the service.
   'settings:load': { args: []; result: SettingsLoad };
@@ -146,9 +148,21 @@ export interface IpcInvokeChannels {
   'app:openGuide': { args: []; result: NoResult };
 }
 
+/**
+ * The widget's own state, kept by the main process (memory only) while the window is
+ * closed, because closing destroys it (HYP#138): the account and window on show, the
+ * tray selection they were chosen under, and the ids of the sections folded.
+ */
+export interface PanelSession {
+  view: { accountId: string; windowId: string | null } | null;
+  selection: string;
+  closedSections: string[];
+}
+
 /** renderer → main, fire and forget (`ipcRenderer.send` / `ipcMain.on`): arguments. */
 export interface IpcSendChannels {
   'usage:refreshRequest': [];
+  'panel:save': [session: PanelSession];
   'window:openSettings': [];
   'window:minimize': [];
   'window:close': [];
@@ -169,6 +183,8 @@ export interface AipermilerBridge {
   onViewUpdate(callback: (state: TrayViewState) => void): () => void;
   getSettings(): Promise<AppSettings>;
   getUsage(): Promise<UsageSnapshot | null>;
+  getPanel(): Promise<PanelSession | null>;
+  savePanel(session: PanelSession): void;
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   loadSettings(): Promise<SettingsLoad>;
   saveCoreSettings(patch: CoreSettingsPatch): Promise<CoreSettingsSaveResult>;

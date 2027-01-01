@@ -19,7 +19,10 @@ class FakeWindow extends EventEmitter {
   destroyed = false;
   shown = 0;
   focused = 0;
+  minimized = false;
   isDestroyed(): boolean { return this.destroyed; }
+  isMinimized(): boolean { return this.minimized; }
+  restore(): void { this.minimized = false; }
   show(): void { this.shown += 1; }
   focus(): void { this.focused += 1; }
   destroy(): void { this.destroyed = true; this.emit('closed'); }
@@ -138,4 +141,15 @@ test('a skin rebuild while closed just opens a new window with the stored settin
   assert.equal(h.created.length, 2);
   assert.equal(h.created[1], win);
   assert.equal(h.manager.get(), win);
+});
+
+test('a minimized widget is restored by every open and by the tray, never destroyed', () => {
+  const h = harness();
+  const win = h.manager.open();
+  for (const act of [() => { h.manager.open(); }, () => { h.manager.toggle(); }]) {
+    win.minimized = true;
+    act();
+    assert.equal(win.minimized, false);
+    assert.equal(h.manager.get(), win);
+  }
 });

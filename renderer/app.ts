@@ -14,7 +14,7 @@ import type {
   UsageView,
   TrayViewState,
 } from '../types/index';
-import type { AipermilerBridge } from '../types/ipc';
+import type { AipermilerBridge, PanelSession } from '../types/ipc';
 import { windowLabel } from './windowLabel.js';
 import { accountStatusLabel } from './accountStatus.js';
 import { byId } from './dom.js';
@@ -699,7 +699,31 @@ function applyView(updated: TrayViewState): void {
 function choosePanelView(view: PanelView): void {
   state.localView = view;
   state.localOverride = state.view?.selection.view.mode === 'manual';
+  savePanel();
   if (state.latestSnapshot) renderSnapshot(state.latestSnapshot);
+}
+
+// Closing the widget destroys its window (HYP#138): what the user chose in it is handed to
+// the main process at every change and taken back when the window is created again.
+const PANEL_SECTIONS = ['tips-section', 'local-insights'];
+
+function savePanel(): void {
+  window.aipermiler.savePanel({
+    view: state.localView,
+    selection: JSON.stringify(state.view?.selection.view),
+    closedSections: PANEL_SECTIONS.filter((id) => !byId(id, HTMLDetailsElement).open),
+  });
+}
+
+function restorePanel(session: PanelSession | null): void {
+  if (!session) return;
+  state.localView = session.view;
+  // In Manual a panel click holds only until the tray selection changes (applyView).
+  state.localOverride = session.view !== null && state.view?.selection.view.mode === 'manual'
+    && session.selection === JSON.stringify(state.view.selection.view);
+  for (const id of session.closedSections) {
+    if (PANEL_SECTIONS.includes(id)) byId(id, HTMLDetailsElement).open = false;
+  }
 }
 
 function selectAccount(snapshot: UsageSnapshot): AccountSnapshot | undefined {
@@ -1057,14 +1081,18 @@ async function init(): Promise<void> {
     try { renderSnapshot(snapshot); }
     finally { syncMotion(); }
   });
+  restorePanel(await window.aipermiler.getPanel());
+  for (const id of PANEL_SECTIONS) byId(id, HTMLDetailsElement).addEventListener('toggle', savePanel);
   // The snapshot the main process already holds: a widget recreated while the app runs
-  // (close destroys the window, HYP#138) shows it at once, without waiting for the
-  // refresh requested just below.
+  // (close destroys the window, HYP#138) shows it at once. It is at most one poll old, so
+  // only a start with no snapshot asks for a read: opening the widget never costs one.
   const lastSnapshot = await window.aipermiler.getUsage();
   if (lastSnapshot) {
     state.latestSnapshot = lastSnapshot;
     renderSnapshot(lastSnapshot);
     syncMotion();
+  } else {
+    requestRefresh();
   }
   // Applies Settings changes live while the widget is open (accent color, always
   // on top from Settings/tray, language) — see preload.ts/main.ts, settings:update.
@@ -1081,7 +1109,6 @@ async function init(): Promise<void> {
       updateCompactButton(document.body.classList.contains('compact'));
     }
   });
-  requestRefresh();
 }
 
 // An error at startup or on a button must not leave the widget silent: it is

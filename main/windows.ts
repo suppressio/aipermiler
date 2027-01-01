@@ -59,13 +59,12 @@ function writeBounds(win: BrowserWindow, store: SettingsStore): void {
   store.set('ui.bounds', boundsToPersist(live, store.get('ui').bounds, store.get('ui').compact));
 }
 
-/** Writes the window bounds now, cancelling a pending debounced write. */
+/** Writes the bounds of a move or resize still waiting for its debounce; nothing to write otherwise. */
 export function flushMainWindowBounds(win: BrowserWindow, store: SettingsStore): void {
   const timer = pendingBounds.get(win);
-  if (timer) {
-    clearTimeout(timer);
-    pendingBounds.delete(win);
-  }
+  if (!timer) return;
+  clearTimeout(timer);
+  pendingBounds.delete(win);
   writeBounds(win, store);
 }
 
