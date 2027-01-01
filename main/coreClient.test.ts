@@ -42,7 +42,7 @@ test('every shared fixture is read by this client (none left untested)', () => {
     'error-unavailable-reason.json', 'error-unavailable.json', 'error-usage.json',
     'insights-claude.json', 'insights-empty.json', 'login-authorize.json', 'raw.json',
     'service-result.json', 'service-status.json',
-    'usage-claude.json', 'usage-count-window.json', 'usage-ok.json', 'usage-stale.json', 'version.json',
+    'usage-claude.json', 'usage-count-window.json', 'usage-offers.json', 'usage-ok.json', 'usage-stale.json', 'version.json',
   ]);
   // service-status and service-result (#371) are read by main/serviceControl.ts (#372,
   // serviceControl.test.ts).
@@ -87,6 +87,73 @@ test('usage-count-window: billing-cycle count window and renewal date', () => {
   assert.equal(usage.planTier, null);
   assert.equal(usage.subscriptionRenewsAt, '2026-11-30T21:10:00Z');
   assert.deepEqual(usage.quotaWindows.map((w) => [w.id, w.periodType, w.periodLength, w.unit, w.used, w.total]), [['credits', 'billing-cycle', 1, 'count', 250, 1000]]);
+});
+
+test('usage-offers: an offer and a window of unknown period (#545)', () => {
+  const { usage } = parseUsageRun(runOf('usage-offers', 0), 'fake');
+  assert.equal(usage.planTier, 'plus');
+  assert.deepEqual(usage.quotaWindows.map((w) => [w.id, w.periodType, w.periodLength, w.used, w.total, w.resetsAt]), [
+    ['five-hour', 'rolling-hours', 5, 21, 100, '2026-10-31T22:10:00Z'],
+    ['weekly', 'rolling-days', 7, 42, 100, '2026-11-07T21:10:00Z'],
+    // An unknown window is a normal window that declares billing-cycle with a
+    // null periodLength: shown, never paced (the idiom budget.hasPacing reads).
+    ['bonus', 'billing-cycle', null, 12, null, null],
+  ]);
+  assert.deepEqual(usage.offers, [{
+    label: '2x',
+    factor: 2,
+    upTo: true,
+    windows: ['five-hour', 'weekly'],
+    startsAt: '2026-10-30T21:10:00Z',
+    endsAt: '2026-11-03T16:00:00Z',
+    source: 'provider',
+  }]);
+});
+
+test('usage-ok has no offers key at all (#545)', () => {
+  const { usage } = parseUsageRun(runOf('usage-ok', 0), 'fake');
+  assert.equal('offers' in usage, false);
+});
+
+test('a malformed offer is a CoreOutputError naming its field (#545)', () => {
+  const cases: Array<[string, unknown, string]> = [
+    ['label', '', 'usage.offers[0].label'],
+    ['factor', 0, 'usage.offers[0].factor'],
+    ['factor', Number.NaN, 'usage.offers[0].factor'],
+    ['factor', '2', 'usage.offers[0].factor'],
+    ['upTo', 'yes', 'usage.offers[0].upTo'],
+    ['windows', [], 'usage.offers[0].windows'],
+    ['windows', [''], 'usage.offers[0].windows'],
+    ['startsAt', 5, 'usage.offers[0].startsAt'],
+    ['source', 'hand', 'usage.offers[0].source'],
+  ];
+  for (const [field, value, want] of cases) {
+    const broken = JSON.parse(fixture('usage-offers')) as { usage: { offers: Array<Record<string, unknown>> } };
+    const first = broken.usage.offers[0];
+    assert.ok(first);
+    first[field] = value;
+    const stdout = `${JSON.stringify(broken)}\n`;
+    assert.throws(() => parseUsageRun({ exitCode: 0, stdout }, 'fake'), (err: unknown) => {
+      return err instanceof CoreOutputError && err.message.includes(want);
+    }, `${field}=${String(value)}`);
+  }
+  const notArray = JSON.parse(fixture('usage-offers')) as { usage: Record<string, unknown> };
+  notArray.usage.offers = 5;
+  assert.throws(() => parseUsageRun({ exitCode: 0, stdout: `${JSON.stringify(notArray)}\n` }, 'fake'), (err: unknown) => {
+    return err instanceof CoreOutputError && err.message.includes('usage.offers must be an array');
+  });
+});
+
+test('a window with an unknown periodType (or null) is refused', () => {
+  for (const periodType of ['monthly', null]) {
+    const doc = JSON.parse(fixture('usage-ok')) as { usage: { quotaWindows: Array<Record<string, unknown>> } };
+    const firstWindow = doc.usage.quotaWindows[0];
+    assert.ok(firstWindow);
+    firstWindow.periodType = periodType;
+    assert.throws(() => parseUsageRun({ exitCode: 0, stdout: `${JSON.stringify(doc)}\n` }, 'fake'), (err: unknown) => {
+      return err instanceof CoreOutputError && err.message.includes('usage.quotaWindows[0].periodType');
+    }, String(periodType));
+  }
 });
 
 test('usage-stale: exit 0 with the stale mark and its reason', () => {

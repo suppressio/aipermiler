@@ -36,6 +36,8 @@ Questo va confermato esplicitamente perché cambia l'interfaccia `fetchUsage()` 
     total: number | null,                    // null se il servizio non espone un totale (caso Claude)
     resetsAt: Date,
   }>,
+  offers: Array<{ label: string, factor: number, upTo: boolean, windows: string[],
+                  startsAt: Date | null, endsAt: Date | null, source: 'provider' | 'manual' }>,  // #545, omitted when empty
   dailyHistory: Array<{ date: string, perWindow: Record<string, number> }>,
 }
 ```

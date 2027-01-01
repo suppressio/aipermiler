@@ -265,3 +265,31 @@ func TestNilLog(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A read with offers logs them on its read line, and a window of unknown
+// period logs "kind":null; without offers the line is unchanged (#545).
+func TestReadLineWithOffers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	log := pacinglog.New(dir, "0.7.3", cet)
+	starts := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	ends := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	values := usage.Usage{QuotaWindows: []usage.QuotaWindow{
+		{ID: "weekly", Label: "Secret window", PeriodType: usage.PeriodRollingDays, PeriodLength: ptr(7.0),
+			Unit: usage.UnitPercentage, Used: 29, Total: ptr(100.0), ResetsAt: ptr(time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC))},
+		{ID: "bonus", Label: "Secret bonus", PeriodType: usage.PeriodBillingCycle, Unit: usage.UnitPercentage, Used: 4},
+	}, Offers: []usage.Offer{{
+		Label: "2x", Factor: 2, UpTo: true, Windows: []string{"weekly"}, Source: usage.OfferProvider, StartsAt: &starts, EndsAt: &ends,
+	}}}
+	if err := log.Read(at(12, 27, 10), state(), "copilot-1", values); err != nil {
+		t.Fatal(err)
+	}
+	got := lines(t, dir, "2026-12")
+	want := []string{
+		`{"type":"settings","at":"2026-12-27T10:00:00+01:00","core":"0.7.3","notifications":"all","accounts":[{"id":"copilot-1","provider":"copilot","enabled":true,"renewalDay":5,"schedule":{"enabled":true,"days":[0,1,1,1,1,1,0],"hoursPerDay":8},"localInsights":false}]}`,
+		`{"type":"read","at":"2026-12-27T10:00:00+01:00","account":"copilot-1","subscriptionRenewsAt":null,"windows":[{"id":"weekly","kind":"rolling-days","length":7,"unit":"percentage","used":29,"total":100,"resetsAt":"2026-12-30T21:00:00Z"},{"id":"bonus","kind":"billing-cycle","length":null,"unit":"percentage","used":4,"total":null,"resetsAt":null}],"offers":[{"label":"2x","factor":2,"upTo":true,"windows":["weekly"],"startsAt":"2026-12-20T00:00:00Z","endsAt":"2026-12-31T00:00:00Z","source":"provider"}]}`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

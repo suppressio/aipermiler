@@ -12,7 +12,7 @@
 // and the partitions. The UI-only sections (`ui`, `updates`, `diagnostics`) never reach
 // the service.
 
-import type { AccountConfig, DayStatus, NotificationLevel, ProviderId, WorkScheduleDays } from '../types/index';
+import type { AccountConfig, DayStatus, NotificationLevel, Offer, ProviderId, WorkScheduleDays } from '../types/index';
 import type { CoreSettingsFieldError } from '../types/ipc';
 import { defaultAccountFor, normalizeAccounts } from '../store/migrate';
 import { DEFAULT_GITHUB_HOST } from '../services/githubHost';
@@ -40,6 +40,9 @@ export interface ServiceAccount {
   binaryPath?: string;
   localInsights?: boolean;
   authMethod?: 'pat' | 'oauth';
+  // The account's manual offers (#545), omitted when there are none; the app
+  // does not edit them yet, but a save must not lose them.
+  offers?: Offer[];
 }
 
 const NOTIFICATION_LEVELS: readonly NotificationLevel[] = ['off', 'excess', 'all'];
@@ -294,6 +297,21 @@ export function accountsToSave(patch: readonly AccountConfig[], known: readonly 
   return out;
 }
 
+/**
+ * A document to save with the manual offers of the accounts the service already has
+ * (`known`, from the fresh GET of the same save): the app does not edit offers yet
+ * (#545), so without this a save would drop them.
+ */
+export function withServiceOffers(doc: ServiceSettingsDocument, known: ServiceSettingsDocument): ServiceSettingsDocument {
+  return {
+    ...doc,
+    accounts: doc.accounts.map((a) => {
+      const knownAccount = known.accounts.find((k) => k.id === a.id);
+      return knownAccount?.offers !== undefined ? { ...a, offers: knownAccount.offers } : a;
+    }),
+  };
+}
+
 // --- parsing -----------------------------------------------------------------------------
 
 function parseAccount(raw: unknown): ServiceAccount | null {
@@ -317,7 +335,34 @@ function parseAccount(raw: unknown): ServiceAccount | null {
   if (typeof raw.binaryPath === 'string' && raw.binaryPath !== '') out.binaryPath = raw.binaryPath;
   if (raw.localInsights === true) out.localInsights = true;
   if (raw.authMethod === 'pat' || raw.authMethod === 'oauth') out.authMethod = raw.authMethod;
+  if (raw.offers !== undefined) {
+    if (!Array.isArray(raw.offers)) return null;
+    const offers: Offer[] = [];
+    for (const rawOffer of raw.offers) {
+      const offer = parseOffer(rawOffer);
+      if (offer === null) return null;
+      offers.push(offer);
+    }
+    out.offers = offers;
+  }
   return out;
+}
+
+// One offer of a settings account. Type checks only (#545 review): the core is the
+// validator (label length in characters, factor maximum, window ids, dates), and a
+// stricter client would refuse a whole document the core accepts. null when the
+// shapes are wrong.
+function parseOffer(raw: unknown): Offer | null {
+  if (!isRecord(raw)) return null;
+  const { label, factor, upTo, windows, startsAt, endsAt, source } = raw;
+  if (typeof label !== 'string') return null;
+  if (!isNumber(factor) || factor <= 0) return null;
+  if (typeof upTo !== 'boolean') return null;
+  if (!Array.isArray(windows) || !windows.every((w) => typeof w === 'string')) return null;
+  if (startsAt !== null && typeof startsAt !== 'string') return null;
+  if (endsAt !== null && typeof endsAt !== 'string') return null;
+  if (source !== 'provider' && source !== 'manual') return null;
+  return { label, factor, upTo, windows, startsAt, endsAt, source };
 }
 
 /** `GET`/`PUT /api/v1/settings` answer → document; anything else is a malformed service. */

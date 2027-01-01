@@ -33,6 +33,7 @@ import {
   toServiceAccount,
   toServiceDocument,
   withConnectionFields,
+  withServiceOffers,
 } from './serviceSettings';
 import { at } from '../tests/support/at';
 
@@ -57,7 +58,107 @@ test('the service fixture maps to app accounts and back to the same document', (
     notificationThresholdPercent: doc.settings.notificationThresholdPercent,
     retentionDays: doc.settings.retentionDays,
   });
-  assert.deepEqual(back, JSON.parse(SETTINGS));
+  // The app does not edit the manual offers yet (#545): a save keeps the ones of
+  // the fresh GET.
+  assert.deepEqual(withServiceOffers(back, doc), JSON.parse(SETTINGS));
+  // Without them the document would lose the offers.
+  assert.notDeepEqual(back, JSON.parse(SETTINGS));
+});
+
+test("the fixture's manual offers are parsed and validated (#545)", () => {
+  const doc = parseSettingsDocument(SETTINGS);
+  const codex = doc.accounts.find((a) => a.id === 'codex');
+  assert.deepEqual(codex?.offers, [{
+    label: 'Weekend 2x',
+    factor: 2,
+    upTo: false,
+    windows: ['codex-7d'],
+    startsAt: '2026-10-31T00:00:00Z',
+    endsAt: '2026-11-30T00:00:00Z',
+    source: 'manual',
+  }]);
+  // Type-level malformations only: value rules (label length, factor maximum,
+  // window ids, dates) belong to the core, a stricter client would refuse a
+  // document the core accepts (#545 review).
+  const malformed: unknown[] = [
+    5,
+    [5],
+    [{ ...validOffer(), label: 5 }],
+    [{ ...validOffer(), factor: 0 }],
+    [{ ...validOffer(), factor: 'x' }],
+    [{ ...validOffer(), factor: Number.NaN }],
+    [{ ...validOffer(), windows: 'w' }],
+    [{ ...validOffer(), windows: [5] }],
+    [{ ...validOffer(), startsAt: 5 }],
+    [{ ...validOffer(), endsAt: 5 }],
+    [{ ...validOffer(), upTo: 'yes' }],
+    [{ ...validOffer(), source: 'other' }],
+  ];
+  for (const offers of malformed) {
+    const doc = JSON.parse(SETTINGS) as { accounts: Array<Record<string, unknown>> };
+    const codex = doc.accounts[3];
+    assert.ok(codex);
+    codex.offers = offers;
+    assert.throws(() => parseSettingsDocument(JSON.stringify(doc)), ServiceUnusableError, JSON.stringify(offers));
+  }
+  // Value-level shapes the core accepts parse here too.
+  const lenient: unknown[] = [
+    [{ ...validOffer(), factor: 101 }],
+    [{ ...validOffer(), label: '  ' }],
+    [{ ...validOffer(), label: 'x'.repeat(61) }],
+    [{ ...validOffer(), windows: [] }],
+    [{ ...validOffer(), windows: [''] }],
+  ];
+  for (const offers of lenient) {
+    const doc = JSON.parse(SETTINGS) as { accounts: Array<Record<string, unknown>> };
+    const codex = doc.accounts[3];
+    assert.ok(codex);
+    codex.offers = offers;
+    assert.doesNotThrow(() => parseSettingsDocument(JSON.stringify(doc)), JSON.stringify(offers));
+  }
+});
+
+function validOffer(): Record<string, unknown> {
+  return {
+    label: '2x', factor: 2, upTo: true, windows: ['w'],
+    startsAt: '2026-10-31T00:00:00Z', endsAt: '2026-11-30T00:00:00Z', source: 'manual',
+  };
+}
+
+test('withServiceOffers keeps the offers of the accounts the service has, adds none (#545)', () => {
+  const known = parseSettingsDocument(SETTINGS);
+  const doc = parseSettingsDocument(SETTINGS);
+  for (const a of doc.accounts) delete a.offers;
+  const saved = withServiceOffers(doc, known);
+  assert.deepEqual(saved, JSON.parse(SETTINGS));
+  // An account the service does not know gets no offers.
+  const extra = parseSettingsDocument(SETTINGS);
+  const first = extra.accounts[0];
+  assert.ok(first);
+  extra.accounts.push({ ...first, id: 'new' });
+  const savedExtra = withServiceOffers(extra, known);
+  const added = savedExtra.accounts[4];
+  assert.ok(added);
+  assert.equal(added.offers, undefined);
+});
+
+test("the service's answer parser is not stricter than the core: a 60-character label with accents and emoji parses (#545)", () => {
+  const label = 'à'.repeat(20) + '🎉'.repeat(20) + 'x'.repeat(20); // 60 runes, 120 UTF-16 units, 140 bytes
+  assert.equal(Array.from(label).length, 60);
+  const doc = JSON.parse(SETTINGS) as { accounts: Array<Record<string, unknown>> };
+  const codex = doc.accounts[3];
+  assert.ok(codex);
+  const offers = codex.offers as Array<Record<string, unknown>>;
+  assert.ok(offers[0]);
+  offers[0].label = label;
+  const parsed = parseSettingsDocument(JSON.stringify(doc));
+  assert.equal(parsed.accounts[3]?.offers?.[0]?.label, label);
+});
+
+test('an offers path of a validation error maps to no form field yet (#545)', () => {
+  const sent = [{ id: 'a' }];
+  assert.equal(fieldOfInvalidSettings('accounts[0].offers[0].factor', sent), null);
+  assert.equal(fieldOfInvalidSettings('accounts[0].offers', sent), null);
 });
 
 test('service fields become the app fields: days Sunday first, renewal day 0 as none, Copilot and Claude fields', () => {

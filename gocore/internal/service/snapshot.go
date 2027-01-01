@@ -89,8 +89,9 @@ func (s snapshotAPI) snapshot(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	local, firstSession := s.localInsights(r.Context(), account, chartDays, now)
 	result := snapshot.Build(snapshot.Input{
-		History:  account.History,
-		Response: response(u, lg.UpdatedAt),
+		History:      account.History,
+		Response:     response(u, lg.UpdatedAt),
+		ManualOffers: account.Offers,
 		Settings: snapshot.Settings{
 			Location:      s.location,
 			Schedule:      quotaperiod.Schedule{Enabled: account.Schedule.Enabled, Days: account.Schedule.Days, HoursPerDay: account.Schedule.HoursPerDay},
@@ -185,6 +186,7 @@ func response(u usage.Usage, fetchedAt time.Time) snapshot.Response {
 		}
 		out.Windows = append(out.Windows, w)
 	}
+	out.Offers = u.Offers
 	return out
 }
 

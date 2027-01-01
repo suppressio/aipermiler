@@ -21,6 +21,7 @@ import (
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/outlook"
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/pace"
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
+	"github.com/suppressio/aipermiler/gocore/internal/usage"
 )
 
 // Window is one quota window of the provider response (contract v1).
@@ -40,6 +41,8 @@ type Window struct {
 // Response is a provider read of one account.
 type Response struct {
 	Windows []Window
+	// Offers are the provider's offers of this read (#545).
+	Offers []usage.Offer
 	// SubscriptionRenewsAt is zero when the provider does not report it.
 	SubscriptionRenewsAt time.Time
 	// FetchedAt is when the values were read; Fresh is false for last known
@@ -75,8 +78,11 @@ type Settings struct {
 type Input struct {
 	History  map[string]history.State
 	Response Response
-	Settings Settings
-	Now      time.Time
+	// ManualOffers are the account's manual offers (#545): a provider offer
+	// wins over them on the same window.
+	ManualOffers []usage.Offer
+	Settings     Settings
+	Now          time.Time
 }
 
 // Result is the snapshot and the history to persist in place of the input one.
@@ -516,7 +522,8 @@ func record(in Input, w Window, x float64) history.State {
 	if err != nil {
 		period = quotaperiod.Period{Kind: w.Kind}
 	}
-	return history.Record(stored, history.Sample{At: at, Used: x, Fresh: true}, at, recordSettings(stored, period, in.Settings, at))
+	factor := usage.FactorAt(in.Response.Offers, in.ManualOffers, w.ID, at)
+	return history.Record(stored, history.Sample{At: at, Used: x, Fresh: true, Factor: factor}, at, recordSettings(stored, period, in.Settings, at))
 }
 
 // recordSettings gives history.Record the calendar, the retention and the

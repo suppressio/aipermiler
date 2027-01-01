@@ -649,3 +649,49 @@ func TestPacingLogFailureKeepsTheRead(t *testing.T) {
 		t.Errorf("last error = %v; want none", err)
 	}
 }
+
+// The factor in force at each read — a provider offer wins over a manual one
+// on the same window, #545 — is recorded with the sample and in the day's work;
+// the last good read keeps the offers of the last read.
+func TestRecordUsesTheFactorInForce(t *testing.T) {
+	t.Parallel()
+	acc := claude("a")
+	acc.Offers = []usage.Offer{{Label: "manual 2x", Factor: 2, Windows: []string{"claude-5h"}, Source: usage.OfferManual}}
+	h := newHarness(t, 30, acc)
+	offerStart := start.Add(30 * time.Minute)
+	calls := 0
+	h.fetch.answer = func(context.Context, store.Account) (usage.Usage, error) {
+		calls++
+		u := window(10 + float64(calls-1)*4) // 10 at 09:00, 14 at 09:30
+		if h.clock.Now().After(offerStart) || h.clock.Now().Equal(offerStart) {
+			u.Offers = []usage.Offer{{Label: "provider 3x", Factor: 3, Windows: []string{"claude-5h"}, Source: usage.OfferProvider, StartsAt: &offerStart}}
+		}
+		return u, nil
+	}
+	h.run()
+	h.advance(30 * time.Minute)
+	if calls != 2 {
+		t.Fatalf("reads = %d, want 2", calls)
+	}
+	account := h.store.Snapshot().Account("a")
+	hist := account.History["claude-5h"]
+	if len(hist.RecentSamples) != 2 {
+		t.Fatalf("samples = %+v", hist.RecentSamples)
+	}
+	if hist.RecentSamples[0].Factor == nil || *hist.RecentSamples[0].Factor != 2 {
+		t.Errorf("first factor = %+v, want the manual 2", hist.RecentSamples[0].Factor)
+	}
+	if hist.RecentSamples[1].Factor == nil || *hist.RecentSamples[1].Factor != 3 {
+		t.Errorf("second factor = %+v, want the provider 3", hist.RecentSamples[1].Factor)
+	}
+	if len(hist.DailyUsage) != 1 {
+		t.Fatalf("daily = %+v", hist.DailyUsage)
+	}
+	point := hist.DailyUsage[0]
+	if point.Work == nil || *point.Work != 32 { // 10*2 + (14-10)*3
+		t.Errorf("work = %+v, want 32", point.Work)
+	}
+	if account.LastGood == nil || len(account.LastGood.Offers) != 1 || account.LastGood.Offers[0].Factor != 3 {
+		t.Errorf("lastGood offers = %+v, want the provider offer of the last read", account.LastGood)
+	}
+}

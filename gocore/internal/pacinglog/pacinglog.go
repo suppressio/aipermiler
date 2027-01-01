@@ -68,6 +68,8 @@ type readLine struct {
 	Account              string      `json:"account"`
 	SubscriptionRenewsAt *time.Time  `json:"subscriptionRenewsAt"`
 	Windows              []windowDoc `json:"windows"`
+	// Offers are the offers of the read (#545), omitted when there are none.
+	Offers []usage.Offer `json:"offers,omitempty"`
 }
 
 type windowDoc struct {
@@ -104,7 +106,7 @@ func (l *Log) Read(at time.Time, state store.State, account string, values usage
 			ID: a.ID, Provider: a.Provider, Enabled: a.Enabled, RenewalDay: a.RenewalDay, Schedule: a.Schedule, LocalInsights: a.LocalInsights,
 		})
 	}
-	line := readLine{Account: account, SubscriptionRenewsAt: values.SubscriptionRenewsAt, Windows: make([]windowDoc, 0, len(values.QuotaWindows))}
+	line := readLine{Account: account, SubscriptionRenewsAt: values.SubscriptionRenewsAt, Windows: make([]windowDoc, 0, len(values.QuotaWindows)), Offers: values.Offers}
 	for _, w := range values.QuotaWindows {
 		line.Windows = append(line.Windows, windowDoc{
 			ID: w.ID, Kind: w.PeriodType, Length: w.PeriodLength, Unit: w.Unit, Used: w.Used, Total: w.Total, ResetsAt: w.ResetsAt,

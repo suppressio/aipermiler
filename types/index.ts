@@ -89,11 +89,31 @@ export interface QuotaWindow {
   resetsAt: Date | string | null;
 }
 
+/** Where an offer comes from: the provider's read or the user's manual entry (#545). */
+export type OfferSource = 'provider' | 'manual';
+
+/**
+ * A quota multiplier in force over some windows for a time span (#358, #545):
+ * with factor 2 the same work moves the percentage half as fast. `startsAt` is
+ * inclusive, `endsAt` exclusive; `upTo` marks a provider's "up to N" (counts as N).
+ */
+export interface Offer {
+  label: string;
+  factor: number;
+  upTo: boolean;
+  windows: string[];
+  startsAt: Date | string | null;
+  endsAt: Date | string | null;
+  source: OfferSource;
+}
+
 /** Raw usage of an account: contract v1 of the Go core (docs/CORE-CLI.md, main/coreClient.ts). */
 export interface RawAccountUsage {
   planTier: string | null;
   subscriptionRenewsAt: Date | string | null;
   quotaWindows: QuotaWindow[];
+  // The provider's offers of the read; absent (not []) when there are none (#545).
+  offers?: Offer[];
 }
 
 export interface DailyUsagePoint {

@@ -3,6 +3,7 @@
 package history
 
 import (
+	"math"
 	"time"
 
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
@@ -17,6 +18,12 @@ type DailyPoint struct {
 	// Reset is true when the window reset during the day (D-3.35): DayStartUsed
 	// then belongs to the old window and Used to the new one.
 	Reset bool `json:"reset,omitempty"`
+	// Work is what the window would have consumed that day without offers
+	// (#545): the sum over the reads of the increase since the previous read
+	// times the factor in force at the read. It restarts like Used when the
+	// window resets (D-3.35) and is absent when no offer was in force that
+	// day, so a history recorded without offers is unchanged.
+	Work *float64 `json:"work,omitempty"`
 }
 
 // Baseline is x0, what the current window had used at the start of the day: 0
@@ -42,6 +49,8 @@ func (p DailyPoint) Delta() (float64, bool) {
 type Reading struct {
 	At   time.Time `json:"at"`
 	Used float64   `json:"used"`
+	// Factor is the offer factor in force at the read (#545), absent when 1.
+	Factor *float64 `json:"factor,omitempty"`
 }
 
 // State belongs to a single account and quota window.
@@ -52,10 +61,13 @@ type State struct {
 
 // Sample identifies an observation by its fetch timestamp, not its value.
 // Fresh is false for cached values and responses retained after a fetch failure.
+// Factor is the offer factor in force at the read (#545); zero or less means
+// none (1).
 type Sample struct {
-	At    time.Time
-	Used  float64
-	Fresh bool
+	At     time.Time
+	Used   float64
+	Fresh  bool
+	Factor float64
 }
 
 // PeriodInput supplies period facts without depending on a period package.
@@ -111,6 +123,10 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 	if today.Before(sampleCutoff) {
 		sampleCutoff = today
 	}
+	factor := sample.Factor
+	if !(factor > 0) || math.IsInf(factor, 0) {
+		factor = 1
+	}
 
 	next := State{
 		DailyUsage:    make([]DailyPoint, 0, len(state.DailyUsage)+1),
@@ -119,7 +135,11 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 	found := false
 	for _, point := range state.DailyUsage {
 		if point.Day.Equal(day) {
-			point.Reset = point.Reset || resetSince(point.Used, state.RecentSamples, sample, settings.Period.Start)
+			// The reset flag holds for the rest of the day (D-3.35), but the work
+			// restarts only on the read that sees the reset.
+			resetNow := resetSince(point.Used, state.RecentSamples, sample, settings.Period.Start)
+			point.Work = recordWork(point, resetNow, sample, factor)
+			point.Reset = point.Reset || resetNow
 			point.Used = sample.Used
 			found = true
 		}
@@ -128,9 +148,9 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 		}
 	}
 	if !found && !day.Before(dailyCutoff) {
-		next.DailyUsage = append(next.DailyUsage, DailyPoint{
-			Day: day, Used: sample.Used, DayStartUsed: baseline(sample, day, settings),
-		})
+		point := DailyPoint{Day: day, Used: sample.Used, DayStartUsed: baseline(sample, day, settings)}
+		point.Work = newDayWork(point, sample, factor)
+		next.DailyUsage = append(next.DailyUsage, point)
 	}
 	for _, previous := range state.RecentSamples {
 		if !previous.At.Before(sampleCutoff) {
@@ -138,9 +158,64 @@ func Record(state State, sample Sample, now time.Time, settings Settings) State 
 		}
 	}
 	if !sample.At.Before(sampleCutoff) {
-		next.RecentSamples = append(next.RecentSamples, Reading{At: sample.At, Used: sample.Used})
+		reading := Reading{At: sample.At, Used: sample.Used}
+		if factor != 1 {
+			reading.Factor = &factor
+		}
+		next.RecentSamples = append(next.RecentSamples, reading)
 	}
 	return next
+}
+
+// recordWork returns the day's work after this read on an existing point
+// (#545): the sum over the reads of the signed increase since the previous
+// read times the factor in force at the read. The restart happens only when
+// resetNow is true — the read that sees the reset (D-3.35), not every later
+// read of the day, whose point.Reset flag stays set. Reads before the first
+// one with an offer count as they are (factor 1), from the day's baseline. The
+// pointer is set only when an offer was in force on some read of the day, so
+// without offers the field stays absent.
+//
+// The signed balance is carried across the reads of the day, so that a noise
+// oscillation (a drop under 1 pp and the rise back) nets to zero instead of
+// adding work at every cycle; the day's total is floored at 0 where the
+// accumulation starts (a new day's point, a reset), and is max(0, work) when
+// read — flooring it on every read would lose the negative carry and count the
+// rise back after every dip again.
+func recordWork(point DailyPoint, resetNow bool, sample Sample, factor float64) *float64 {
+	track := point.Work != nil || factor != 1
+	if !track {
+		return nil
+	}
+	reference := point.Used // the previous read of the day
+	if resetNow {
+		reference = 0 // the window restarted: everything since the reset counts
+	}
+	work := (sample.Used - reference) * factor // the signed delta times the factor
+	if !resetNow {
+		if point.Work != nil {
+			work += *point.Work
+		} else {
+			work += point.Used - point.Baseline() // the earlier reads of the day had factor 1
+		}
+	}
+	if work < 0 && (resetNow || point.Work == nil) {
+		work = 0 // floor the day's total at 0 where the accumulation starts
+	}
+	return &work
+}
+
+// newDayWork is recordWork for the day's first point: the increase is from the
+// day's baseline, which the caller just set; the total is floored at 0.
+func newDayWork(point DailyPoint, sample Sample, factor float64) *float64 {
+	if factor == 1 {
+		return nil
+	}
+	work := (sample.Used - point.DayStartUsed) * factor
+	if work < 0 {
+		work = 0
+	}
+	return &work
 }
 
 // resetSince reports whether the window reset between the day's previous read,

@@ -130,6 +130,9 @@ linters:
             - "!$test"
           allow:
             - $gostd
+            # usage is the pure contract package (stdlib only): the offers of
+            # a read (#545) are part of the response the snapshot records.
+            - github.com/suppressio/aipermiler/gocore/internal/usage
             - github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod
             - github.com/suppressio/aipermiler/gocore/internal/pacing/history
             - github.com/suppressio/aipermiler/gocore/internal/pacing/pace
