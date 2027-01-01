@@ -46,6 +46,46 @@ Flag usati in ogni prova: `--settings '{"disableAllHooks":true}' --strict-mcp-co
 | Offerta di reset gratuito del limite (#79, 2026-11-21, 2.1.330) | **Non leggibile da una fonte consentita.** Il pannello `/usage` non mostra nessuna offerta di reset (verificato con `claude-usage-pty.py --raw`; non si sa se l'account avesse un'offerta in quel momento). Claude Code mostra l'offerta con il suo comando `/limit-reset`, un avviso e il dialogo al raggiungimento del limite, e la ottiene dall'API di Anthropic con il token OAuth dell'utente, che l'app non deve usare (#140) (letto nel bundle, non eseguito). Il JSON della status line ha solo `rate_limits`. La config locale di Claude Code tiene solo un flag sì/no in cache, senza tipo né scadenza, non documentato: non usato. Il core digita solo `/usage`, Esc e `/exit`, quindi anche `/limit-reset` resta fuori. #79 chiusa come non pianificata; da riaprire se `/usage` o la status line iniziano a mostrare l'offerta. |
 | Stabilità del parsing | È una TUI, non un'API. Tenere una fixture dello schermo grezzo per ogni versione di Claude Code e fallire in modo esplicito (format drift) quando non si trova nessuna delle due finestre. |
 
+## Finestre extra e offerte dal pannello (#547, 2027-01)
+
+Evidenza (Claude Code su Linux, visto il 2027-01-01, Windows e macOS non verificati; numeri sintetici), come il pannello viene disegnato:
+
+```text
+ Settings  Status  Config  Usage  Stats
+ ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿
+ Current session · 2x
+ ██████┃██████▌          ▌                          40% used
+ Resets 2:30am (Europe/Rome) · 39m of 5h
+ Current week (all models) · Up to 2x
+ ██████████▌   ┃                                    12% used
+ Resets Jan 6, 10pm (Europe/Rome) · day 3 of 7
+ Up to 2x usage until Jan 3, 4pm PT · Terms apply: example.com/terms
+ What's contributing to your usage?
+ Approximate · sessions on this computer only
+ Last 24h · shares overlap
+ 70%  Start fresh when you switch tasks · run /clear
+ 15%  Run fewer sessions at once · up to 4 at once
+ Skills                  % of usage
+ /example                        2%
+ Usage credits
+ Usage credits are off · /usage-credits to turn them on
+ Session
+ Estimated cost:         $0.0000
+ Usage:                  0 input, 0 output, 0 cache read, 0 cache write
+ ←/→ to switch · d to show day · w to show week · esc to close
+```
+
+Il JSON della status line della stessa lettura contiene solo `five_hour` e `seven_day`: niente sull'offerta.
+
+Decisioni:
+
+- Il JSON della status line resta la fonte delle due finestre note; il pannello dà solo il loro fattore. Le due vengono abbinate per titolo, confrontato senza spazi e senza maiuscole (`currentsession` → `claude-5h`, `currentweek(allmodels)` → `claude-7d` — i nomi delle nostre due finestre, non una lista di modelli o promozioni), perché un reset può essere condiviso (una finestra per modello scade con quella settimanale). Solo per una finestra del JSON il cui titolo non è stato trovato restano, come ripiego, l'abbinamento per `resetsAt` (entro 90 s) e poi l'ordine. Un titolo noto la cui finestra il JSON non ha dato viene saltato: mai una finestra extra, la sua nota del fattore non viene usata.
+- L'output grezzo del pannello viene rappresentato come righe di schermo con un piccolo emulatore VT alle dimensioni del PTY (50×140, `screen.go`, da `scripts/spikes/claude-usage-pty-go/screen.go`): gli spostamenti del cursore possono eliminare ogni spazio, quindi togliere gli escape non basta. Il testo normalizzato, i marcatori e il percorso dei crediti esistenti restano intatti; niente sonde extra e attese più lunghe: il rendering riusa l'output già catturato dalla sonda e non fa nulla quando non c'è niente da leggere.
+- Un blocco finestra è una riga di titolo, una riga `N% used` (la barra può precedere il numero), una riga `Resets …` opzionale. Un titolo può portare più note, una per punto mediano (`Current session · 2x · new`): ogni parte che si legge come `Nx` / `Up to Nx` (decimale, 0 < N ≤ 100, anche il segno di moltiplicazione `×`) dà il fattore e diventa un'offerta (`usage.Offer`, source `provider`, `startsAt` null, etichetta la nota come mostrata), una per fattore e `upTo` distinti, con gli id delle finestre che la portano. Una parte che contiene una cifra seguita da x o × ma non si legge come fattore è un'offerta illeggibile, registrata; ogni altra parte viene ignorata. Ogni altro blocco diventa una finestra extra `panel-<slug del titolo>`: etichetta il titolo come mostrato, `percentage`, used N, total 100, `resetsAt` dalla sua riga o null, periodo ignoto (`billing-cycle`, `periodLength` null: solo valore). Il parser conosce la forma delle righe, non i nomi: il blocco "Usage credits" (riga di percentuale seguita da riga di importi), il blocco del costo di `Session` e il dettaglio "what's contributing" non sono finestre.
+- La riga di promozione (`… until <data> <zona> …`, eventualmente spezzata su due righe) dà alle offerte il loro `endsAt`: una riga che nomina un fattore si applica a ogni offerta con quel fattore, qualunque sia il suo "up to" (nel pannello reale la sessione dice `2x`, la settimanale `Up to 2x`, e la sola riga di fine `Up to 2x usage until Jan 3, 4pm PT` le chiude entrambe); una riga che non nomina nulla riempie solo le offerte che nessuna riga nominante ha coperto; una riga illeggibile non rimuove mai una fine che un'altra riga ha dato. Date: con o senza anno, con o senza minuti, am/pm. Zona: un nome IANA tra parentesi o un'abbreviazione USA (PT/PST/PDT, MT, CT, ET e varianti, UTC/GMT) mappata sulla sua zona IANA, così l'ora legale è giusta; il core incorpora il database delle zone (`time/tzdata`, +459 KB sul binario) perché Windows non ne ha. Senza anno: la prossima occorrenza dopo ora, tranne una passata di recente — pannello non aggiornato, non una più lontana: meno di un'ora per una sola ora (`Resets 12:10am` letto alle 23:00 è quella di stanotte), meno di un giorno per mese e giorno, anno precedente incluso al giro dell'anno (letto il 1° gennaio all'01:00, `Dec 31, 11pm` è dell'anno scorso).
+- Una parte che sembra un'offerta ma non si legge non fa mai fallire la lettura: le due finestre vengono comunque restituite, l'offerta viene scartata e la parte viene registrata a livello debug (come il drift dei crediti, #493). Non ancora mostrata all'utente: il posto naturale è il report di format drift della forma del pannello, che oggi copre solo il blocco dei crediti e la status line.
+- Test: fixture sintetiche di output terminale grezzo (spostamenti del cursore, ridisegni, a capo) in `internal/claude/panel_test.go` e `screen_test.go`; per il contratto vedi `docs/CORE-CLI.md`.
+
 ### Dove stanno i binari
 
 Tutto verificato installando, tranne Homebrew (letto dai metadati del cask su formulae.brew.sh).

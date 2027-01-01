@@ -46,6 +46,46 @@ Flags used on every run: `--settings '{"disableAllHooks":true}' --strict-mcp-con
 | Free limit reset offer (#79, 2026-11-21, 2.1.330) | **Not readable from an allowed source.** The `/usage` panel shows no reset offer (verified with `claude-usage-pty.py --raw`; whether the account held an offer at that moment is unknown). Claude Code shows the offer through its own `/limit-reset` command, a notice and the at-limit dialog, and gets it from Anthropic's API with the user's OAuth token, which the app must not use (#140) (read in the bundle, not run). The status line JSON has only `rate_limits`. Claude Code's local config keeps only a cached yes/no flag, with no kind or expiry, undocumented: not used. The core types only `/usage`, Esc and `/exit`, so `/limit-reset` stays out too. #79 closed as not planned; reopen if `/usage` or the status line starts showing the offer. |
 | Parse stability | It is a TUI, not an API. Keep a raw screen fixture per Claude Code version and fail loudly (format drift) when neither window is found. |
 
+## Extra windows and offers from the panel (#547, 2027-01)
+
+Evidence (Claude Code on Linux, seen 2027-01-01, Windows and macOS not checked; synthetic numbers), as the panel is drawn:
+
+```text
+ Settings  Status  Config  Usage  Stats
+ ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿
+ Current session · 2x
+ ██████┃██████▌          ▌                          40% used
+ Resets 2:30am (Europe/Rome) · 39m of 5h
+ Current week (all models) · Up to 2x
+ ██████████▌   ┃                                    12% used
+ Resets Jan 6, 10pm (Europe/Rome) · day 3 of 7
+ Up to 2x usage until Jan 3, 4pm PT · Terms apply: example.com/terms
+ What's contributing to your usage?
+ Approximate · sessions on this computer only
+ Last 24h · shares overlap
+ 70%  Start fresh when you switch tasks · run /clear
+ 15%  Run fewer sessions at once · up to 4 at once
+ Skills                  % of usage
+ /example                        2%
+ Usage credits
+ Usage credits are off · /usage-credits to turn them on
+ Session
+ Estimated cost:         $0.0000
+ Usage:                  0 input, 0 output, 0 cache read, 0 cache write
+ ←/→ to switch · d to show day · w to show week · esc to close
+```
+
+The status line JSON of the same read holds only `five_hour` and `seven_day`: nothing about the offer.
+
+Decision:
+
+- The status line JSON stays the source of the two known windows; the panel gives only their factor. The two are matched by title first, compared without spaces and case (`currentsession` → `claude-5h`, `currentweek(allmodels)` → `claude-7d` — the names of our own two windows, not a list of models or promotions), because a reset can be shared (a per-model window resets with the weekly one). Only for a JSON window whose title was not found, the reset match (within 90 s) and then the order remain as a fallback. A known title whose window the JSON did not give is skipped: never an extra window, its factor note not used.
+- The raw panel output is rendered to screen lines with a small VT emulator at the PTY's size (50×140, `screen.go`, from `scripts/spikes/claude-usage-pty-go/screen.go`): cursor moves can drop every space, so stripping escapes is not enough. The existing normalized text, markers and credits path are untouched; no extra probe and no longer waits: the render reuses the output the probe already captured, and does nothing when there is nothing to read.
+- A window block is a title line, a `N% used` line (a progress bar may precede the number), optionally a `Resets …` line. A title can carry more than one note, one per middle dot (`Current session · 2x · new`): each part that reads as `Nx` / `Up to Nx` (decimal, 0 < N ≤ 100, the multiplication sign `×` too) gives the factor and becomes an offer (`usage.Offer`, source `provider`, `startsAt` null, label the note as shown), one per distinct factor and `upTo`, with the ids of the windows that carry it. A part holding a digit followed by x or × that does not read as a factor is an unreadable offer, logged; any other part is ignored. Any other block becomes an extra window `panel-<slug of the title>`: label the title as shown, `percentage`, used N, total 100, `resetsAt` from its line or null, period unknown (`billing-cycle`, `periodLength` null: value only). The parser knows the shape of the lines, not their names: the "Usage credits" block (percent line followed by an amounts line), the `Session` cost block and the "what's contributing" breakdown are not windows.
+- The promotion line (`… until <date> <zone> …`, possibly wrapped over two lines) gives the offers their `endsAt`: a line that names a factor applies to every offer with that factor, whatever its "up to" (on the real panel the session says `2x`, the weekly `Up to 2x`, and the single end line `Up to 2x usage until Jan 3, 4pm PT` ends both); a line that names none fills only the offers no naming line covered; an unreadable line never removes an end another line gave. Dates: with or without a year, with or without minutes, am/pm. Zone: an IANA name in parentheses or a US abbreviation (PT/PST/PDT, MT, CT, ET and variants, UTC/GMT) mapped to its IANA zone, so daylight saving is right; the core embeds the zone database (`time/tzdata`, +459 KB on the binary) because Windows ships none. Without a year: the next occurrence after now, except one that passed recently — a stale panel, not a farther one: less than an hour for a time only (`Resets 12:10am` read at 23:00 is tonight's), less than a day for a month and day, the previous year included around the turn of the year (read on Jan 1 at 01:00, `Dec 31, 11pm` is last year's).
+- A part that looks like an offer but does not read never fails the read: the two windows are still returned, the offer is dropped, the part is logged at debug level (like the credits drift, #493). Not surfaced to the user yet: the natural place is the format-drift report of the panel shape, which today only covers the credits block and the status line.
+- Tests: synthetic raw-terminal fixtures (cursor moves, redraws, wraps) in `internal/claude/panel_test.go` and `screen_test.go`; see `docs/CORE-CLI.md` for the contract.
+
 ### Binary layouts
 
 All verified by installing them, except Homebrew (read from the cask metadata on formulae.brew.sh).
