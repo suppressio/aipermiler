@@ -82,6 +82,51 @@
       </details>
     </template>
 
+    <!-- Offers of one account (#548): cloned into the slot of every provider's
+         detail (offers-slot), the rows are built by settings.ts from the account's
+         manual offers; the provider's own offers are listed read-only. -->
+    <template id="tpl-offers">
+      <details class="account-offers" open>
+        <summary>
+          <span class="account-schedule-title" data-i18n="settings.offers.title">Offers</span>
+        </summary>
+        <p class="hint" data-i18n="settings.offers.hint"></p>
+        <div data-role="offers-provider"></div>
+        <div data-role="offers-list"></div>
+        <p class="hint" data-role="offers-need-read" data-i18n="settings.offers.needRead" hidden></p>
+        <div class="field-row connect-row">
+          <button type="button" class="btn-secondary" data-action="offer-add" data-i18n="settings.offers.add">Add an offer</button>
+        </div>
+      </details>
+    </template>
+
+    <!-- One manual offer of an account (#548): its inputs become
+         data-field="accounts.<i>.offers.<j>.<field>" when the row is built, so the
+         generic draft/Save machinery of the form carries them. -->
+    <template id="tpl-offer-row">
+      <div class="offer-row">
+        <div class="field-row">
+          <label><span data-i18n="settings.offers.label">Label</span>
+            <input type="text" data-offer-field="label" maxlength="60" spellcheck="false" />
+          </label>
+          <label><span data-i18n="settings.offers.factor">Factor</span>
+            <input type="number" data-offer-field="factor" min="0" max="100" step="0.5" />
+          </label>
+          <label><input type="checkbox" data-offer-field="upTo" /> <span data-i18n="settings.offers.upTo">“up to”</span></label>
+          <button type="button" class="btn-secondary btn-small" data-action="offer-remove" data-i18n="settings.offers.remove">Remove</button>
+        </div>
+        <div class="offer-windows" data-role="offer-windows"></div>
+        <div class="field-row">
+          <label><span data-i18n="settings.offers.startsAt">Start (empty = already running)</span>
+            <input type="datetime-local" data-offer-field="startsAt" />
+          </label>
+          <label><span data-i18n="settings.offers.endsAt">End (empty = no end)</span>
+            <input type="datetime-local" data-offer-field="endsAt" />
+          </label>
+        </div>
+      </div>
+    </template>
+
     <template id="tpl-detail-claude">
       <div class="account-detail">
         <div class="field-row">
@@ -101,6 +146,7 @@
           <span data-i18n="settings.claude.localInsights">Attribute this machine’s Claude Code sessions to this account</span>
           <button type="button" class="info-icon" aria-label="More information" data-i18n-aria-label="settings.infoAria">ⓘ<span class="tooltip" role="tooltip" data-i18n="settings.claude.localInsightsHint"></span></button>
         </label>
+        <div data-role="offers-slot"></div>
         <div data-role="schedule-slot"></div>
       </div>
     </template>
@@ -116,6 +162,7 @@
         <label><span class="label-row"><span data-i18n="settings.codex.binaryPath">Codex binary (optional)</span> <button type="button" class="info-icon" aria-label="More information" data-i18n-aria-label="settings.infoAria">ⓘ<span class="tooltip" role="tooltip" data-i18n="settings.codex.binaryPathHint"></span></button></span>
           <input type="text" data-account-field="binaryPath" data-i18n-placeholder="settings.codex.binaryPathPlaceholder" placeholder="Found automatically" spellcheck="false" />
         </label>
+        <div data-role="offers-slot"></div>
         <div data-role="schedule-slot"></div>
       </div>
     </template>
@@ -203,6 +250,7 @@
             <button type="button" class="btn-secondary" data-action="cancel-copilot-oauth" data-i18n="settings.copilot.oauthCancel" hidden>Cancel sign-in</button>
           </div>
         </div>
+        <div data-role="offers-slot"></div>
         <div data-role="schedule-slot"></div>
         <p class="hint" data-role="detail-status"></p>
       </div>
@@ -232,6 +280,7 @@
         <div class="field-row connect-row">
           <button type="button" class="btn-secondary" data-action="connect-glm" data-i18n="settings.glm.saveKey">Save API key</button>
         </div>
+        <div data-role="offers-slot"></div>
         <div data-role="schedule-slot"></div>
         <p class="hint" data-role="detail-status"></p>
       </div>
@@ -262,6 +311,7 @@
         <div class="field-row connect-row">
           <button type="button" class="btn-secondary" data-action="connect-mistral" data-i18n="settings.mistral.saveKey">Save API key</button>
         </div>
+        <div data-role="offers-slot"></div>
         <div data-role="schedule-slot"></div>
         <p class="hint" data-role="detail-status"></p>
       </div>

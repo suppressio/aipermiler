@@ -56,9 +56,9 @@ import {
   settlesUpgradeNotice,
   keepNoRenewalDay,
   mirrorAccounts,
+  pruneEndedOffers,
   showUpgradeNotice,
   toServiceDocument,
-  withServiceOffers,
   type ServiceSettingsDocument,
 } from './main/serviceSettings';
 import type { CoreSettingsSaveResult, PanelSession, ServiceAction, ServiceActionResult, ServiceControl, SettingsLoad } from './types/ipc';
@@ -524,7 +524,7 @@ function maybeNotifyPaceNotices(snapshot: UsageSnapshot): void {
     const account = snapshot.accounts.find((a) => a.accountId === notice.window.accountId);
     const w = account?.windows.find((x) => x.window.id === notice.window.windowId);
     if (!account || !w || !Notification.isSupported()) continue;
-    const names = { account: account.label, window: windowLabel(w.window, account.provider) };
+    const names = { account: account.label, window: windowLabel(w.window) };
     const notification = new Notification({ title: 'AIpermiler', body: paceNoticeText(notice, names, w.window.resetsAt) });
     // A click on the notification opens the widget again if it was closed (HYP#138).
     notification.on('click', () => { widget.open(); });
@@ -904,12 +904,13 @@ async function saveCoreSettings(rawPatch: unknown): Promise<CoreSettingsSaveResu
   const accounts = enforceSingleSignInAccounts(enforceSingleLocalInsights(accountsToSave(patched, known)));
   let saved: ServiceSettingsDocument;
   try {
-    // The app does not edit the accounts' manual offers yet (#545): the ones of the
-    // fresh GET above go back with the document, so a save does not lose them.
-    saved = await throughService(() => settingsService.put(withServiceOffers(toServiceDocument({
-      accounts, refreshIntervalMinutes, notifications,
+    // Offers that ended more than the history's retention ago are dropped here (#548):
+    // the pacing of the days they covered still reads them until then (D-3.40).
+    const pruned = pruneEndedOffers(accounts, before.settings.retentionDays, new Date());
+    saved = await throughService(() => settingsService.put(toServiceDocument({
+      accounts: pruned, refreshIntervalMinutes, notifications,
       retentionDays: before.settings.retentionDays, notificationThresholdPercent: before.settings.notificationThresholdPercent,
-    }), before)));
+    })));
   } catch (err) {
     // Nothing written: the form shows the message on the field it names.
     if (err instanceof ServiceSettingsInvalidError) return { ok: false, field: fieldOfInvalidSettings(err.path, accounts), message: err.message };

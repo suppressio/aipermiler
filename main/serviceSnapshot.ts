@@ -26,6 +26,7 @@ import type {
   ChartDay,
   DailyTip,
   HistorySettings,
+  Offer,
   PaceOveruse,
   PaceUnderuse,
   ProviderId,
@@ -46,6 +47,8 @@ export type SnapshotTrend = 'accelerating' | 'slowing-down' | 'steady' | null;
 
 export interface SnapshotWindow {
   id: string;
+  // The offer in force now for the window (#548); absent from an older service, read as null.
+  offer: Offer | null;
   used: number | null;
   daysToReset: number | null;
   workingUnitsToReset: number | null;
@@ -160,12 +163,32 @@ function parseTip(value: unknown, at: string): DailyTip | null {
   return { key, params: numbers };
 }
 
+// One offer of a pacing window (#548): the same shape as a usage offer (the core
+// validates the values). Malformed is a Shape error, like every other field.
+function parseSnapshotOffer(value: unknown, at: string): Offer {
+  const o = record(value, at);
+  if (o.source !== 'provider' && o.source !== 'manual') throw new Shape(`${at}.source must be provider or manual`);
+  const factor = num(o.factor, `${at}.factor`);
+  if (factor <= 0) throw new Shape(`${at}.factor must be over 0`);
+  return {
+    label: str(o.label, `${at}.label`),
+    factor,
+    upTo: bool(o.upTo, `${at}.upTo`),
+    windows: list(o.windows, `${at}.windows`).map((wid, i) => str(wid, `${at}.windows[${String(i)}]`)),
+    startsAt: o.startsAt === null ? null : str(o.startsAt, `${at}.startsAt`),
+    endsAt: o.endsAt === null ? null : str(o.endsAt, `${at}.endsAt`),
+    source: o.source,
+  };
+}
+
 function parseWindow(value: unknown, at: string): SnapshotWindow {
   const w = record(value, at);
   const judgement = record(w.judgement, `${at}.judgement`);
   const stats = record(w.stats, `${at}.stats`);
   return {
     id: str(w.id, `${at}.id`),
+    // Added with #548: absent from an older service, read as no offer.
+    offer: w.offer === undefined ? null : nullable(w.offer, (o) => parseSnapshotOffer(o, `${at}.offer`), `${at}.offer`),
     used: numOrNull(w.used, `${at}.used`),
     daysToReset: numOrNull(w.daysToReset, `${at}.daysToReset`),
     workingUnitsToReset: numOrNull(w.workingUnitsToReset, `${at}.workingUnitsToReset`),
@@ -328,6 +351,8 @@ export function windowSnapshotOf(window: QuotaWindow, w: SnapshotWindow, now: Da
   const wholeDays = rollingHours || w.daysToReset === null ? null : window.resetsAt ? calendarDaysUntil(window.resetsAt, now) : Math.round(w.daysToReset);
   return {
     window,
+    // The offer in force now for the window, as the service chose it (#548).
+    offer: w.offer,
     // The history lives in the service (#181): the widget draws the chart slots.
     dailyHistory: [],
     chart: w.chart,
@@ -418,6 +443,8 @@ export function accountWithoutPacing(identity: AccountIdentity, result: CoreUsag
   const usage = result?.usage ?? { planTier: null, subscriptionRenewsAt: null, quotaWindows: [] };
   const windows = usage.quotaWindows.map((window): QuotaWindowSnapshot => ({
     window,
+    // No pacing without a service: no offer is reported either (#548).
+    offer: null,
     dailyHistory: [],
     chart: [],
     deltaStats: { peak: null, avg: null, streakUnderBudget: null },
@@ -473,6 +500,8 @@ export function lastGoodView(snapshot: UsageSnapshot | null): NonNullable<Histor
     view[a.accountId] = {
       accountId: a.accountId, lastUpdatedAt: a.lastUpdatedAt,
       planTier: a.planTier, subscriptionRenewsAt: a.subscriptionRenewsAt, quotaWindows: a.quotaWindows,
+      // The provider's offers of the last read (#548): Settings lists them read-only.
+      ...(a.offers !== undefined ? { offers: a.offers } : {}),
     };
   }
   return view;

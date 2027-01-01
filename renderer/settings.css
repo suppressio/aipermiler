@@ -165,6 +165,31 @@ label:has(> input[type="checkbox"]:disabled) { color: #9ca3af; cursor: not-allow
 .week-grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 10px; align-items: center; margin-bottom: 10px; }
 .week-grid label { flex-direction: row; margin: 0; }
 
+/* Offers of one account detail (#548): same collapsed-card look as the schedule. */
+.account-offers {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 8px 0 6px;
+}
+.account-offers summary { cursor: pointer; font-size: 12px; }
+.account-offers[open] > summary { margin-bottom: 8px; }
+.offer-row { border-top: 1px solid #eef0f3; padding-top: 8px; margin-top: 8px; }
+.offer-row:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+.offer-windows { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 2px 0 6px; font-size: 12px; }
+.offer-windows-label { color: #6b7280; }
+.offer-window { flex-direction: row; margin: 0; display: inline-flex; gap: 4px; align-items: center; }
+.offer-provider-tag {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: 6px;
+}
+
 .save-bar {
   position: sticky;
   bottom: 0;

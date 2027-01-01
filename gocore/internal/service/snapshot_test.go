@@ -466,3 +466,56 @@ func TestSnapshotDefaults(t *testing.T) {
 		t.Errorf("status %d body %s", w.Code, w.Body)
 	}
 }
+
+// offerAccount is the account of contract/v1/service/snapshot-offer.json:
+// pacedAccount with a provider offer in force on the "extra" window, which has
+// no pacing (no total), so only the offer keys differ from snapshot.json: the
+// usage document carries it and the window reports it as pacing.windows[].offer.
+func offerAccount() store.Account {
+	acc := pacedAccount()
+	lg := *acc.LastGood
+	lg.Offers = []usage.Offer{{
+		Label: "2x bonus", Factor: 2, UpTo: true, Windows: []string{"extra"}, Source: usage.OfferProvider,
+		StartsAt: ptr(day(1)), EndsAt: ptr(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)),
+	}}
+	acc.LastGood = &lg
+	return acc
+}
+
+// The offer fixture is the endpoint's answer byte for byte: the offer in force
+// now on a window, null on the others.
+func TestSnapshotServesTheOfferFixture(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t, offerAccount())
+	w := api.snapshot(t, "a1/snapshot", nil)
+	want := fixture(t, "service/snapshot-offer")
+	if w.Code != http.StatusOK || w.Body.String() != string(want) {
+		t.Errorf("status %d body\n%s\nwant\n%s", w.Code, w.Body, want)
+	}
+}
+
+// Without an offer in force every window reports a null offer (#548): the key
+// is always there, so an older client reads it as absent and a newer one as none.
+func TestSnapshotWindowsReportANullOffer(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t, pacedAccount())
+	var doc struct {
+		Pacing struct {
+			Windows []struct {
+				ID    string          `json:"id"`
+				Offer json.RawMessage `json:"offer"`
+			} `json:"windows"`
+		} `json:"pacing"`
+	}
+	if err := json.Unmarshal(api.snapshot(t, "a1/snapshot", nil).Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Pacing.Windows) != 4 {
+		t.Fatalf("windows = %d, want 4", len(doc.Pacing.Windows))
+	}
+	for _, w := range doc.Pacing.Windows {
+		if string(w.Offer) != "null" {
+			t.Errorf("%s offer = %s, want null", w.ID, w.Offer)
+		}
+	}
+}

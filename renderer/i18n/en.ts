@@ -23,7 +23,16 @@ export const en = {
   'widget.firstSyncFailed': 'Account connected — first sync failed',
   'widget.staleTab': 'data not up to date',
   'widget.windowWithReset': '{window} · renews {moment}',
+  'widget.windowOffer': '{window} {offer}',
+  'widget.windowWithResetOffer': '{window} {offer} · renews {moment}',
   'widget.resetAtTime': 'at {time}',
+  // The offer in force on a window (#548): the mark next to the window's name.
+  'widget.offer.mark': '{factor}×',
+  'widget.offer.markUpTo': 'up to {factor}×',
+  'widget.offer.until': 'until {date}',
+  'widget.offer.untilToday': 'until {time} today',
+  'widget.offer.untilTomorrow': 'until {date} at {time}',
+  'widget.offer.tooltip': '{label} — {mark}{until}: while it lasts the quota counts {factor}× as much, so the daily budget is lower',
   'widget.stale': '{label} — data not up to date (last successful update: {time})',
   'widget.withError': '{label} ({error})',
   'widget.serviceRefreshing': '{label} — refreshing (last update: {time})',
@@ -123,8 +132,6 @@ export const en = {
   'windows.ai_credits': 'AI credits',
   'windows.spend': 'Spend limit',
   'windows.extra_usage': 'Extra usage (monthly)',
-  'windows.claudeExtraCredit': 'Claude extra credit ({name})',
-  'windows.claudeUndocumented': 'Claude usage — undocumented window ({name})',
   'windows.premium_interactions': 'Copilot AI credits',
   'windows.chat': 'Copilot chat',
   'windows.completions': 'Copilot code completions',
@@ -133,11 +140,6 @@ export const en = {
   'windows.codex-5h': '5-hour limit',
   'windows.codex-7d': 'Weekly limit',
   'windows.codex-30d': '30-day limit',
-  'windows.codexHours': '{n}-hour limit',
-  'windows.codexDays': '{n}-day limit',
-  'windows.codexReview': 'Code review: {limit}',
-  'windows.codexAdditional': 'Additional #{i}',
-  'windows.codexNamed': '{name}: {limit}',
   'windows.glm-5h': '5-hour credits',
   'windows.glm-7d': 'Weekly credits',
   // Mistral (#523): every window id the core can emit, merged and member included.
@@ -152,8 +154,6 @@ export const en = {
   'windows.mistral-merged-5h': 'Merged 5-hour',
   'windows.mistral-merged-member-week': 'Merged weekly (member)',
   'windows.mistral-merged-member-5h': 'Merged 5-hour (member)',
-  'windows.mistralSnapshot': 'Mistral — {name}',
-  'windows.copilotSnapshot': 'Copilot — {name}',
 
   // --- Units -----------------------------------------------------------------
   'unit.days': '{n} d',
@@ -232,6 +232,21 @@ export const en = {
   'settings.accounts.checkingKey': 'Checking the API key…',
   'settings.accounts.oauthMissing': 'Enter Client ID and Client Secret before connecting',
   'settings.accounts.oauthAuthorize': 'Open the browser and authorize access…',
+
+  // --- Settings: offers of one account (#548) ---------------------------------
+  'settings.offers.title': 'Offers',
+  'settings.offers.hint': 'A quota offer multiplies the quota of the windows it covers: with 2× the same work moves the percentage half as fast, so the daily budget is lower while it lasts. Offers the provider announces are listed read-only; for one it announces but does not expose, enter it here by hand.',
+  'settings.offers.add': 'Add an offer',
+  'settings.offers.remove': 'Remove',
+  'settings.offers.label': 'Label',
+  'settings.offers.factor': 'Factor',
+  'settings.offers.upTo': '“up to”',
+  'settings.offers.windows': 'Windows it covers',
+  'settings.offers.startsAt': 'Start (empty = already running)',
+  'settings.offers.endsAt': 'End (empty = no end)',
+  'settings.offers.needRead': 'The windows of this account appear here once it has been read at least once.',
+  'settings.offers.provider': 'Announced by the provider',
+  'settings.offers.providerLine': '{label} · {mark} · {windows}',
 
   // --- Settings: account detail (common) --------------------------------------
   'settings.account.name': 'Account name',

@@ -247,6 +247,10 @@ export interface DailyTip {
  */
 export interface QuotaWindowSnapshot {
   window: QuotaWindow;
+  // The offer in force now for this window, from the service's pacing snapshot
+  // (`pacing.windows[].offer`, #548); null when none is, and always null without
+  // a service (the raw CLI read has no pacing). The widget shows its mark.
+  offer: Offer | null;
   dailyHistory: DailyUsagePoint[];
   // Daily consumption vs budget (widget chart, pacing/advice.Chart) and related statistics.
   chart: ChartDay[];
@@ -429,6 +433,9 @@ export interface AccountConfigBase {
   // Per account (it used to be one global setting): e.g. a personal account without
   // constraints next to a company one paced on working days.
   workSchedule: WorkSchedule;
+  // The manual quota offers entered by hand in Settings (#358, #548): the service
+  // is their only writer (they live in its store.json), Electron mirrors them here.
+  offers: Offer[];
 }
 
 export interface ClaudeAccountSettings extends AccountConfigBase {

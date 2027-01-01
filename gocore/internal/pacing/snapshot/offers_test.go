@@ -114,3 +114,50 @@ func TestBuildRecordsTheFactorInForce(t *testing.T) {
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }
+
+// The window snapshot carries the offer in force now (usage.OfferAt, #548):
+// the one the service reports as pacing.windows[].offer, nil when none is in
+// force — on a paced window and on one without a utilization alike.
+func TestBuildReportsTheOfferInForce(t *testing.T) {
+	t.Parallel()
+	now := at(t, time.October, 20, 10, 0)
+	provider := usage.Offer{
+		Label: "2x", Factor: 2, UpTo: true, Windows: []string{"monthly"}, Source: usage.OfferProvider,
+		StartsAt: ptrTime(now.Add(-time.Hour)), EndsAt: ptrTime(now.Add(time.Hour)),
+	}
+	manual := usage.Offer{Label: "manual 3x", Factor: 3, Windows: []string{"monthly"}, Source: usage.OfferManual}
+
+	t.Run("provider offer in force", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, now, 34)
+		in.Response.Offers = []usage.Offer{provider}
+		in.ManualOffers = []usage.Offer{manual}
+		w := snapshot.Build(in).Account.Windows[0]
+		if w.Offer == nil || w.Offer.Label != "2x" || w.Offer.Factor != 2 || !w.Offer.UpTo || w.Offer.Source != usage.OfferProvider {
+			t.Errorf("Offer = %+v, want the provider 2x offer", w.Offer)
+		}
+	})
+
+	t.Run("manual when the provider reports none", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, now, 34)
+		in.ManualOffers = []usage.Offer{manual}
+		w := snapshot.Build(in).Account.Windows[0]
+		if w.Offer == nil || w.Offer.Label != "manual 3x" || w.Offer.Source != usage.OfferManual {
+			t.Errorf("Offer = %+v, want the manual offer", w.Offer)
+		}
+	})
+
+	t.Run("none in force", func(t *testing.T) {
+		t.Parallel()
+		in := scenario(t, now, 34)
+		in.Response.Offers = []usage.Offer{{
+			Label: "ended", Factor: 2, Windows: []string{"monthly"}, Source: usage.OfferProvider,
+			StartsAt: ptrTime(now.Add(-2 * time.Hour)), EndsAt: ptrTime(now.Add(-time.Hour)),
+		}}
+		w := snapshot.Build(in).Account.Windows[0]
+		if w.Offer != nil {
+			t.Errorf("Offer = %+v, want nil", w.Offer)
+		}
+	})
+}

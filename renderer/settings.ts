@@ -1,9 +1,11 @@
 // settings.ts — Settings window logic (no direct access to Node.js).
 // Every visible string goes through t() or data-i18n attributes (renderer/i18n).
 
-import type { AccountConfig, AccountId, AppSettings, ProviderId, UpdateSettings, TrayViewState, UsageSourceReason } from '../types/index';
+import type { AccountConfig, AccountId, AppSettings, Offer, ProviderId, QuotaWindow, UpdateSettings, TrayViewState, UsageSourceReason } from '../types/index';
 import type { AipermilerBridge, CoreSettingsFieldError, ServiceAction, ServiceControl, SettingsLoad } from '../types/ipc';
 import { byId } from './dom.js';
+import { localDateTimeToRfc3339, rfc3339ToLocalDateTime } from './dates.js';
+import { offerShortMark, offerUntilText } from './offerMark.js';
 import { dataFieldOf, withoutJsonPath } from './fieldError.js';
 import { applyTranslations, formatDate, formatDateTime, formatTime, resolveLocale, setLocale, t, type MessageKey } from './i18n/index.js';
 import { scheduleRowLabel, summarizeWorkSchedule } from './schedule.js';
@@ -94,6 +96,8 @@ function readFieldValue(el: HTMLInputElement | HTMLSelectElement): unknown {
   if (el.id === 'tray-badge-select') return JSON.parse(el.value) as unknown;
   if (el instanceof HTMLInputElement) {
     if (el.type === 'checkbox') return el.checked;
+    // An offer's date input (datetime-local, local time) is stored as RFC 3339 (#548).
+    if (el.type === 'datetime-local') return localDateTimeToRfc3339(el.value);
     if (el.type === 'number') return el.value === '' ? null : Number(el.value);
   }
   if (el instanceof HTMLSelectElement && el.dataset.type === 'number') {
@@ -129,6 +133,132 @@ function buildWeekGrid(grid: HTMLElement): void {
     grid.appendChild(labelEl);
     grid.appendChild(select);
   }
+}
+
+// --- Offers of one account (#548) -------------------------------------------------
+
+// An offer that has ended is not listed anymore; it stays in the document until the
+// next save drops it (after the history's retention, main/serviceSettings.ts
+// pruneEndedOffers), because the pacing of the days it covered still reads it.
+function offerEnded(offer: Offer, now: Date): boolean {
+  if (offer.endsAt === null) return false;
+  const end = new Date(offer.endsAt);
+  return !Number.isNaN(end.getTime()) && end.getTime() <= now.getTime();
+}
+
+// The account's last good usage, where the windows to cover and the provider's own
+// offers come from (the service's snapshot; Electron keeps no history of its own).
+function lastGoodOf(accountId: AccountId): { quotaWindows: QuotaWindow[]; offers?: Offer[] } | null {
+  const lastGood = settings?.history.lastGood?.[accountId];
+  return lastGood ?? null;
+}
+
+// The localized name of a window id, as the widget shows it; the id itself when the
+// account has not been read yet.
+function windowNameOf(accountId: AccountId, windowId: string): string {
+  const win = lastGoodOf(accountId)?.quotaWindows.find((w) => w.id === windowId);
+  return win ? windowLabel(win) : windowId;
+}
+
+// One windows checkbox of an offer row: toggles the window id in the offer's array.
+function setOfferWindow(field: string, windowId: string, checked: boolean): void {
+  const current = getPath(settings, field);
+  const list = Array.isArray(current) ? current.filter((w): w is string => typeof w === 'string') : [];
+  const next = checked
+    ? (list.includes(windowId) ? list : [...list, windowId])
+    : list.filter((w) => w !== windowId);
+  setPath(settings as unknown as PlainRecord, field, next);
+}
+
+// The offers block of one account detail, cloned from tpl-offers into its slot: the
+// provider's offers read-only, one editable row per manual offer not ended. The rows'
+// inputs carry data-field="accounts.<i>.offers.<j>.<field>" (j = the offer's index in
+// the account's array), so the generic draft/Save machinery and the field errors of
+// the service (accounts[i].offers[j].field) line up.
+function fillOffersSlot(detail: HTMLElement, account: AccountConfig, index: number): void {
+  const slot = detail.querySelector<HTMLElement>('[data-role="offers-slot"]');
+  const root = byId('tpl-offers', HTMLTemplateElement).content.firstElementChild;
+  if (!slot || !(root instanceof HTMLElement)) return;
+  const block = root.cloneNode(true) as HTMLElement;
+  slot.replaceWith(block);
+  applyTranslations(block);
+  block.querySelectorAll<HTMLElement>('[data-action]').forEach((el) => { el.dataset.accountId = account.id; });
+
+  const now = new Date();
+  // Offers announced by the provider of the last read, read-only.
+  const providerBox = block.querySelector<HTMLElement>('[data-role="offers-provider"]');
+  for (const offer of lastGoodOf(account.id)?.offers ?? []) {
+    if (offer.source !== 'provider') continue;
+    const line = document.createElement('p');
+    line.className = 'hint';
+    const tag = document.createElement('span');
+    tag.className = 'offer-provider-tag';
+    tag.textContent = t('settings.offers.provider');
+    const until = offerUntilText(offer, now);
+    line.append(tag, t('settings.offers.providerLine', {
+      label: offer.label,
+      mark: until === null ? offerShortMark(offer) : `${offerShortMark(offer)} ${until}`,
+      windows: offer.windows.map((wid) => windowNameOf(account.id, wid)).join(', '),
+    }));
+    providerBox?.appendChild(line);
+  }
+
+  const windows = lastGoodOf(account.id)?.quotaWindows ?? [];
+  const needRead = block.querySelector<HTMLElement>('[data-role="offers-need-read"]');
+  if (needRead) needRead.hidden = windows.length > 0;
+
+  const list = block.querySelector<HTMLElement>('[data-role="offers-list"]');
+  const rowTpl = byId('tpl-offer-row', HTMLTemplateElement);
+  account.offers.forEach((offer, j) => {
+    if (offerEnded(offer, now)) return;
+    const rowRoot = rowTpl.content.firstElementChild;
+    if (!(rowRoot instanceof HTMLElement) || !list) return;
+    const row = rowRoot.cloneNode(true) as HTMLElement;
+    row.dataset.offerIndex = String(j);
+    row.querySelectorAll<HTMLElement>('[data-offer-field]').forEach((el) => {
+      el.dataset.field = `accounts.${String(index)}.offers.${String(j)}.${el.dataset.offerField ?? ''}`;
+    });
+    const remove = row.querySelector<HTMLButtonElement>('[data-action="offer-remove"]');
+    if (remove) {
+      remove.dataset.accountId = account.id;
+      remove.dataset.offerIndex = String(j);
+    }
+    // The windows it covers: one checkbox per window of the last good usage, with the
+    // same localized names as the widget.
+    const box = row.querySelector<HTMLElement>('[data-role="offer-windows"]');
+    if (box) {
+      const label = document.createElement('span');
+      label.className = 'offer-windows-label';
+      label.dataset.i18n = 'settings.offers.windows';
+      box.appendChild(label);
+      for (const win of windows) {
+        const cb = document.createElement('label');
+        cb.className = 'offer-window';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.dataset.field = `accounts.${String(index)}.offers.${String(j)}.windows`;
+        input.dataset.window = win.id;
+        input.checked = offer.windows.includes(win.id);
+        const span = document.createElement('span');
+        span.textContent = windowLabel(win);
+        cb.append(input, span);
+        box.appendChild(cb);
+      }
+      applyTranslations(box);
+    }
+    applyTranslations(row);
+    list.appendChild(row);
+  });
+}
+
+// The datetime-local inputs of the offer rows: the draft holds RFC 3339, the input shows
+// the local "YYYY-MM-DDTHH:mm". Called after the generic field fill of populateForm,
+// which would set the raw RFC 3339 string (an invalid value for the input).
+function refreshOfferDateInputs(detail: HTMLElement): void {
+  detail.querySelectorAll<HTMLInputElement>('[data-field$=".startsAt"], [data-field$=".endsAt"]').forEach((el) => {
+    const value = getPath(settings, el.dataset.field ?? '');
+    el.value = rfc3339ToLocalDateTime(typeof value === 'string' ? value : null);
+  });
 }
 
 // The account's own work schedule (it used to be one global card): one template,
@@ -259,6 +389,7 @@ function renderAccountsTable(): void {
       const detail = templateRoot.cloneNode(true) as HTMLElement;
       detail.dataset.accountId = account.id;
       fillScheduleSlot(detail);
+      fillOffersSlot(detail, account, index);
       applyTranslations(detail);
       const title = document.createElement('h3');
       title.className = 'account-detail-title';
@@ -326,7 +457,7 @@ function renderTrayBadgeOptions(): void {
     option.disabled = !entry.enabled;
     option.textContent = entry.view.mode === 'off' ? t('settings.appearance.trayBadgeOff')
       : entry.view.mode === 'auto' ? t('settings.appearance.trayBadgeAuto')
-      : entry.window && entry.provider ? `${entry.accountLabel ?? ''} · ${windowLabel(entry.window, entry.provider)}`
+      : entry.window && entry.provider ? `${entry.accountLabel ?? ''} · ${windowLabel(entry.window)}`
       : t('settings.appearance.trayBadgeUnavailable', { account: entry.accountLabel ?? entry.view.accountId,
         window: entry.view.windowId ?? t('settings.appearance.trayBadgePending') });
     select.appendChild(option);
@@ -355,7 +486,7 @@ function populateForm(): void {
 // are disabled. The details can still be opened to read them. The account rows are
 // rebuilt on every populateForm, so only the fields outside them are re-enabled when the
 // service is back.
-const ACCOUNT_ACTIONS = ['remove', 'disconnect', 'connect-copilot-pat', 'connect-copilot-oauth', 'connect-glm', 'connect-mistral'];
+const ACCOUNT_ACTIONS = ['remove', 'disconnect', 'connect-copilot-pat', 'connect-copilot-oauth', 'connect-glm', 'connect-mistral', 'offer-add', 'offer-remove'];
 
 function lockCoreFields(): void {
   const locked = !serviceAvailable;
@@ -585,6 +716,7 @@ function applyAccountDetailState(index: number): void {
   if (!detail) return;
   applyScheduleLock(account, detail);
   applyRenewalLock(account, detail);
+  refreshOfferDateInputs(detail);
   if (account.provider !== 'copilot') return;
   const isOrg = account.accountScope === 'organization';
   (detail.querySelector('[data-role="org-warning"]') as HTMLElement).hidden = !isOrg;
@@ -684,6 +816,20 @@ async function runAccountAction(action: string, id: AccountId, button: HTMLButto
     return;
   }
 
+  // Offers are edited in the draft like every other account field and saved with the
+  // same Save button through the service (#548); they need no service action of their own.
+  if (action === 'offer-add' || action === 'offer-remove') {
+    captureDraftFromForm();
+    if (action === 'offer-add') {
+      account.offers.push({ label: '', factor: 2, upTo: false, windows: [], startsAt: null, endsAt: null, source: 'manual' });
+    } else {
+      const at = Number(button.dataset.offerIndex);
+      if (Number.isInteger(at) && at >= 0 && at < account.offers.length) account.offers.splice(at, 1);
+    }
+    populateForm();
+    return;
+  }
+
   button.disabled = true;
   try {
     if (action === 'connect-copilot-pat') {
@@ -778,7 +924,8 @@ function captureDraftFromForm(): Set<string> {
   const touchedKeys = new Set<string>();
   fieldElements().forEach((el) => {
     const field = el.dataset.field as string;
-    setPath(settings as unknown as PlainRecord, field, readFieldValue(el));
+    if (el instanceof HTMLInputElement && el.dataset.window !== undefined) setOfferWindow(field, el.dataset.window, el.checked);
+    else setPath(settings as unknown as PlainRecord, field, readFieldValue(el));
     touchedKeys.add(topLevelKey(field));
   });
   return touchedKeys;
@@ -868,6 +1015,11 @@ function bindEvents(): void {
     const el = event.target;
     if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement) || !el.dataset.field) return;
     const field = el.dataset.field;
+    // A windows checkbox of an offer row toggles one window id in the offer's array.
+    if (el instanceof HTMLInputElement && el.dataset.window !== undefined) {
+      setOfferWindow(field, el.dataset.window, el.checked);
+      return;
+    }
     const value = readFieldValue(el);
     setPath(settings as unknown as PlainRecord, field, value);
     if (el.id === 'tray-badge-select') renderTrayBadgeOptions();

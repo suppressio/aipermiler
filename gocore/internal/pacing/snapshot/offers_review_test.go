@@ -221,6 +221,7 @@ func TestOfferEndingExactlyAtTheResetEqualsNoOffer(t *testing.T) {
 		}
 		without.History["monthly"] = state
 		got, want := build(t, withOffer), build(t, without)
+		got.Offer = nil // the offer mark (#548) is metadata, not a pacing quantity (I-14)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("I-14 billing: the offer ending at the reset changed the snapshot:\n got %+v\nwant %+v", got, want)
 		}
@@ -259,6 +260,7 @@ func TestOfferEndingExactlyAtTheResetEqualsNoOffer(t *testing.T) {
 		}
 		without.History["weekly"] = state
 		want := build(t, without)
+		got.Offer = nil // the offer mark (#548) is metadata, not a pacing quantity (I-14)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("I-14 rolling days: the offer ending at the reset changed the snapshot:\n got %+v\nwant %+v", got, want)
 		}
@@ -285,6 +287,7 @@ func TestOfferEndingExactlyAtTheResetEqualsNoOffer(t *testing.T) {
 		}
 		got := build(t, base(offerOn("five_hour", &offerStart, &end), []quotaperiod.FactorChange{chg(start, 2)}, true))
 		want := build(t, base(nil, nil, false))
+		got.Offer = nil // the offer mark (#548) is metadata, not a pacing quantity (I-14)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("I-14 rolling hours: the offer ending at the reset changed the snapshot:\n got %+v\nwant %+v", got, want)
 		}

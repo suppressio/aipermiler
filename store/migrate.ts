@@ -13,6 +13,7 @@ import type {
   GlmAccountSettings,
   MistralAccountSettings,
   HistorySettings,
+  Offer,
   ProviderId,
   WorkSchedule,
   TrayBadgeSettings,
@@ -46,6 +47,7 @@ export function defaultClaudeAccount(id: AccountId, label = PROVIDER_DISPLAY_NAM
     enabled: true,
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
     workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
+    offers: [],
     authMethod: 'password',
     session: { sessionKey: null, organizationId: null, capturedAt: null, expiresAt: null },
     partition: claudePartitionFor(id),
@@ -64,6 +66,7 @@ export function defaultCodexAccount(id: AccountId, label = PROVIDER_DISPLAY_NAME
     enabled: true,
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
     workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
+    offers: [],
     partition: claudePartitionFor(id),
     binaryPath: null,
   };
@@ -78,6 +81,7 @@ export function defaultCopilotAccount(id: AccountId, label = PROVIDER_DISPLAY_NA
     accountScope: 'personal',
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
     workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
+    offers: [],
     authMethod: 'pat',
     host: DEFAULT_GITHUB_HOST,
     credentials: { token: null, username: null },
@@ -99,6 +103,7 @@ export function defaultGlmAccount(id: AccountId, label = PROVIDER_DISPLAY_NAMES.
     enabled: false,
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
     workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
+    offers: [],
     planLevel: null,
   };
 }
@@ -113,6 +118,7 @@ export function defaultMistralAccount(id: AccountId, label = PROVIDER_DISPLAY_NA
     enabled: false,
     subscription: { renewalRule: { type: 'dayOfMonth', day: 1 } },
     workSchedule: structuredClone(NEW_ACCOUNT_WORK_SCHEDULE),
+    offers: [],
     planTier: null,
   };
 }
@@ -138,6 +144,25 @@ export function normalizeWorkSchedule(raw: unknown): WorkSchedule {
 // was one global setting — the inherited global one, so the pacing does not change.
 function scheduleFor(raw: Record<string, unknown>, inheritedSchedule: unknown): WorkSchedule {
   return normalizeWorkSchedule(isPlainRecord(raw.workSchedule) ? raw.workSchedule : inheritedSchedule);
+}
+
+// The manual offers of an account on disk: shape checks only, like the service document's
+// parser — the value rules (factor over 0 and at most 100, label length, end after start,
+// window ids) belong to the core, which refuses them on save (#548). Structurally wrong
+// entries are dropped, so the type stays true.
+function normalizeOffers(raw: unknown): Offer[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Offer[] = [];
+  for (const item of raw) {
+    if (!isPlainRecord(item)) continue;
+    const { label, factor, upTo, windows, startsAt, endsAt, source } = item;
+    if (typeof label !== 'string' || (typeof factor !== 'number' && factor !== null) || typeof upTo !== 'boolean'
+      || !Array.isArray(windows) || !windows.every((w) => typeof w === 'string')
+      || (startsAt !== null && typeof startsAt !== 'string') || (endsAt !== null && typeof endsAt !== 'string')
+      || (source !== 'manual' && source !== 'provider')) continue;
+    out.push({ label, factor: factor as number, upTo, windows, startsAt, endsAt, source });
+  }
+  return out;
 }
 
 export function defaultAccountFor(provider: ProviderId, id: AccountId, label?: string): AccountConfig {
@@ -314,6 +339,7 @@ export function normalizeAccounts(rawAccounts: unknown[], inheritedSchedule?: un
         partition: claudePartitionFor(id),
         binaryPath: normalizeBinaryPath(cfg.binaryPath),
         workSchedule: scheduleFor(raw, inheritedSchedule),
+        offers: normalizeOffers(raw.offers),
       });
     } else if (raw.provider === 'codex') {
       const cfg = withoutObsoleteFields(mergeWithDefaults(defaultCodexAccount(id), raw), CODEX_OBSOLETE_FIELDS) as CodexAccountSettings;
@@ -324,12 +350,13 @@ export function normalizeAccounts(rawAccounts: unknown[], inheritedSchedule?: un
         partition: claudePartitionFor(id),
         binaryPath: normalizeBinaryPath(cfg.binaryPath),
         workSchedule: scheduleFor(raw, inheritedSchedule),
+        offers: normalizeOffers(raw.offers),
       });
     } else if (raw.provider === 'copilot') {
       const cfg = withoutObsoleteFields(mergeWithDefaults(defaultCopilotAccount(id), raw), COPILOT_OBSOLETE_FIELDS) as CopilotAccountSettings;
       // An unsupported host falls back to github.com: the token is never sent elsewhere.
       const host = normalizeGithubHost(cfg.host) ?? DEFAULT_GITHUB_HOST;
-      result.push({ ...cfg, id, provider: 'copilot', host, workSchedule: scheduleFor(raw, inheritedSchedule) });
+      result.push({ ...cfg, id, provider: 'copilot', host, workSchedule: scheduleFor(raw, inheritedSchedule), offers: normalizeOffers(raw.offers) });
     } else if (raw.provider === 'glm') {
       const cfg = mergeWithDefaults(defaultGlmAccount(id), raw) as GlmAccountSettings;
       result.push({
@@ -338,6 +365,7 @@ export function normalizeAccounts(rawAccounts: unknown[], inheritedSchedule?: un
         provider: 'glm',
         planLevel: typeof cfg.planLevel === 'string' ? cfg.planLevel : null,
         workSchedule: scheduleFor(raw, inheritedSchedule),
+        offers: normalizeOffers(raw.offers),
       });
     } else if (raw.provider === 'mistral') {
       const cfg = mergeWithDefaults(defaultMistralAccount(id), raw) as MistralAccountSettings;
@@ -347,6 +375,7 @@ export function normalizeAccounts(rawAccounts: unknown[], inheritedSchedule?: un
         provider: 'mistral',
         planTier: typeof cfg.planTier === 'string' ? cfg.planTier : null,
         workSchedule: scheduleFor(raw, inheritedSchedule),
+        offers: normalizeOffers(raw.offers),
       });
     }
   }
