@@ -198,12 +198,16 @@ type pacingDoc struct {
 }
 
 type windowDoc struct {
-	ID          string     `json:"id"`
-	Used        *float64   `json:"used"`
-	Remaining   *float64   `json:"remaining"`
-	Period      *periodDoc `json:"period"`
-	Units       *unitsDoc  `json:"units"`
-	DaysToReset *float64   `json:"daysToReset"`
+	ID string `json:"id"`
+	// Offer is the offer in force now for the window (usage.OfferAt, #548):
+	// the same offer object as the usage document's, or null when none is in
+	// force. Always sent; an older client reads it as absent.
+	Offer       *usage.Offer `json:"offer"`
+	Used        *float64     `json:"used"`
+	Remaining   *float64     `json:"remaining"`
+	Period      *periodDoc   `json:"period"`
+	Units       *unitsDoc    `json:"units"`
+	DaysToReset *float64     `json:"daysToReset"`
 	// WorkingUnitsToReset is R at window level: unlike summary's copy it is
 	// defined without a period start (E9) or a utilization (E14).
 	WorkingUnitsToReset *float64           `json:"workingUnitsToReset"`
@@ -346,6 +350,7 @@ func newPacingDoc(a snapshot.Account, loc *time.Location) pacingDoc {
 func newWindowDoc(w snapshot.WindowSnapshot, loc *time.Location) windowDoc {
 	d := windowDoc{
 		ID:          w.ID,
+		Offer:       w.Offer,
 		Used:        opt(w.Used, w.HasUsed),
 		Remaining:   opt(w.Remaining, w.HasUsed),
 		DaysToReset: opt(w.DaysToReset, w.HasDaysToReset),

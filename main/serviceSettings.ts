@@ -40,8 +40,8 @@ export interface ServiceAccount {
   binaryPath?: string;
   localInsights?: boolean;
   authMethod?: 'pat' | 'oauth';
-  // The account's manual offers (#545), omitted when there are none; the app
-  // does not edit them yet, but a save must not lose them.
+  // The account's manual offers (#545, #548), omitted when there are none; edited
+  // in Settings and saved with the same document.
   offers?: Offer[];
 }
 
@@ -104,6 +104,8 @@ export function toServiceAccount(account: AccountConfig): ServiceAccount {
       hoursPerDay: account.workSchedule.hoursPerDay,
     },
   };
+  // The manual offers entered in Settings (#548), omitted when there are none like the core.
+  if (account.offers.length > 0) out.offers = account.offers;
   switch (account.provider) {
     case 'copilot':
       // github.com is the core's own default: omitted like an unset host.
@@ -170,6 +172,8 @@ export function fromServiceAccount(source: ServiceAccount, local: AccountConfig 
     // No renewal day (0): the field stays empty in Settings and is sent back as 0.
     subscription: { renewalRule: source.renewalDay > 0 ? { type: 'dayOfMonth' as const, day: source.renewalDay } : { type: 'dayOfMonth' as const } },
     workSchedule: { enabled: source.schedule.enabled, days, hoursPerDay: source.schedule.hoursPerDay },
+    // The manual offers of the service's account (#548), edited in Settings.
+    offers: source.offers ?? [],
   };
   switch (base.provider) {
     case 'copilot':
@@ -298,18 +302,22 @@ export function accountsToSave(patch: readonly AccountConfig[], known: readonly 
 }
 
 /**
- * A document to save with the manual offers of the accounts the service already has
- * (`known`, from the fresh GET of the same save): the app does not edit offers yet
- * (#545), so without this a save would drop them.
+ * The accounts a save sends, with the manual offers pruned of the ones that ended
+ * more than the history's retention ago (#548): until then they stay, because the
+ * pacing of the days they covered still reads them (D-3.40 records the factor
+ * timeline only at a read, and a save can land before the first read after the
+ * offer ended). `now` is the save's moment.
  */
-export function withServiceOffers(doc: ServiceSettingsDocument, known: ServiceSettingsDocument): ServiceSettingsDocument {
-  return {
-    ...doc,
-    accounts: doc.accounts.map((a) => {
-      const knownAccount = known.accounts.find((k) => k.id === a.id);
-      return knownAccount?.offers !== undefined ? { ...a, offers: knownAccount.offers } : a;
-    }),
-  };
+export function pruneEndedOffers(accounts: readonly AccountConfig[], retentionDays: number, now: Date): AccountConfig[] {
+  const cutoff = now.getTime() - retentionDays * 24 * 60 * 60 * 1000;
+  return accounts.map((a) => {
+    const kept = a.offers.filter((o) => {
+      if (o.endsAt === null) return true;
+      const end = new Date(o.endsAt);
+      return Number.isNaN(end.getTime()) || end.getTime() >= cutoff;
+    });
+    return kept.length === a.offers.length ? a : { ...a, offers: kept };
+  });
 }
 
 // --- parsing -----------------------------------------------------------------------------
@@ -419,11 +427,23 @@ const ACCOUNT_FIELDS: Record<string, string> = {
   binaryPath: 'binaryPath',
   localInsights: 'localInsights',
   authMethod: 'authMethod',
+  // The whole offers list (e.g. "at most 20 offers") marks the block's first input.
+  offers: 'offers.0.label',
 };
 const GLOBAL_FIELDS: Record<string, string> = {
   'settings.refreshIntervalMinutes': 'ui.refreshIntervalMinutes',
   'settings.notifications': 'ui.notifications',
 };
+
+// An offers field path (`offers[2].factor`) as the form's data-field path (`offers.2.factor`).
+function offerFieldPath(rest: string): string | null {
+  const m = /^offers\[(\d+)\]\.([A-Za-z]+)$/.exec(rest);
+  if (m === null) return null;
+  const index = m[1];
+  const field = m[2];
+  if (index === undefined || field === undefined) return null;
+  return `offers.${index}.${field}`;
+}
 
 /**
  * The Settings field a service validation error is about, from its JSON path and the
@@ -436,9 +456,13 @@ export function fieldOfInvalidSettings(path: string | null, sent: readonly { id:
   const global = GLOBAL_FIELDS[path];
   if (global) return { accountId: null, path: global };
   const m = /^accounts\[(\d+)\]\.(.+)$/.exec(path);
-  const id = m ? sent[Number(m[1])]?.id : undefined;
-  const field = m?.[2] !== undefined ? ACCOUNT_FIELDS[m[2]] : undefined;
-  return id !== undefined && field !== undefined ? { accountId: id, path: field } : null;
+  if (m === null) return null;
+  const id = sent[Number(m[1])]?.id;
+  const rest = m[2];
+  if (id === undefined || rest === undefined) return null;
+  const field = ACCOUNT_FIELDS[rest] ?? offerFieldPath(rest);
+  if (field === null) return null;
+  return { accountId: id, path: field };
 }
 
 /** A settings answer → its document; ServiceUnusableError or ServiceSettingsInvalidError otherwise. */

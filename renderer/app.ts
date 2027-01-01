@@ -16,6 +16,7 @@ import type {
 } from '../types/index';
 import type { AipermilerBridge, PanelSession } from '../types/ipc';
 import { windowLabel } from './windowLabel.js';
+import { offerMarkText, offerShortMark, offerTooltip } from './offerMark.js';
 import { accountStatusLabel } from './accountStatus.js';
 import { byId } from './dom.js';
 import { applySeverity, todaySeverity } from './severity.js';
@@ -95,6 +96,8 @@ const compactTransition = createCompactTransition({
   apply: (compact) => {
     if (state.settings) state.settings.ui.compact = compact;
     updateCompactButton(compact);
+    // The label's offer mark shows the end clause only in the full view (#548).
+    if (state.latestSnapshot) renderSnapshot(state.latestSnapshot);
   },
 });
 
@@ -246,8 +249,8 @@ function formatRate(value: number | null | undefined): string {
 
 // Tip of the day: pacing/advice.PickTip returns a key + numbers, the sentence
 // is composed here so it follows the active language without a refresh.
-function formatTip(tip: DailyTip, win: QuotaWindow, provider: ProviderId): string {
-  const window = windowLabel(win, provider);
+function formatTip(tip: DailyTip, win: QuotaWindow): string {
+  const window = windowLabel(win);
   const reset = win.resetsAt ? formatDate(win.resetsAt) : t('tips.nextReset');
   // Numbers in the active locale ("6,5" in Italian, not "6.5"): the tip carries raw values.
   const numbers = Object.fromEntries(Object.entries(tip.params).map(([k, v]) => [k, formatNumber(v, 2)]));
@@ -787,17 +790,20 @@ function renderWindowList(account: AccountSnapshot): void {
 
   ordered.forEach((winSnap) => {
     const utilization = budgetNormalizedUtilization(winSnap.window);
-    const labelText = windowLabel(winSnap.window, account.provider);
+    const labelText = windowLabel(winSnap.window);
+    // The offer in force now shows its short mark next to the row's name (#548).
+    const offer = winSnap.offer;
+    const mark = offer ? offerShortMark(offer) : null;
     const row = document.createElement('button');
     row.type = 'button';
     row.className = `window-row verdict-${winSnap.verdict.kind}${winSnap.window.id === selected?.window.id ? ' active' : ''}`;
-    row.title = labelText;
+    row.title = offer ? `${labelText} — ${offerTooltip(offer, new Date())}` : labelText;
 
     const dot = document.createElement('span');
     dot.className = 'window-row-dot';
     const label = document.createElement('span');
     label.className = 'window-row-label';
-    label.textContent = labelText;
+    label.textContent = mark === null ? labelText : `${labelText} ${mark}`;
     const bar = document.createElement('span');
     bar.className = 'window-row-bar';
     const fill = document.createElement('span');
@@ -975,16 +981,31 @@ function renderSnapshotContent(snapshot: UsageSnapshot): void {
   countLabel.hidden = absoluteCount === null;
 
   let label = t('widget.waiting');
+  const now = new Date();
+  const offer = winSnap?.offer ?? null;
   if (win) {
-    const name = windowLabel(win, account.provider);
-    label = win.resetsAt ? t('widget.windowWithReset', { window: name, moment: formatResetMoment(win.resetsAt) }) : name;
+    const name = windowLabel(win);
+    // The offer in force shows its mark next to the window's name: the end clause in the
+    // full view, the short mark only in the compact one (#548).
+    const mark = offer ? offerMarkText(offer, now, document.body.classList.contains('compact')) : null;
+    if (mark === null) {
+      label = win.resetsAt ? t('widget.windowWithReset', { window: name, moment: formatResetMoment(win.resetsAt) }) : name;
+    } else {
+      label = win.resetsAt
+        ? t('widget.windowWithResetOffer', { window: name, offer: mark, moment: formatResetMoment(win.resetsAt) })
+        : t('widget.windowOffer', { window: name, offer: mark });
+    }
   } else if (account.planTier === 'free') {
     label = t('widget.freePlan');
   }
   // Stale data, an error, a notice or the service still reading (renderer/accountStatus.ts).
-  byId('current-label').textContent = accountStatusLabel(account, label);
+  const labelEl = byId('current-label');
+  labelEl.textContent = accountStatusLabel(account, label);
+  // The mark's tooltip always carries the offer's label, its end and what it means for the budget.
+  if (offer) labelEl.title = offerTooltip(offer, now);
+  else labelEl.removeAttribute('title');
   // The compact view hides the account tabs: the label carries the account name there (style.css).
-  byId('current-label').dataset.account = account.label;
+  labelEl.dataset.account = account.label;
 
   renderInstantGauge(winSnap);
   renderConsistency(winSnap, chartDays);
@@ -1010,7 +1031,7 @@ function renderSnapshotContent(snapshot: UsageSnapshot): void {
   const tip = winSnap?.dailyTip ?? null;
   setTipsVisible(tip === null || tip.key !== 'none');
   byId('tips-text').textContent = winSnap && win && tip
-    ? formatTip(tip, win, account.provider)
+    ? formatTip(tip, win)
     : t('widget.tips.waiting');
 }
 

@@ -31,9 +31,9 @@ import {
   settlesUpgradeNotice,
   mayCopyCoreGlobals,
   toServiceAccount,
+  pruneEndedOffers,
   toServiceDocument,
   withConnectionFields,
-  withServiceOffers,
 } from './serviceSettings';
 import { at } from '../tests/support/at';
 
@@ -58,11 +58,8 @@ test('the service fixture maps to app accounts and back to the same document', (
     notificationThresholdPercent: doc.settings.notificationThresholdPercent,
     retentionDays: doc.settings.retentionDays,
   });
-  // The app does not edit the manual offers yet (#545): a save keeps the ones of
-  // the fresh GET.
-  assert.deepEqual(withServiceOffers(back, doc), JSON.parse(SETTINGS));
-  // Without them the document would lose the offers.
-  assert.notDeepEqual(back, JSON.parse(SETTINGS));
+  // The manual offers of the account ride along in both directions (#548).
+  assert.deepEqual(back, JSON.parse(SETTINGS));
 });
 
 test("the fixture's manual offers are parsed and validated (#545)", () => {
@@ -125,21 +122,81 @@ function validOffer(): Record<string, unknown> {
   };
 }
 
-test('withServiceOffers keeps the offers of the accounts the service has, adds none (#545)', () => {
-  const known = parseSettingsDocument(SETTINGS);
+test('the Settings document round trip with offers added, changed and removed (#548)', () => {
   const doc = parseSettingsDocument(SETTINGS);
-  for (const a of doc.accounts) delete a.offers;
-  const saved = withServiceOffers(doc, known);
-  assert.deepEqual(saved, JSON.parse(SETTINGS));
-  // An account the service does not know gets no offers.
-  const extra = parseSettingsDocument(SETTINGS);
-  const first = extra.accounts[0];
-  assert.ok(first);
-  extra.accounts.push({ ...first, id: 'new' });
-  const savedExtra = withServiceOffers(extra, known);
-  const added = savedExtra.accounts[4];
-  assert.ok(added);
-  assert.equal(added.offers, undefined);
+  const accounts = accountsFromService(doc, []);
+  const codex = accounts.find((a) => a.id === 'codex');
+  assert.ok(codex);
+  // Changed: the factor of the fixture's offer.
+  const changed = codex.offers[0];
+  assert.ok(changed);
+  changed.factor = 3;
+  // Added.
+  codex.offers.push({
+    label: 'Night 1.5x', factor: 1.5, upTo: false, windows: ['codex-5h'],
+    startsAt: '2026-11-05T20:00:00Z', endsAt: null, source: 'manual',
+  });
+  const back = toServiceDocument({
+    accounts,
+    refreshIntervalMinutes: doc.settings.refreshIntervalMinutes,
+    notifications: doc.settings.notifications,
+    notificationThresholdPercent: doc.settings.notificationThresholdPercent,
+    retentionDays: doc.settings.retentionDays,
+  });
+  const sent = back.accounts.find((a) => a.id === 'codex');
+  const sentOffers = sent?.offers ?? [];
+  assert.equal(sentOffers.length, 2);
+  assert.equal(at(sentOffers, 0).factor, 3);
+  assert.deepEqual(at(sentOffers, 1), {
+    label: 'Night 1.5x', factor: 1.5, upTo: false, windows: ['codex-5h'],
+    startsAt: '2026-11-05T20:00:00Z', endsAt: null, source: 'manual',
+  });
+  // Removed: the document goes back with one offer less, and parses again.
+  codex.offers.splice(0, 1);
+  const back2 = toServiceDocument({
+    accounts,
+    refreshIntervalMinutes: doc.settings.refreshIntervalMinutes,
+    notifications: doc.settings.notifications,
+    notificationThresholdPercent: doc.settings.notificationThresholdPercent,
+    retentionDays: doc.settings.retentionDays,
+  });
+  const sent2 = back2.accounts.find((a) => a.id === 'codex');
+  const sent2Offers = sent2?.offers ?? [];
+  assert.equal(sent2Offers.length, 1);
+  assert.equal(at(sent2Offers, 0).label, 'Night 1.5x');
+  // An account without offers sends none (omitted, like the core writes them).
+  const claude = accounts.find((a) => a.id === 'claude');
+  assert.ok(claude);
+  claude.offers = [];
+  const back3 = toServiceDocument({
+    accounts,
+    refreshIntervalMinutes: doc.settings.refreshIntervalMinutes,
+    notifications: doc.settings.notifications,
+    notificationThresholdPercent: doc.settings.notificationThresholdPercent,
+    retentionDays: doc.settings.retentionDays,
+  });
+  assert.equal(back3.accounts.find((a) => a.id === 'claude')?.offers, undefined);
+});
+
+test('pruneEndedOffers drops only the offers that ended more than the retention ago (#548)', () => {
+  const now = new Date('2026-11-04T15:00:00Z');
+  const accounts = accountsFromService(parseSettingsDocument(SETTINGS), []);
+  const codex = accounts.find((a) => a.id === 'codex');
+  assert.ok(codex);
+  codex.offers = [
+    { label: 'recent end', factor: 2, upTo: false, windows: ['codex-7d'], startsAt: null, endsAt: '2026-11-01T00:00:00Z', source: 'manual' }, // 3 days ago: kept
+    { label: 'old end', factor: 2, upTo: false, windows: ['codex-7d'], startsAt: null, endsAt: '2026-07-01T00:00:00Z', source: 'manual' }, // 126 days ago: dropped
+    { label: 'no end', factor: 3, upTo: true, windows: ['codex-7d'], startsAt: null, endsAt: null, source: 'manual' }, // kept
+    { label: 'future end', factor: 2, upTo: false, windows: ['codex-7d'], startsAt: null, endsAt: '2026-12-01T00:00:00Z', source: 'manual' }, // kept
+  ];
+  const pruned = pruneEndedOffers(accounts, 90, now);
+  const got = pruned.find((a) => a.id === 'codex');
+  assert.deepEqual(got?.offers.map((o) => o.label), ['recent end', 'no end', 'future end']);
+  // The original draft is untouched, and the other accounts keep their offers as they are.
+  assert.equal(codex.offers.length, 4);
+  // Retention 0: every ended offer goes.
+  const pruned0 = pruneEndedOffers(accounts, 0, now);
+  assert.deepEqual(pruned0.find((a) => a.id === 'codex')?.offers.map((o) => o.label), ['no end', 'future end']);
 });
 
 test("the service's answer parser is not stricter than the core: a 60-character label with accents and emoji parses (#545)", () => {
@@ -155,10 +212,17 @@ test("the service's answer parser is not stricter than the core: a 60-character 
   assert.equal(parsed.accounts[3]?.offers?.[0]?.label, label);
 });
 
-test('an offers path of a validation error maps to no form field yet (#545)', () => {
+test('an offers path of a validation error maps to the offer input of the form (#548)', () => {
   const sent = [{ id: 'a' }];
-  assert.equal(fieldOfInvalidSettings('accounts[0].offers[0].factor', sent), null);
-  assert.equal(fieldOfInvalidSettings('accounts[0].offers', sent), null);
+  assert.deepEqual(fieldOfInvalidSettings('accounts[0].offers[0].factor', sent), { accountId: 'a', path: 'offers.0.factor' });
+  assert.deepEqual(fieldOfInvalidSettings('accounts[0].offers[2].endsAt', sent), { accountId: 'a', path: 'offers.2.endsAt' });
+  assert.deepEqual(fieldOfInvalidSettings('accounts[0].offers[1].windows', sent), { accountId: 'a', path: 'offers.1.windows' });
+  assert.deepEqual(fieldOfInvalidSettings('accounts[0].offers[0].source', sent), { accountId: 'a', path: 'offers.0.source' });
+  // The whole list (e.g. "at most 20 offers") marks the first offer's label input.
+  assert.deepEqual(fieldOfInvalidSettings('accounts[0].offers', sent), { accountId: 'a', path: 'offers.0.label' });
+  // Anything else still maps to nothing.
+  assert.equal(fieldOfInvalidSettings('accounts[0].offers[0]', sent), null);
+  assert.equal(fieldOfInvalidSettings('accounts[0].offers.x.factor', sent), null);
 });
 
 test('service fields become the app fields: days Sunday first, renewal day 0 as none, Copilot and Claude fields', () => {

@@ -4,28 +4,40 @@ import { windowLabel } from './windowLabel';
 import { setLocale } from './i18n/index';
 import type { QuotaWindow } from '../types/index';
 
-const win = (id: string, periodLength: number): QuotaWindow => ({ id, label: id, periodType: 'rolling-days', periodLength,
-  unit: 'percentage', used: 10, total: 100, resetsAt: null });
+// A window as the core sends it: the provider's own text in `label`.
+const win = (id: string, label: string, periodLength: number | null = 5): QuotaWindow => ({
+  id, label, periodType: 'rolling-days', periodLength, unit: 'percentage', used: 10, total: 100, resetsAt: null,
+});
 
-test('notifications name the Codex 30-day window without its id (#414)', () => {
+test('known window ids keep their own translation (#414, #523)', () => {
   setLocale('en');
-  assert.equal(windowLabel(win('codex-30d', 30), 'codex'), '30-day limit');
+  assert.equal(windowLabel(win('codex-30d', '30-day limit', 30)), '30-day limit');
+  assert.equal(windowLabel(win('mistral-api-month', 'API monthly', 1)), 'API (monthly)');
+  assert.equal(windowLabel(win('mistral-merged-5h', 'Merged 5h', 5)), 'Merged 5-hour');
+  assert.equal(windowLabel(win('glm-5h', '5h credits', 5)), '5-hour credits');
   setLocale('it');
-  assert.equal(windowLabel(win('codex-30d', 30), 'codex'), 'Limite 30 giorni');
+  assert.equal(windowLabel(win('codex-30d', '30-day limit', 30)), 'Limite 30 giorni');
+  assert.equal(windowLabel(win('mistral-vibe-month', 'Vibe monthly', 1)), 'Vibe (mensile)');
+  assert.equal(windowLabel(win('claude-7d', 'Weekly', 7)), 'Limite settimanale');
   setLocale('en');
 });
 
-test('Mistral windows have their own labels in the main process too (#523)', () => {
-  setLocale('en');
-  assert.equal(windowLabel(win('mistral-api-month', 1), 'mistral'), 'API (monthly)');
-  assert.equal(windowLabel(win('mistral-vibe-month', 1), 'mistral'), 'Vibe (monthly)');
-  assert.equal(windowLabel(win('mistral-vibe-week', 7), 'mistral'), 'Vibe weekly');
-  assert.equal(windowLabel(win('mistral-vibe-member-5h', 5), 'mistral'), 'Vibe 5-hour (member)');
-  assert.equal(windowLabel(win('mistral-merged-month', 1), 'mistral'), 'Merged API + Vibe (monthly)');
-  assert.equal(windowLabel(win('mistral-merged-member-week', 7), 'mistral'), 'Merged weekly (member)');
-  assert.equal(windowLabel(win('mistral-future', 5), 'mistral'), 'Mistral — mistral-future');
-  setLocale('it');
-  assert.equal(windowLabel(win('mistral-vibe-month', 1), 'mistral'), 'Vibe (mensile)');
-  assert.equal(windowLabel(win('mistral-merged-5h', 5), 'mistral'), '5 ore unite');
+// A window the app has no translation for shows the provider's own label (window.label),
+// never its id, for every provider (#548): extra windows are normal rows with the name
+// the provider gives them.
+test('an unknown window shows the provider label, for each provider (#548)', () => {
+  const unknownOf: Record<string, QuotaWindow> = {
+    claude: win('claude-bonus', 'Bonus pool', null),
+    codex: win('codex-additional-array-0-5h', 'Extra 5-hour limit', 5),
+    copilot: win('some_category', 'Copilot — some_category', 1),
+    glm: win('glm-extra', 'Extra credits', null),
+    mistral: win('mistral-future', 'Mistral — future window', 5),
+  };
+  for (const locale of ['en', 'it'] as const) {
+    setLocale(locale);
+    for (const w of Object.values(unknownOf)) {
+      assert.equal(windowLabel(w), w.label);
+    }
+  }
   setLocale('en');
 });

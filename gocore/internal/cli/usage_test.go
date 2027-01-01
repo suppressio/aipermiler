@@ -148,8 +148,8 @@ func TestAllFixturesAreVersionedDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(service) != 10 {
-		t.Fatalf("service fixture count = %d; want 10", len(service))
+	if len(service) != 11 { // snapshot-offer (#548) joined the service's documents
+		t.Fatalf("service fixture count = %d; want 11", len(service))
 	}
 	files = append(files, service...)
 	for _, file := range files {

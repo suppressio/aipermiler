@@ -262,3 +262,79 @@ func TestFutureChanges(t *testing.T) {
 		}
 	})
 }
+
+// OfferAt (#548) is the one choice of the offer in force for a window at an
+// instant: provider over manual, then the largest factor, on a tie the one
+// that ends last (no end last of all); nil when none is in force. FactorAt is
+// its factor, so the two never disagree.
+func TestOfferAt(t *testing.T) {
+	t.Parallel()
+	at := func(s string) time.Time {
+		ts, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ts
+	}
+	p := func(factor float64, ends string) usage.Offer {
+		o := usage.Offer{Label: "p", Factor: factor, Windows: []string{"w"}, Source: usage.OfferProvider}
+		if ends != "" {
+			o.EndsAt = ptr(at(ends))
+		}
+		return o
+	}
+	m := func(factor float64, ends string) usage.Offer {
+		o := usage.Offer{Label: "m", Factor: factor, Windows: []string{"w"}, Source: usage.OfferManual}
+		if ends != "" {
+			o.EndsAt = ptr(at(ends))
+		}
+		return o
+	}
+	const now = "2026-11-04T15:00:00Z"
+	cases := []struct {
+		name             string
+		provider, manual []usage.Offer
+		wantLabel        string // "" = nil
+		wantFactor       float64
+	}{
+		{"none", nil, nil, "", 1},
+		{"other window only", []usage.Offer{{Label: "p", Factor: 2, Windows: []string{"other"}, Source: usage.OfferProvider}}, nil, "", 1},
+		{"just ended is not in force", []usage.Offer{{Label: "p", Factor: 2, Windows: []string{"w"}, Source: usage.OfferProvider, EndsAt: ptr(at(now))}}, nil, "", 1}, // end exclusive
+		{"provider offer", []usage.Offer{p(2, "")}, nil, "p", 2},
+		{"provider wins over a larger manual one", []usage.Offer{p(2, "")}, []usage.Offer{m(5, "")}, "p", 2},
+		{"manual when the provider has none in force", nil, []usage.Offer{m(5, "")}, "m", 5},
+		{"largest factor of the source", []usage.Offer{p(2, ""), p(3, "")}, nil, "p", 3},
+		{"tie: the one that ends last", []usage.Offer{p(2, "2026-11-10T00:00:00Z"), p(2, "2026-11-20T00:00:00Z")}, nil, "p", 2},
+		{"tie: no end is last of all", []usage.Offer{p(2, "2026-12-01T00:00:00Z"), p(2, "")}, nil, "p", 2},
+		{"non-positive factor is a provider bug, not an offer", []usage.Offer{p(0, ""), p(-3, "")}, []usage.Offer{m(2, "")}, "m", 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := usage.OfferAt(tc.provider, tc.manual, "w", at(now))
+			if tc.wantLabel == "" {
+				if got != nil {
+					t.Errorf("OfferAt = %+v, want nil", got)
+				}
+				if f := usage.FactorAt(tc.provider, tc.manual, "w", at(now)); f != 1 {
+					t.Errorf("FactorAt = %v, want 1", f)
+				}
+				return
+			}
+			if got == nil || got.Label != tc.wantLabel || got.Factor != tc.wantFactor {
+				t.Fatalf("OfferAt = %+v, want label %q factor %v", got, tc.wantLabel, tc.wantFactor)
+			}
+			// On a tie the chosen offer is the one that ends last: distinguish
+			// the two 2x offers by their end.
+			if tc.name == "tie: the one that ends last" && (got.EndsAt == nil || !got.EndsAt.Equal(at("2026-11-20T00:00:00Z"))) {
+				t.Errorf("tie: chose endsAt %v, want 2026-11-20", got.EndsAt)
+			}
+			if tc.name == "tie: no end is last of all" && got.EndsAt != nil {
+				t.Errorf("tie: chose endsAt %v, want nil", got.EndsAt)
+			}
+			if f, want := usage.FactorAt(tc.provider, tc.manual, "w", at(now)), got.Factor; f != want {
+				t.Errorf("FactorAt = %v, want the chosen offer's %v", f, want)
+			}
+		})
+	}
+}

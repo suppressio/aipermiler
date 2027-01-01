@@ -104,6 +104,9 @@ type Account struct {
 // Has flag is an undefined value, hidden by the client.
 type WindowSnapshot struct {
 	ID string
+	// Offer is the offer in force now for the window (usage.OfferAt, #548):
+	// the one the service reports as pacing.windows[].offer. nil when none.
+	Offer *usage.Offer
 	// Used is x (D-3.1), not clamped; HasUsed is false without a utilization
 	// (a count window without total, E14): only the readings that do not
 	// depend on it stay defined (days and working units to the reset, chart).
@@ -200,7 +203,7 @@ func Build(in Input) Result {
 }
 
 func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
-	snap := WindowSnapshot{ID: w.ID}
+	snap := WindowSnapshot{ID: w.ID, Offer: usage.OfferAt(in.Response.Offers, in.ManualOffers, w.ID, in.Now)}
 	x, ok := pace.Used(w.Used, w.Total, w.Unit)
 	if !ok {
 		snap.Judgement = outlook.Judgement{Verdict: outlook.NoPacing}

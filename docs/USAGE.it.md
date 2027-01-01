@@ -10,7 +10,7 @@
 
 ## Come leggere il widget
 
-Tutti i valori qui sotto riguardano la finestra di quota mostrata, di solito quella che richiede più attenzione. Con più account c'è una scheda per account; con più finestre di quota (per esempio il limite di 5 ore e quello settimanale di Claude) una lista sopra il valore principale le mostra tutte con un breve verdetto. Clicca una riga per vedere quella finestra.
+Tutti i valori qui sotto riguardano la finestra di quota mostrata, di solito quella che richiede più attenzione. Con più account c'è una scheda per account; con più finestre di quota (per esempio il limite di 5 ore e quello settimanale di Claude) una lista sopra il valore principale le mostra tutte con un breve verdetto. Clicca una riga per vedere quella finestra. Quando il provider annuncia un moltiplicatore di quota, la finestra mostra un contrassegno accanto al nome: vedi [Offerte sulla quota](#offerte-sulla-quota).
 
 Codex mostra il **Limite 5 ore** e il **Limite settimanale**, entrambi rolling, e un **Limite 30 giorni** quando Codex lo riporta. Come per le altre finestre rolling, il limite di 5 ore si legge in ore: tempo al reset, previsionale al reset e autonomia al ritmo attuale, con gli indicatori giornalieri nascosti. Il limite settimanale si legge per giorno lavorativo.
 
@@ -32,6 +32,14 @@ Si basa sulla quota che resta **adesso**, ripartita sui giorni lavorativi fino a
 | **margine** | hai usato meno del previsto: hai più quota al giorno a disposizione |
 | **quota ridotta** | hai usato più del previsto: resta meno quota al giorno |
 | **a rischio** | resta meno di metà della ripartizione uniforme al giorno, oppure al ritmo attuale finiresti prima del reset |
+
+### Offerte sulla quota
+
+Quando il provider annuncia un moltiplicatore di quota (per esempio «2x»), la finestra mostra nel widget un piccolo contrassegno accanto al suo nome: **2×**, oppure **fino a 2×** per un'offerta «fino a N», con la sua fine quando c'è spazio («fino al 4 gen»; con l'orario quando finisce oggi o domani). Passandoci sopra con il mouse sul nome si vede l'etichetta dell'offerta, la sua fine e cosa significa: finché dura, la quota vale il doppio, quindi il budget giornaliero è più basso. Nella vista compatta si vede solo il contrassegno breve. Un'offerta «fino a» conta come il fattore pieno. Lo stesso contrassegno appare sulla riga della finestra nell'elenco sopra il valore principale.
+
+Finché un'offerta è in corso su una finestra, il budget giornaliero in percentuale è più basso — diviso per il fattore, perché lo stesso lavoro sposta la percentuale più lentamente — e torna su quando l'offerta finisce. Le offerte che il provider espone sono mostrate in automatico. Per una che annuncia ma non espone, inseriscila a mano in Impostazioni → Account → l'account → **Offerte**: etichetta, fattore, le finestre che copre (caselle con gli stessi nomi del widget), inizio e fine (data e ora locali, entrambe facoltative). Esempio: etichetta «Weekend 2x», fattore 2, sul limite settimanale, da venerdì alle 18:00 a domenica alle 23:00. Le offerte finite spariscono dall'elenco da sole.
+
+Una finestra per cui l'app non ha un nome (una finestra extra) mostra l'etichetta del provider, con il suo valore e il suo reset quando sono noti, e nessuna metrica di pacing.
 
 ### Valore principale
 
@@ -139,7 +147,7 @@ Con **Avvisi critici** attivo (predefinito), ogni altra vista che al ritmo attua
 
 | Sezione | Cosa puoi impostare |
 |---|---|
-| **Account** | aggiungere, connettere, disconnettere (cancella dal keyring il token Copilot o la chiave GLM/Mistral), attivare/disattivare; per account: nome, calendario di lavoro (spento su un account nuovo, quindi conta ogni giorno; attivalo per misurare il ritmo solo sui giorni lavorativi; la tabella lo mostra sotto il nome dell'account), giorno di rinnovo se il provider non lo comunica; binario di Claude Code e insight locali; binario di Codex; dominio, ambito e autenticazione Copilot; chiavi API GLM e Mistral |
+| **Account** | aggiungere, connettere, disconnettere (cancella dal keyring il token Copilot o la chiave GLM/Mistral), attivare/disattivare; per account: nome, calendario di lavoro (spento su un account nuovo, quindi conta ogni giorno; attivalo per misurare il ritmo solo sui giorni lavorativi; la tabella lo mostra sotto il nome dell'account), giorno di rinnovo se il provider non lo comunica; offerte sulla quota inserite a mano (per un moltiplicatore che il provider annuncia ma non espone); binario di Claude Code e insight locali; binario di Codex; dominio, ambito e autenticazione Copilot; chiavi API GLM e Mistral |
 | **Aspetto** | lingua, stile della finestra (chiaro, scuro, trasparente), intervallo del grafico (7 o 30 giorni), intervallo di aggiornamento, colore d'accento, cosa mostra l'icona del tray e i suoi avvisi critici, sempre in primo piano, animazioni della finestra (attive di default) |
 | **Notifiche** | notifiche sul ritmo: **Off**, **Solo eccesso** o **Tutte** (predefinito) |
 | **Servizio** | il servizio di AIpermiler, che legge i tuoi account in background: installarlo (poi parte quando accedi, solo per il tuo utente, senza diritti di amministratore), avviarlo, fermarlo, disinstallarlo, avvio all'accesso sì o no. Finché non è avviato, un avviso in alto offre Installa o Avvia, e gli account diventano modificabili appena parte. L'AppImage non può installarlo (gira da una cartella temporanea): all'avvio avvia automaticamente il core incluso quando nessun servizio è in esecuzione (#490), e lo ferma all'uscita; per averlo all'accesso installa il pacchetto `.deb` o l'archivio del core |

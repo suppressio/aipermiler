@@ -132,7 +132,7 @@ export function createTray({ getMainWindow, toggleMainWindow, openSettings, refr
       ...getViewState().entries.map(entry => ({
         type: 'radio' as const,
         label: entry.view.mode === 'off' ? t('tray.badgeOff') : entry.view.mode === 'auto' ? t('tray.badgeAuto')
-          : entry.window && entry.provider ? `${entry.accountLabel ?? ''} · ${windowLabel(entry.window, entry.provider)}`
+          : entry.window && entry.provider ? `${entry.accountLabel ?? ''} · ${windowLabel(entry.window)}`
           : t('tray.badgeUnavailable', { account: entry.accountLabel ?? '', window: entry.view.windowId ?? t('tray.badgePending') }),
         checked: entry.checked,
         enabled: entry.enabled,

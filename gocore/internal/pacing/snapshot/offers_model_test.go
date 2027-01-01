@@ -477,6 +477,7 @@ func TestWholeWindowOfferChangesNothing(t *testing.T) {
 
 	got := build(t, withOffer)
 	want := build(t, without)
+	got.Offer = nil // the offer mark (#548) is metadata, not a pacing quantity (I-14)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("I-14: the whole-window offer changed the snapshot:\n got %+v\nwant %+v", got, want)
 	}
@@ -509,6 +510,10 @@ func TestFactorOneOfferIsBitIdentical(t *testing.T) {
 
 	resWith := snapshot.Build(with)
 	resWithout := snapshot.Build(without)
+	// The offer mark (#548) is metadata, not a pacing quantity: I-13 compares the quantities.
+	for i := range resWith.Account.Windows {
+		resWith.Account.Windows[i].Offer = nil
+	}
 	if !reflect.DeepEqual(resWith.Account, resWithout.Account) || !reflect.DeepEqual(resWith.History, resWithout.History) {
 		t.Error("I-13: a factor-1 offer changed the result")
 	}

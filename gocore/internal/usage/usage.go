@@ -91,34 +91,64 @@ func (o Offer) MarshalJSON() ([]byte, error) {
 	}{o.Label, o.Factor, o.UpTo, o.Windows, isoTime(o.StartsAt), isoTime(o.EndsAt), o.Source})
 }
 
+// OfferAt is the one choice of the offer in force for window windowID at
+// instant at (#548): a provider offer wins over a manual one on the same
+// window; among the offers in force from the winning source, the largest
+// factor wins, and on a tie the one that ends last (no end last of all).
+// nil when none is in force. An offer with a non-positive or NaN factor is a
+// provider bug and counts as none, so the factor it reports is always over 0.
+func OfferAt(provider, manual []Offer, windowID string, at time.Time) *Offer {
+	if o := sourceOffer(provider, windowID, at); o != nil {
+		return o
+	}
+	return sourceOffer(manual, windowID, at)
+}
+
 // FactorAt answers the one question every later use goes through (#545): the
 // factor in force for window windowID at instant at, given the provider's
-// and the manual offers. A provider offer wins over a manual one on the same
-// window; among several in force from the same source, the largest factor
-// wins; 1 when none is in force.
+// and the manual offers — the factor of the offer OfferAt chooses, 1 when
+// none is in force.
 func FactorAt(provider, manual []Offer, windowID string, at time.Time) float64 {
-	if factor, ok := sourceFactor(provider, windowID, at); ok {
-		return factor
-	}
-	if factor, ok := sourceFactor(manual, windowID, at); ok {
-		return factor
+	if o := OfferAt(provider, manual, windowID, at); o != nil {
+		return o.Factor
 	}
 	return 1
 }
 
-// sourceFactor is the largest factor in force from one source, and whether
-// any offer of that source is in force at all.
-func sourceFactor(offers []Offer, windowID string, at time.Time) (float64, bool) {
-	best := 0.0
-	for _, o := range offers {
-		if !inForce(o, windowID, at) {
+// sourceOffer is the chosen offer in force from one source: the largest
+// factor, on a tie the one that ends last.
+func sourceOffer(offers []Offer, windowID string, at time.Time) *Offer {
+	var best *Offer
+	for i := range offers {
+		o := &offers[i]
+		if !inForce(*o, windowID, at) || !(o.Factor > 0) { // NaN fails the test too
 			continue
 		}
-		if o.Factor > best {
-			best = o.Factor
+		if best == nil || offerBeats(*o, *best) {
+			best = o
 		}
 	}
-	return best, best > 0
+	return best
+}
+
+// offerBeats reports whether a is the better choice over b: the larger
+// factor, then the end that is later.
+func offerBeats(a, b Offer) bool {
+	if a.Factor != b.Factor {
+		return a.Factor > b.Factor
+	}
+	return endAfter(a.EndsAt, b.EndsAt)
+}
+
+// endAfter reports whether a is after b; nil (no end) is after every bound.
+func endAfter(a, b *time.Time) bool {
+	if a == nil {
+		return b != nil
+	}
+	if b == nil {
+		return false
+	}
+	return a.After(*b)
 }
 
 // inForce reports whether the offer covers windowID at instant at: start
