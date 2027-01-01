@@ -107,9 +107,9 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.2 Ritmo ideale
 
-**D-3.4 Quota equa** `s = 100 / N` (pp/unit); la quota di un giorno è `s × u(giorno)`. Dominio: `N > 0`, altrimenti indefinita (niente pacing).
-**D-3.5 Ritmo orario ideale** `s_h = s / hoursPerDay` per le finestre a giorni; `100 / periodLength` per le ore mobili (5 h → 20 pp/h).
-**D-3.29 Uso ideale adesso** `x* = 100 × E / N` (pp) per le finestre a giorni: dove sarebbe adesso la quota usata alla quota pari (HYP#65); `100 × (1 − hoursLeft / periodLength)` per le ore mobili. `0` all'inizio del periodo (`E = 0`), `100` al reset. Non definito (niente tacca, niente colore rispetto all'ideale) quando `N ≤ 0`, l'inizio del periodo è sconosciuto o il reset manca o è già passato (I-6). È l'ideale del colore del valore principale e della tacca sulla sua barra (§3.18).
+**D-3.4 Quota equa** `s = 100 / N` (pp/unit); la quota di un giorno è `s × u(giorno)`. Dominio: `N > 0`, altrimenti indefinita (niente pacing). Con le offerte: `s = 100 / N'`, `u'(giorno)` (§3.19, D-3.37, D-3.39).
+**D-3.5 Ritmo orario ideale** `s_h = s / hoursPerDay` per le finestre a giorni; `100 / periodLength` per le ore mobili (5 h → 20 pp/h). Con le offerte: `100 /` ore ponderate della finestra (§3.19).
+**D-3.29 Uso ideale adesso** `x* = 100 × E / N` (pp) per le finestre a giorni: dove sarebbe adesso la quota usata alla quota pari (HYP#65); `100 × (1 − hoursLeft / periodLength)` per le ore mobili. Con le offerte: `x* = 100 × E' / N'`; per le ore mobili `100 ×` ore ponderate trascorse `/` ore ponderate della finestra (§3.19). `0` all'inizio del periodo (`E = 0`), `100` al reset. Non definito (niente tacca, niente colore rispetto all'ideale) quando `N ≤ 0`, l'inizio del periodo è sconosciuto o il reset manca o è già passato (I-6). È l'ideale del colore del valore principale e della tacca sulla sua barra (§3.18).
 
 | # | Input | Atteso |
 |---|---|---|
@@ -123,30 +123,30 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.3 Indice di efficienza
 
-**D-3.6** `idx = s / (x / E)` — ritmo ideale sul ritmo medio effettivo del periodo; > 1 consuma meno del previsto, < 1 di più. Cumulativo dall'inizio del periodo, nessuna miscela. Nullo con `x < 0,1` (rumore), `N ≤ 0` o `E ≤ 0`. Non per le ore mobili. Non più mostrato da HYP#67, che lo sostituisce con D-3.30 (il servizio lo invia ancora, per le app più vecchie).
+**D-3.6** `idx = s / (x / E)` — ritmo ideale sul ritmo medio effettivo del periodo; > 1 consuma meno del previsto, < 1 di più. Cumulativo dall'inizio del periodo, nessuna miscela. Nullo con `x < 0,1` (rumore), `N ≤ 0` o `E ≤ 0`. Non per le ore mobili. Non più mostrato da HYP#67, che lo sostituisce con D-3.30 (il servizio lo invia ancora, per le app più vecchie). Con le offerte: `N'`, `E'` al posto di `N`, `E` (§3.19).
 
-**D-3.30 Ritmo percentuale** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): il ritmo medio effettivo del periodo come quota di quello ideale, nella stessa direzione di tutto il resto: 100 sull'ideale, sopra 100 più veloce, sotto 100 più lento (HYP#67). Nullo dove lo è `idx`. Colorato sulla scala del ritmo con ideale 100 (§3.18), tranne quando è preliminare (§3.13), come il previsionale.
+**D-3.30 Ritmo percentuale** `π = 100 × (x / E) / s = 100 × x / x* = 100 / idx` (%): il ritmo medio effettivo del periodo come quota di quello ideale, nella stessa direzione di tutto il resto: 100 sull'ideale, sopra 100 più veloce, sotto 100 più lento (HYP#67). Nullo dove lo è `idx`. Con le offerte: `π = 100 × x / x*`, con `x*` di D-3.29 (§3.19). Colorato sulla scala del ritmo con ideale 100 (§3.18), tranne quando è preliminare (§3.13), come il previsionale.
 
 ### 3.4 Ritmo recente e ritmo misto
 
-**D-3.7 Ritmo recente** `p_r` (pp/unit): sugli ultimi 3 giorni lavorativi **completati** dello storico (oggi escluso, giorni liberi senza attività e di reset saltati): `Σ delta / Σ u`. Nullo con meno di 2 giorni utilizzabili. Su una finestra di giorni mobili la `u` di un giorno è solo la sua parte dentro la finestra, `Wᵣ(max(start, d), d + 1)` (D-2.2): il giorno in cui la finestra è iniziata pesa le ore rimaste dopo l'inizio, un giorno prima dell'inizio pesa 0 ed è saltato (HYP#78). I cicli di fatturazione mantengono giorni interi, come senza un inizio noto.
+**D-3.7 Ritmo recente** `p_r` (pp/unit): sugli ultimi 3 giorni lavorativi **completati** dello storico (oggi escluso, giorni liberi senza attività e di reset saltati): `Σ delta / Σ u`. Con le offerte: `Σ work(d)/f0 / Σ u(d)`, il lavoro in punti percentuale di oggi sulle unità reali (§3.19, D-3.38). Nullo con meno di 2 giorni utilizzabili. Su una finestra di giorni mobili la `u` di un giorno è solo la sua parte dentro la finestra, `Wᵣ(max(start, d), d + 1)` (D-2.2): il giorno in cui la finestra è iniziata pesa le ore rimaste dopo l'inizio, un giorno prima dell'inizio pesa 0 ed è saltato (HYP#78). I cicli di fatturazione mantengono giorni interi, come senza un inizio noto.
 
 | # | Input | Atteso |
 |---|---|---|
 | RP-1 | finestra T-15 [mer 14/10 23:00, mer 21/10 23:00), ora sab 17/10 18:38, orario disattivato; delta giornalieri 14/10 0, 15/10 12, 16/10 9 | u(14/10) = 1/24: `p_r` = 21 / (1/24 + 2) = 504/49 ≈ 10,29 (a giorni interi 21 / 3 = 7) |
 | RP-2 | stessa finestra; delta 13/10 5, 14/10 0, 16/10 9 (nessun punto il 15/10) | il 13/10 è prima dell'inizio, saltato: `p_r` = 9 / (1/24 + 1) = 216/25 = 8,64 (a giorni interi 14 / 3 ≈ 4,67) |
 
-**D-3.8 Ritmo misto** `p = (x / E + p_r) / 2` (solo `x / E` se `p_r` è nullo; solo `p_r` se `E = 0`; nullo se nessuno dei due esiste). È l'unico ritmo usato da proiezione, autonomia e verdetto.
+**D-3.8 Ritmo misto** `p = (x / E + p_r) / 2` (solo `x / E` se `p_r` è nullo; solo `p_r` se `E = 0`; nullo se nessuno dei due esiste). Con le offerte la media del periodo è `X'/E` con il vero `E` (§3.19, D-3.38): `p = (X'/E + p_r) / 2`. È l'unico ritmo usato da proiezione, autonomia e verdetto.
 
 ### 3.5 Proiezione al reset e autonomia
 
-**D-3.9 Proiezione** `proj = x + p × R` (pp), **non limitata a 100** (227% dice di quanto il ritmo porta oltre). Senza ritmo → `x`.
-**D-3.10 Autonomia** `a = (100 − x) / p` unità lavorative, `0` se `x ≥ 100`, `∞` se `p ≤ 0` o ignoto. Si confronta con il tempo rimasto `R`.
+**D-3.9 Proiezione** `proj = x + p × R` (pp), **non limitata a 100** (227% dice di quanto il ritmo porta oltre). Con le offerte: `proj = x + p × R'` (§3.19). Senza ritmo → `x`.
+**D-3.10 Autonomia** `a = (100 − x) / p` unità lavorative, `0` se `x ≥ 100`, `∞` se `p ≤ 0` o ignoto. Con le offerte: le unità lavorative **reali** fino a che `x` non arriva a 100 al ritmo `p`, camminando i pesi in avanti da adesso, oltre il reset con l'ultimo peso (§3.19, D-3.39); allora `a < R` mantiene il suo significato. Si confronta con il tempo rimasto `R`.
 
 ### 3.6 Ritmo e tendenza istantanei, tetto, target (il misuratore)
 
-**D-3.11 Ritmo istantaneo** `v` (pp/h): dall'ultimo campione a o prima di `now − 1 h` (ma non più vecchio di `now − 2 h`; altrimenti il campione più vecchio dell'ultima ora) al più recente, `(x_new − x_old) / ore`. Quando `used` scende dentro quell'intervallo (un reset), il ritmo riparte dal primo campione dopo l'ultimo calo: i campioni precedenti non sono confrontati (fino al #361 il delta negativo era limitato a 0, quindi il misuratore leggeva 0 per circa un'ora dopo ogni reset mentre il consumo continuava). Nullo con meno di 2 campioni nell'intervallo o meno di 5 minuti tra loro.
-**D-3.12 Tetto** `C = rem / H` (pp/h) — il ritmo più veloce che non esaurisce la quota prima del reset, sulle ore effettivamente lavorabili (D-2.7; ore di calendario per le ore mobili e quando non resta tempo lavorativo). `0` se `rem = 0`.
+**D-3.11 Ritmo istantaneo** `v` (pp/h): dall'ultimo campione a o prima di `now − 1 h` (ma non più vecchio di `now − 2 h`; altrimenti il campione più vecchio dell'ultima ora) al più recente, `(x_new − x_old) / ore`. Con le offerte ogni incremento tra due campioni conta `× fattore del campione più recente / f0` (§3.19, D-3.39). Quando `used` scende dentro quell'intervallo (un reset), il ritmo riparte dal primo campione dopo l'ultimo calo: i campioni precedenti non sono confrontati (fino al #361 il delta negativo era limitato a 0, quindi il misuratore leggeva 0 per circa un'ora dopo ogni reset mentre il consumo continuava). Nullo con meno di 2 campioni nell'intervallo o meno di 5 minuti tra loro.
+**D-3.12 Tetto** `C = rem / H` (pp/h) — il ritmo più veloce che non esaurisce la quota prima del reset, sulle ore effettivamente lavorabili (D-2.7; ore di calendario per le ore mobili e quando non resta tempo lavorativo). Con le offerte: `C = rem / H'`, e per le ore mobili `rem /` ore ponderate rimaste (§3.19). `0` se `rem = 0`.
 **D-3.13 Target** `T = min(C, s_h)` — ciò con cui il misuratore confronta `v`. È il tetto quando l'utente è indietro (`C < s_h`: rallentare) e la quota oraria equa altrimenti: **il target non supera mai il tetto e non cresce mai perché il reset si avvicina** (I-1, I-2). Indefinito (il misuratore mostra `v` senza target) quando l'inizio del periodo è ignoto (`s_h` ignoto, I-6) o il reset manca o è già passato.
 **D-3.14 Posizione sul misuratore** `g(v, T)`: `0` se `v ≤ 0`; `1` se `T ≤ 0`; altrimenti `0,5 + log₂(v / T) / 4` limitato a `[0,02, 1]` (target a metà, ½× a un quarto, 2× a tre quarti, ≥ 4× in fondo).
 
@@ -170,7 +170,7 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | G-12 | S, x = 66,9, venerdì 10-30 17:00 (H = 0,1 h) | C = 331, **T = 0,57** (vedi §8, #72) |
 | G-13 | g(5, 10) / g(10, 10) / g(20, 10) / g(40, 10) / g(0, 10) / g(0,1, 10) / g(5, 0) | 0,25 / 0,5 / 0,75 / 1 / 0 / 0,02 / 1 |
 
-**D-3.28 Tendenza istantanea** (le frecce del misuratore, #132, approccio su #302): `Δ = v(now) − v(now − 30 min)` (pp/h), entrambi ritmi istantanei secondo D-3.11 dai campioni com'erano in quel momento (i campioni successivi sono ignorati). Ogni ritmo copre `h` ore, dalla sua ancora al suo campione più recente; i valori interi rendono ogni ritmo incerto fino a 1 punto sul suo intervallo, quindi la soglia di rumore è `θ = 2 × (1/h₁ + 1/h₂)` pp/h (circa 4 pp/h con due ore piene, una regola per ogni finestra). **In accelerazione** quando `Δ > θ`, **in rallentamento** quando `Δ < −θ`, **stabile** altrimenti (nessuna freccia), per quanto veloce o lento sia il consumo. **Nessuna tendenza** (nulla) quando uno dei due ritmi è nullo (meno di 2 campioni o meno di 5 minuti: i primi 30 minuti dopo l'avvio dell'app, o nessun campione nelle ultime due ore), quando la lettura corrente non è fresca (un aggiornamento fallito mostra gli ultimi valori noti), o quando un reset cade dentro uno dei due intervalli (`used` scende tra due suoi campioni; l'intervallo com'è ancorato prima che D-3.11 riparta dopo il reset). Nessuna regola per i giorni liberi: la tendenza si misura solo dal consumo. Su una finestra lenta (7 giorni mobili, mensile) i passi di un punto restano sotto `θ`: la sua tendenza oraria non è misurabile, e non ci sono frecce.
+**D-3.28 Tendenza istantanea** (le frecce del misuratore, #132, approccio su #302): `Δ = v(now) − v(now − 30 min)` (pp/h), entrambi ritmi istantanei secondo D-3.11 dai campioni com'erano in quel momento (i campioni successivi sono ignorati), entrambi nello stesso `f0` (§3.19). Ogni ritmo copre `h` ore, dalla sua ancora al suo campione più recente; i valori interi rendono ogni ritmo incerto fino a 1 punto sul suo intervallo, quindi la soglia di rumore è `θ = 2 × (1/h₁ + 1/h₂)` pp/h (circa 4 pp/h con due ore piene, una regola per ogni finestra). **In accelerazione** quando `Δ > θ`, **in rallentamento** quando `Δ < −θ`, **stabile** altrimenti (nessuna freccia), per quanto veloce o lento sia il consumo. **Nessuna tendenza** (nulla) quando uno dei due ritmi è nullo (meno di 2 campioni o meno di 5 minuti: i primi 30 minuti dopo l'avvio dell'app, o nessun campione nelle ultime due ore), quando la lettura corrente non è fresca (un aggiornamento fallito mostra gli ultimi valori noti), o quando un reset cade dentro uno dei due intervalli (`used` scende tra due suoi campioni; l'intervallo com'è ancorato prima che D-3.11 riparta dopo il reset). Nessuna regola per i giorni liberi: la tendenza si misura solo dal consumo. Su una finestra lenta (7 giorni mobili, mensile) i passi di un punto restano sotto `θ`: la sua tendenza oraria non è misurabile, e non ci sono frecce.
 
 | # | Input (ora 11:00) | Atteso |
 |---|---|---|
@@ -189,10 +189,10 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.7 Budget di oggi
 
-**D-3.15 Budget di oggi** `B = (100 − x₀) / U × u(oggi)` (pp) — ciò che restava all'**inizio** del giorno ripartito sulle unità lavorative da oggi in poi, per l'unità di oggi. **Fisso per tutto il giorno**, salvo un reset durante il giorno (D-3.35). `x₀` è la base del giorno (§7). Indefinito (nullo) senza base, in un giorno libero, fuori dal periodo o con `U = 0`. In una finestra a giorni mobili `u(oggi)` è solo la parte di oggi dentro la finestra, `Wᵣ(max(start, oggi), min(end, oggi + 1))` (D-2.2, #329), come `U`: nel primo e nell'ultimo giorno, parziali, `B` è la quota di quelle ore, mai più di ciò che resta, e il grafico mostra per il giorno lo stesso budget oggi e quando è passato (D-3.23).
+**D-3.15 Budget di oggi** `B = (100 − x₀) / U × u(oggi)` (pp) — ciò che restava all'**inizio** del giorno ripartito sulle unità lavorative da oggi in poi, per l'unità di oggi. Con le offerte: `B = (100 − x₀) / U' × u'(oggi)`, entrambe le medie sull'intero oggi, quindi `B` resta fisso quando un'offerta nota finisce durante il giorno (§3.19, OF-3). **Fisso per tutto il giorno**, salvo un reset durante il giorno (D-3.35). `x₀` è la base del giorno (§7). Indefinito (nullo) senza base, in un giorno libero, fuori dal periodo o con `U = 0`. In una finestra a giorni mobili `u(oggi)` è solo la parte di oggi dentro la finestra, `Wᵣ(max(start, oggi), min(end, oggi + 1))` (D-2.2, #329), come `U`: nel primo e nell'ultimo giorno, parziali, `B` è la quota di quelle ore, mai più di ciò che resta, e il grafico mostra per il giorno lo stesso budget oggi e quando è passato (D-3.23).
 **D-3.16 Usato oggi** `used_today = x − x₀`, mai negativo; se il valore è sceso di **più di 1 pp** sotto la base nel giorno c'è stato un reset e `used_today = x` (il nuovo conteggio). Dopo un reset registrato nel giorno (D-3.35) `x₀` è 0, quindi `used_today = x` anche quando il nuovo conteggio supera la vecchia base. Entrambi i lati mantengono la **precisione piena**: un valore vivo non richiede arrotondamento prima del confronto con uno salvato. Si arrotonda solo quando si mostra il risultato, in snapshot. Un calo fino a 1 pp è rumore (un provider che ripiega su una percentuale intera), non un reset.
 **D-3.35 Giorno di reset** (#509): la finestra si è azzerata durante il giorno quando, tra due letture fresche dello stesso giorno, è iniziato un nuovo periodo o il valore è sceso di più di **1 pp**; una lettura precedente a 0 non ha nulla da azzerare. Si registra nel punto del giorno (§7) e vale per il resto del giorno e quando il giorno è passato. La base fissata al mattino appartiene alla vecchia finestra, quindi da lì in poi `x₀ = 0` in `B`, in `used_today` e nel budget del giorno nel grafico, e il delta del giorno è nullo (D-3.21). È l'unico caso in cui `B` cambia durante il giorno. L'intervallo di attività (D-3.3) confronta ancora il primo campione del giorno con la base registrata: quel campione è stato letto prima del reset.
-**D-3.17 Allarme di ritmo**: `used_today > 1,5 × B`, con `B > 0`.
+**D-3.17 Allarme di ritmo**: `used_today > 1,5 × B`, con `B > 0` — `B` di D-3.15, con le offerte quello ponderato (§3.19).
 
 | # | Input | Atteso |
 |---|---|---|
@@ -212,10 +212,11 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 | B-14 | giorni mobili `[mer 10-14 01:00, mer 10-21 01:00)`, lettura alle 00:05 con x = 97 (x₀ = 97), ora 10:00, x = 1 | giorno di reset: B = 100 / 7 × 23/24 = 13,69 (non 0,41), nessun avviso |
 | B-15 | giorni mobili `[mer 10-14 22:00, mer 10-21 22:00)`, mar 10-20: x₀ = 97, 10:00 x = 97, 12:00 x = 1, ora 13:00 x = 6, stesso periodo (il provider ha restituito la quota in anticipo) | giorno di reset: U = 1 + 22/24, B = 52,17 (non 1,57), used_today = 6 |
 | B-16 | come B-15 con 40,0 poi 39,6 | non è un giorno di reset: x₀ = 40, B = 31,30, used_today = 0 |
+| B-17 | OF-13: offerta 2x in vigore, B = 48/15 = 3,20, used_today = 5 | allarme di ritmo (5 > 1,5 × 3,20 = 4,80); senza offerta B = 48/9 = 5,33, nessun allarme |
 
 ### 3.8 Quota ridistribuita
 
-**D-3.18 Quota ridistribuita** `q = rem / U` (pp/unit): ciò che resta **adesso** sulle unità lavorative da oggi in poi (oggi per intero). Accanto la quota equa `s` e `U`. Segue il consumo di oggi mentre il giorno scorre (B no). Nulla con `U = 0` o `N = 0`. È il segnale di pacing primario: non richiede storico.
+**D-3.18 Quota ridistribuita** `q = rem / U` (pp/unit): ciò che resta **adesso** sulle unità lavorative da oggi in poi (oggi per intero). Con le offerte: `q = rem / U'` (§3.19). Accanto la quota equa `s` e `U`. Segue il consumo di oggi mentre il giorno scorre (B no). Nulla con `U = 0` o `N = 0`. È il segnale di pacing primario: non richiede storico.
 **D-3.19 Rapporto** `ρ = q / s`.
 
 | # | Input | Atteso |
@@ -229,7 +230,7 @@ Per i cicli di fatturazione D-2.4-D-2.6 valgono con `oggi` dentro il periodo, `s
 
 ### 3.9 Prospettiva oraria (finestre a ore mobili)
 
-**D-3.20** `hoursLeft = max(0, resetsAt − now)`; `projectedAtReset = x + v × hoursLeft` (nessun ritmo misurato vale 0); `autonomyHours = 0` se `x ≥ 100`, `(100 − x) / v` se `v > 0`, altrimenti nullo. Nulla senza istante di reset. **Reset passato** (`resetsAt ≤ now`, dati vecchi, E5): `hoursLeft = 0`, `projectedAtReset = x`, `autonomyHours` nullo qualunque siano `x` e `v`, e la finestra non ha verdetto prospettico (il passo 2 del §3.10 non si applica).
+**D-3.20** `hoursLeft = max(0, resetsAt − now)`; `projectedAtReset = x + v × hoursLeft` (nessun ritmo misurato vale 0); con le offerte `x + v ×` (integrale di `w` sulle ore rimaste) (§3.19); `autonomiaHours = 0` se `x ≥ 100`, `(100 − x) / v` se `v > 0` — con le offerte le ore reali fino a 100, camminando i pesi — altrimenti nullo. Nulla senza istante di reset. **Reset passato** (`resetsAt ≤ now`, dati vecchi, E5): `hoursLeft = 0`, `projectedAtReset = x`, `autonomyHours` nullo qualunque siano `x` e `v`, e la finestra non ha verdetto prospettico (il passo 2 del §3.10 non si applica). Con le offerte anche `x* = 100 ×` ore ponderate trascorse `/` ore ponderate della finestra, `s_h = 100 /` ore ponderate della finestra, `C = rem /` ore ponderate rimaste (§3.19).
 
 | # | Input | Atteso |
 |---|---|---|
@@ -270,7 +271,7 @@ Il widget si apre prima su una finestra esaurita o a rischio, poi sulla più usa
 
 ### 3.11 Valutazione (costanza)
 
-**D-3.21 Delta giornaliero** di un giorno completato: `x_fine − x₀` di quel giorno (pp), nullo in un giorno di reset (D-3.35) o se negativo (reset nel mezzo, non attribuibile); la base del giorno se registrata, altrimenti l'ultimo valore del giorno prima. **Quota ideale del giorno** `s × u(giorno)`.
+**D-3.21 Delta giornaliero** di un giorno completato: `x_fine − x₀` di quel giorno (pp), nullo in un giorno di reset (D-3.35) o se negativo (reset nel mezzo, non attribuibile); la base del giorno se registrata, altrimenti l'ultimo valore del giorno prima. **Quota ideale del giorno** `s × u(giorno)` (con le offerte `s × u'(giorno)`, §3.19).
 **D-3.22 Valutazione (costanza)**: sugli ultimi 7 o 30 giorni completati con quota ideale > 0 e un delta: per giorno lo scarto dalla quota `e = min(1, |delta − quota| / quota)` (un giorno senza uso e un giorno al doppio della quota valgono entrambi 1: la valutazione è **simmetrica**, non premia più il risparmio, HYP#67), `avg = media(e)`, stelle `5` se `avg ≤ 0,10`, `4` se `≤ 0,25`, `3` se `≤ 0,50`, `2` se `≤ 0,75`, altrimenti `1`. I giorni liberi sono esclusi. **Nessuna valutazione** (nulla) senza giorni utilizzabili, **senza alcun consumo** nei giorni valutati, o se la finestra è a ore mobili o senza pacing. Oggi non si valuta mai.
 
 | # | Input | Atteso |
@@ -291,6 +292,7 @@ Il widget si apre prima su una finestra esaurita o a rischio, poi sulla più usa
 - oggi: `B`;
 - giorno futuro: `q × u(d)`;
 - fuori dal periodo o senza pacing: nessuno.
+Con le offerte i budget e le quote usano le unità ponderate di quel giorno (`u'(d)`, `W'(d, end)`, `U'` da quel giorno, `q × u'(d)`; §3.19, D-3.39); le barre e i delta restano punti percentuale come consumati.
 `overBudget = delta > limite` dove `limite` è il budget mobile, o `s × u(d)` se non c'è; disuguaglianza stretta.
 In una finestra a giorni mobili (#329) un giorno è dentro il periodo quando si sovrappone a `[start, end)`, quindi conta anche l'ultimo giorno, parziale, e `u(d)` è solo la sua parte dentro la finestra, `Wᵣ(max(start, d), min(end, d + 1))` (D-2.2); il budget di un giorno passato divide per `Wᵣ(max(start, d), end)`. I cicli di fatturazione restano a giorni locali interi.
 **D-3.24 Picco / media**: sui giorni completati (prima di oggi) con un delta, giorni liberi inclusi.
@@ -359,8 +361,8 @@ Un consiglio è un **dato** (`{ key, params }`); i candidati sono quelli la cui 
 
 ### 3.15 Insight locali (Claude, opzionali)
 
-**D-3.26 Resa**: sui giorni presenti sia nello storico della quota sia nelle sessioni locali, con delta positivo e token di output: `Σ token di output / Σ delta` (token per pp). Servono ≥ 3 giorni e ≥ 1 pp in totale. Tendenza: resa della seconda metà sulla prima, in %.
-**D-3.27 Causa del consumo**: ≥ 5 giorni confrontati; giorni sopra la mediana dei delta contro gli altri; dichiarata solo quando la quota di token prodotti sopra 150k di contesto è ≥ 1,5× e ≥ 20 punti più alta nei giorni pesanti.
+**D-3.26 Resa**: sui giorni presenti sia nello storico della quota sia nelle sessioni locali, con delta positivo e token di output: `Σ token di output / Σ delta` (token per pp), con le offerte `Σ work(d)/f0` al posto di `Σ delta` (§3.19). Servono ≥ 3 giorni e ≥ 1 pp in totale. Tendenza: resa della seconda metà sulla prima, in %.
+**D-3.27 Causa del consumo**: ≥ 5 giorni confrontati; giorni sopra la mediana dei delta contro gli altri (con le offerte: sopra la mediana del lavoro); dichiarata solo quando la quota di token prodotti sopra 150k di contesto è ≥ 1,5× e ≥ 20 punti più alta nei giorni pesanti.
 
 | # | Input | Atteso |
 |---|---|---|
@@ -391,9 +393,9 @@ La fine del periodo è, in ordine: il `resetsAt` della finestra, il `subscriptio
 
 Le notifiche basate sul ritmo (HYP#68, epica HYP#63) sostituiscono la notifica a soglia fissa (`x ≥ 80`): avvisano quando il ritmo porta oltre la quota prima del reset, e quando una buona parte resterebbe inutilizzata. Le soglie sono costanti fisse, non impostazioni.
 
-**D-3.31 Eccesso**: `Π` è il previsionale di una finestra a giorni (D-3.9), **non preliminare** (§3.13), oppure il previsionale al reset di una finestra a ore mobili (D-3.20) con il reset ancora davanti. Definito quando `x < 100` e `Π ≥ 115`; il suo **scalino** è `k = ⌊(Π − 115) / 10⌋` (0 da 115, 1 da 125, 2 da 135…). Senza (sotto 115, esaurita, preliminare, nessun reset davanti) non c'è eccesso.
+**D-3.31 Eccesso**: `Π` è il previsionale di una finestra a giorni (D-3.9, con le offerte `x + p × R'` di D-3.39), **non preliminare** (§3.13), oppure il previsionale al reset di una finestra a ore mobili (D-3.20) con il reset ancora davanti. Definito quando `x < 100` e `Π ≥ 115`; il suo **scalino** è `k = ⌊(Π − 115) / 10⌋` (0 da 115, 1 da 125, 2 da 135…). Senza (sotto 115, esaurita, preliminare, nessun reset davanti) non c'è eccesso.
 **D-3.32 Momento di esaurimento** di un eccesso: su una finestra a ore mobili `now + autonomyHours` (D-3.20); su una finestra a giorni il **giorno locale** in cui le unità lavorative da adesso, contate giorno per giorno (quel che resta di oggi, poi l'unità di ogni giorno, D-2.2), raggiungono per prime l'autonomia `a` (D-3.10). `Π > 100` dà `a < R`, quindi quel giorno viene prima del reset.
-**D-3.33 Sottouso**: una finestra a giorni, non preliminare, con `E / N ≥ 0,75` (passati tre quarti delle unità lavorative del periodo, D-2.2) e `Π < 80`: `unused = 100 − Π`, `left = 100 − x`. Mai su una finestra a ore mobili: senza filtro sull'orario di lavoro scatterebbe ogni poche ore, anche di notte.
+**D-3.33 Sottouso**: una finestra a giorni, non preliminare, con `E / N ≥ 0,75` (passati tre quarti delle unità lavorative **reali** del periodo, D-2.2) e `Π < 80` (`Π` di D-3.39 con le offerte): `unused = 100 − Π`, `left = 100 − x`. Mai su una finestra a ore mobili: senza filtro sull'orario di lavoro scatterebbe ogni poche ore, anche di notte.
 **D-3.34 Quasi esaurita**: qualsiasi finestra con `98 ≤ x < 100`, ore mobili comprese, preliminare o no: l'ultimo avviso prima che la quota finisca, con il tempo di fermarsi a un buon punto. A 100 non direbbe niente di nuovo.
 
 | # | Input | Atteso |
@@ -407,6 +409,7 @@ Le notifiche basate sul ritmo (HYP#68, epica HYP#63) sostituiscono la notifica a
 | OU-7 | a giorni, x = 100, Π = 140 | nessun eccesso (esaurita) |
 | OU-8 | ore mobili, x = 60, v = 20 pp/h, 3 h al reset | projectedAtReset = 120, scalino 0, esaurita tra **2 h** |
 | OU-9 | ore mobili, reset passato | nessun eccesso |
+| OU-10 | OF-1: un'offerta 2x finisce prima del reset, proj 115,87 | l'eccesso compare per via dell'offerta: scalino 0 (senza proj 91,31) |
 | RO-1 | lun–ven 1, sab–dom 0; martedì, resta 0,5 di oggi; a = 1,2 | si esaurisce **mercoledì** (0,5 + 1 = 1,5 ≥ 1,2) |
 | RO-2 | come RO-1, a = 0,3 | si esaurisce **oggi** |
 | RO-3 | lun–ven 1; venerdì, resta 0,4; a = 0,9 | si esaurisce **lunedì** (il fine settimana conta 0) |
@@ -416,6 +419,7 @@ Le notifiche basate sul ritmo (HYP#68, epica HYP#63) sostituiscono la notifica a
 | UU-3 | a giorni, E/N = 0,80, Π = 80 | nessun sottouso |
 | UU-4 | a giorni, E/N = 0,90, Π = 60, preliminare | nessun sottouso |
 | UU-5 | ore mobili, passato l'80 % della finestra, projectedAtReset 40 | nessun sottouso |
+| UU-6 | OF-12: un'offerta 2x iniziata a metà finestra, proj 78,81 con E/N = 0,88 | sottouso: inutilizzato **21,19**, rimasto **27** (senza offerta proj 80,57, nessuno) |
 | AO-1 | x = 97,99 | non quasi esaurita |
 | AO-2 | x = 98 | quasi esaurita |
 | AO-3 | ore mobili, x = 99,5 | quasi esaurita |
@@ -449,6 +453,49 @@ Le notifiche basate sul ritmo (HYP#68, epica HYP#63) sostituiscono la notifica a
 **Scala del ritmo** (HYP#65, epic HYP#63): il valore principale e la proiezione sono colorati in base alla distanza dall'ideale, `d = valore − ideale` (pp), nelle due direzioni: bianco (il colore neutro del testo) a `d = 0`, poi gradualmente arancione e rosso sopra l'ideale, rosso pieno a `d ≥ 5`; blu e viola sotto, viola pieno a `d ≤ −5` (per esempio `d = 2.5` è a metà strada verso il rosso, `d = −2.5` a metà verso il viola, `d = 7` rosso pieno). L'ideale è `x*` (D-3.29) per il valore principale, 100 per la proiezione (D-3.9; nessun colore se preliminare) e per la proiezione al reset di una finestra a ore mobili (D-3.20). Senza ideale il valore non è colorato. Una tacca discreta sulla barra principale mostra `x*`, con il valore nel tooltip. Il colore non è mai l'unico segnale: valori e testi restano.
 
 Usato/budget di oggi: arancione dall'80 % del budget (costante fissa da HYP#68, non più la soglia di notifica), rosso oltre il 100 % di esso. Barra del grafico: rossa se `overBudget`. Tutto dalle stesse quantità di sopra, mai da copie arrotondate a parte.
+
+### 3.19 Offerte di quota: linea del tempo, pesi e lavoro (#358, #546)
+
+Un'**offerta** moltiplica la quota: con fattore 2 lo stesso lavoro sposta la percentuale a metà velocità. `f(t)` è il fattore in vigore per la finestra all'istante `t` (`usage.FactorAt`: un'offerta del provider vince su una manuale sulla stessa finestra, poi la più grande in vigore; 1 se nessuna), `f0 = f(now)`.
+
+**D-3.36 Linea del tempo e peso.** La linea del tempo `f(t)` è una funzione a gradini: prima del primo cambiamento registrato `f = 1`. Il **passato** (`t ≤ now`) è la funzione a gradini registrata nello storico della finestra (`history.State.factorChanges`, D-3.40); il **futuro** (`t > now`) è sempre ricalcolato dalle offerte in mano (provider + manuali) al momento dello snapshot — anche a una lettura non fresca — mai dalle voci registrate. Il **peso** di un istante è `w(t) = f0 / f(t)`: un'unità di lavoro costante a `t` sposta la percentuale `w(t)` volte quanto la sposta adesso. Senza offerte, o con un solo fattore su tutta la finestra, `w = 1` ovunque e ogni grandezza sotto è bit-identica a quella non ponderata (I-13, I-14): il codice prende il percorso semplice, gli stessi numeri.
+
+**D-3.37 Unità ponderate.** `N'`, `E'`, `R'`, `U'`, `u'(giorno)` sono `N`, `E`, `R`, `U`, `u(giorno)` con ogni parte di un giorno moltiplicata per il peso medio sulla parte di calendario del giorno che rappresenta, tagliata alla finestra: un giorno intero, la sua media sul giorno; per oggi `e` usa la media su [inizio del giorno, now] e il resto di oggi la media su [now, fine del giorno]; `U'` e `u'(oggi)` usano la media sull'intero oggi (quindi il budget di oggi resta fisso quando un'offerta nota finisce durante il giorno, OF-3). Le lunghezze dei giorni sono quelle reali (23/25 h nei giorni in cui cambia l'ora legale). `H' = R' × hoursPerDay`. Ore mobili: lo stesso integrale sulle ore. Le **reali** `N`, `E`, `R`, `U` restano quel che sono: ciò che si mostra come unità lavorative, ciò che decide il preliminare (`E < 2`) e i tre quarti del sottouso (D-3.33). Invariante: `E' + R' = N'` (I-15).
+
+**D-3.38 Lavoro nel periodo.** `work(d)` è `DailyPoint.Work`, o il delta del giorno se assente (#545). `X' = x + Σ` sui punti giornalieri del periodo di `(work(d)/f0 − rawDelta(d))` `+ P × (w(inizio periodo) − 1)`, dove `rawDelta(d) = used − base` del punto (in un giorno di reset, quel che il punto dice dal reset), `P = max(0, x − Σ rawDelta)` è la parte di `x` che nessun punto giornaliero copre (un'installazione fresca a metà finestra) e `w(inizio periodo) = f0 / f(inizio periodo)`. Mai sotto 0. Senza offerte ogni termine è 0 e `X' = x`.
+
+**D-3.39 Formule con le unità ponderate** (al posto delle reali dove §3 lo dice):
+- `s = 100/N'`; `x* = 100 E'/N'`; `π = 100 x/x*`; `idx` di conseguenza; `s_h` da `s` (D-3.4, D-3.5, D-3.29, D-3.30).
+- `p_r = Σ work(d)/f0 / Σ u(d)` sugli stessi giorni di D-3.7, con unità reali. Miscela: `p = (X'/E + p_r)/2` con il vero `E` (D-3.8).
+- `proj = x + p × R'` (D-3.9). `a` = le unità lavorative **reali** fino a che `x` non arriva a 100 al ritmo `p`, camminando i pesi in avanti da adesso, oltre il reset con l'ultimo peso (D-3.10); allora `a < R` mantiene il suo significato, e il giorno di esaurimento, il verdetto e il consiglio continuano a usare `a` e `R` come sono (D-3.32, §3.10, §3.14).
+- `B = (100 − x₀)/U' × u'(oggi)` (D-3.15); `q = rem/U'` (D-3.18); `C = rem/H'` (D-3.12); `T = min(C, s_h)` (D-3.13).
+- grafico: il budget di un giorno passato e la quota di ogni giorno usano `u'(d)` e le unità ponderate da quel giorno; i budget futuri `q × u'(d)`; quota di valutazione `s × u'(d)` (D-3.22, D-3.23). Barre e delta restano punti percentuale come consumati; serie e oltre-budget seguono dagli stessi budget.
+- resa e causa del consumo (§3.15) confrontano i giorni tra loro: `work(d)/f0` al posto del delta.
+- ritmo istantaneo `v`: ogni incremento tra due campioni conta `× fattore del campione più recente / f0` (D-3.11); la tendenza usa lo stesso `f0` per entrambi i ritmi (D-3.28); il rilevamento dei reset resta sui valori grezzi.
+- ore mobili: `projectedAtReset = x + v × (integrale di w sulle ore rimaste)`; `autonomyHours` = ore reali fino a 100, camminando i pesi; `x* = 100 ×` ore ponderate trascorse `/` ore ponderate della finestra; `s_h = 100 /` ore ponderate della finestra; `C = rem /` ore ponderate rimaste (D-3.20).
+- usato oggi, rimanente, quasi esaurita: invariati (D-3.2, D-3.16, D-3.34).
+
+**D-3.40 La linea del fattore registrata** (`history.State.factorChanges`, `{at, factor}`, omessa se vuota, quindi uno store senza offerte resta byte-identico). `history.Record` la scrive a ogni lettura fresca: si tengono le voci a o prima della lettura, se ne aggiunge una alla lettura se il fattore differisce dal valore che la linea ha lì, poi i cambiamenti **futuri** noti adesso dalle offerte (così un'offerta la cui fine era nota finisce al suo momento esatto anche se l'app era chiusa allora, OF-9). Se la finestra non ha ancora punti giornalieri, la prima voce è datata all'inizio del periodo quando è noto (OF-8). Potata per la ritenzione giornaliera, tenendo sempre l'ultima voce prima del taglio.
+
+Casi limite con le offerte (scenario S salvo diversa indicazione; "senza offerta" è lo stesso input senza l'offerta):
+
+| # | Input | Atteso |
+|---|---|---|
+| OF-1 | offerta 2x dall'inizio del periodo fino a **ven 2026-10-23 00:00** (prima del reset); ora mar 10-20 10:00, e = 0,375; 13 giorni lavorativi passati con delta 4 pp ciascuno (work 8), x₀ = 52, x = 56 | N' = 28, E' = 13,375, R' = 14,625, U' = 15, H' = 117; s = 25/7 = 3,571, x* = 47,77; X' = 56, p_r = 4, p = 438/107 = 4,093; **proj = 115,87** (eccesso scalino 0, si esaurisce ven 10-29), senza offerta 91,31; a = 6,69 < R = 8,625 (senza offerta 10,75); B = 48/15 = 3,20 (senza offerta 5,33); q = 44/15 = 2,933, ρ = 0,821 → indietro; C = 44/117 = 0,376, T = 0,376; v = 3 (campioni 09:00 53, 10:00 56 a fattore 2) |
+| OF-2 | offerta 2x da **gio 2026-10-15 00:00**, senza fine; ora 10-20 10:00; i 10 giorni lavorativi prima del 10-15 con delta 6 pp (fattore 1, niente work), i giorni 10-15/16/19 con delta 3 pp (work 6); x₀ = 69, x = 72 | N' = 32, E' = 23,375, R' = U' − e' = 8,625, U' = 9; s = 3,125, x* = 73,05; X' = 72 − 56/2 = 44, p_r = 3, p = 3,065; proj = 72 + p × 8,625 = **98,44** (nessun eccesso), senza offerta 108,15 (sotto 115 anche quella); B = 31/9 = 3,44 (come senza offerta, qui U' = U); q = 28/9, ρ = 0,996 → in linea; a = 11,16 > R, nessun esaurimento |
+| OF-3 | offerta 2x fino a **oggi 10-20 14:00**; x₀ = 60 | alle 10:00 (f0 = 2): u'(oggi) = (14×1 + 10×2)/24 = 17/12, U' = 209/12, B = 40 × 17/209 = 3,25; alle 15:00 (f0 = 1): u'(oggi) = 17/24, U' = 209/24, **B = la stessa 3,25** — il budget non si muove quando l'offerta finisce durante il giorno |
+| OF-4 | 7 giorni mobili [mer 10-14 23:00, mer 10-21 23:00), orario disattivato, offerta 2x fino a **ven 10-16 00:00** (prima del reset), ora sab 10-17 18:38; punti: 10-14 delta 0 (u = 1/24), 10-15 delta 6 work 12, 10-16 delta 4 (niente work), oggi delta 20; x₀ = 10, x = 30 | N' = 155,5/24 = 6,479 (N = 7), E' = 3308/1440 = 2,297 (E = 2,818), R' = 6022/1440 = 4,182 = R, U' = 119/24, e' = 1118/1440; s = 4800/311 = 15,43, x* = 35,46; X' = 30 + 6 = 36, p_r = 384/49 = 7,84, p = 10,31; proj = 30 + p × 4,182 = **73,10**, senza offerta 62,50; B = 90 × 24/119 = 18,15 (come senza offerta) |
+| OF-5 | 5 ore mobili [10-20 08:00, 13:00), offerta 2x fino alle **11:00** (dentro la finestra), ora 10:00, campioni 09:00 40, 10:00 42 | ore ponderate della finestra = 3×1 + 2×2 = 7, trascorse = 2, rimaste = 5; x* = 200/7 = 28,57, s_h = 100/7 = 14,29; v = (42−40)×2/2 = 2; projectedAtReset = 42 + 2×5 = 52 (senza offerta 48); autonomyHours = 15 h camminando i pesi (senza offerta 29 h); C = 58/5 = 11,6, T = 11,6; in linea |
+| OF-6 | due finestre: `monthly` con l'offerta di OF-1, `weekly` [mer 10-14 23:00, mer 10-21 23:00) senza | ogni finestra legge il suo fattore: `monthly` come OF-1 (N' = 28 …), `weekly` identica a una costruzione senza offerte (N = 7, E = 4058/1440 …) |
+| OF-7 | offerta 2x su **tutta** la finestra [2026-09-30, 2026-11-02); work dello storico = 2 × delta | w = 1 ovunque: N' = N, E' = E, R' = R, U' = U, X' = x, p_r, proj, B, q, C, T e il verdetto **tutti uguali** alla costruzione senza offerta con le stesse percentuali (I-14) |
+| OF-8 | prima lettura 10-20 10:00 fattore 2, nessun punto giornaliero ancora, inizio periodo 10-01, l'offerta finisce il 10-23 | `factorChanges` = [{10-01, 2}, {10-23, 1}]: la prima voce datata all'inizio del periodo; una lettura successiva il 10-23 a fattore 1 non aggiunge nulla (la linea ha già 1 lì) |
+| OF-9 | app chiusa quando l'offerta è finita: voci {inizio, 2}, {10-23 14:00, 1} registrate prima delle 14:00; lettura successiva 10-23 18:00 a fattore 1 | la fine resta al suo momento esatto **14:00** (nessuna voce alle 18:00); lo snapshot alle 18:00 legge f(12:00) = 2, f(15:00) = 1 |
+| OF-10 | lettura non fresca (`fresh` falso) con le offerte dell'ultima buona lettura che finiscono il 10-23 | il futuro è ricalcolato dalle offerte in mano anche a lettura non fresca: R' conta w = 2 dal 10-23; il passato viene solo dalle voci registrate |
+| OF-11 | OF-1 | l'eccesso **compare** per via dell'offerta: scalino 0 a proj 115,87; senza proj 91,31, nessuno (OU-10) |
+| OF-12 | ora mer 2026-10-28 10:00 (E = 19,375, E/N = 0,88), offerta 2x dal 10-20 00:00 ancora in vigore; i 13 punti prima del 10-20 sommano 52 a fattore 1, quelli dal 10-20 sommano 12 a fattore 2; x₀ = 64, x = 73, p_r = 2 | X' = 73 − 26 = 47, p = 2,213, proj = **78,81** → sottouso (inutilizzato 21,19, rimasto 27); senza offerta proj = 80,57, nessuno (UU-6) |
+| OF-13 | come OF-1 ma x = 57 (used_today = 5) | B = 48/15 = 3,20 con l'offerta → allarme di ritmo (5 > 4,80); senza B = 48/9 = 5,33, nessun allarme (B-17) |
+
+Proprietà (I-16): con lavoro costante per unità lavorativa, un orario casuale e un'offerta casuale (cambiamenti a inizio giorno), la proiezione da un qualsiasi momento del periodo uguaglia la percentuale finale reale della finestra (piccola tolleranza).
 
 ---
 
@@ -497,6 +544,10 @@ Ogni riga dice quanto valgono le quantità. «—» = indefinito, l'indicatore �
 - **I-10** La proiezione non è mai limitata; il rimanente non è mai negativo; l'utilizzo non è mai limitato per la visualizzazione.
 - **I-11** I giorni di calendario sono locali.
 - **I-12** Un solo scrittore per ogni pezzo di stato (§7).
+- **I-13** Senza offerte (o senza cambiamenti di fattore dentro la finestra) ogni grandezza è bit-identica al modello non ponderato: il codice prende il percorso semplice, `w = 1` ovunque, `X' = x`, e nessun campo dello storico appare.
+- **I-14** Un'offerta di un solo fattore su tutta la finestra non cambia nulla: `N' = N`, `E' = E`, `R' = R`, `U' = U`, `X' = x`, e verdetto, proiezione, budget e ritmi sono gli stessi di nessuna offerta con le stesse percentuali (storico `work = fattore × delta`).
+- **I-15** `E' + R' = N'`; le unità ponderate si sommano come le reali (I-8).
+- **I-16** Con lavoro costante per unità lavorativa, la proiezione da qualsiasi momento del periodo uguaglia la percentuale finale reale della finestra (test di proprietà, piccola tolleranza).
 
 ---
 
@@ -506,13 +557,14 @@ Cosa è persistito, chi lo scrive, quando, con quale precisione. Tutto il resto 
 
 | Stato | Contenuto | Unico scrittore | Quando | Precisione | Letto da |
 |---|---|---|---|---|---|
-| `history.dailyUsage` | per account, finestra e giorno locale: `used` (ultimo valore del giorno), `dayStartUsed` (base), `reset` (la finestra si è azzerata durante il giorno, D-3.35; assente se no), `work` (quanto avrebbe consumato la finestra quel giorno senza offerte, #545; assente se nessun'offerta era in vigore quel giorno) | l'aggiornamento (`recordDailyUsage`) | il punto del giorno a ogni aggiornamento **fresco**; `dayStartUsed` fissato una volta alla creazione del punto; `reset` messo dall'aggiornamento che lo vede, poi mai tolto; `work` accumulato lettura per lettura, riavviato da un reset come `used`, mai negativo su un calo di rumore | precisione piena (esatta) | delta, grafico, valutazione, ritmo recente, budget di oggi; `work` è solo registrato, nessuna grandezza di pacing lo legge ancora (#546) |
+| `history.dailyUsage` | per account, finestra e giorno locale: `used` (ultimo valore del giorno), `dayStartUsed` (base), `reset` (la finestra si è azzerata durante il giorno, D-3.35; assente se no), `work` (quanto avrebbe consumato la finestra quel giorno senza offerte, #545; assente se nessun'offerta era in vigore quel giorno) | l'aggiornamento (`recordDailyUsage`) | il punto del giorno a ogni aggiornamento **fresco**; `dayStartUsed` fissato una volta alla creazione del punto; `reset` messo dall'aggiornamento che lo vede, poi mai tolto; `work` accumulato lettura per lettura, riavviato da un reset come `used`, mai negativo su un calo di rumore | precisione piena (esatta) | delta, grafico, valutazione, ritmo recente (`work/f0`, D-3.7), budget di oggi; `X'` (D-3.38) |
+| `history.factorChanges` | per account e finestra: la funzione a gradini registrata del fattore dell'offerta in vigore, `{at, factor}`, omessa se vuota (#546, D-3.40): le voci a o prima dell'ultima lettura sono il passato, quelle dopo i cambiamenti noti dalle offerte di quella lettura | l'aggiornamento, attraverso `history.Record` | ogni lettura fresca: voci a o prima della lettura tenute, una aggiunta alla lettura se il fattore differisce dal valore della linea lì, poi i cambiamenti futuri noti adesso dalle offerte; potata per la ritenzione giornaliera, tenendo sempre l'ultima voce prima del taglio; la prima voce di una finestra senza punti giornalieri è datata all'inizio del periodo quando è noto | timestamp esatti | il passato della linea f(t) (D-3.36); il futuro è sempre ricalcolato dalle offerte in mano |
 | regola di `dayStartUsed` | ultimo valore del giorno prima se dentro il periodo e non sceso di più di 1 pp; 0 se il periodo è iniziato dopo o c'è stato un reset; senza storico 0 se il periodo è iniziato oggi, altrimenti il valore attuale | `updateDailyPoint` (pura) tramite lo stesso scrittore | alla creazione del punto del giorno | precisione piena (esatta) | B, used_today, intervallo di attività |
-| `history.recentSamples` | `used` con timestamp per account e finestra, con il `factor` facoltativo (il fattore dell'offerta in vigore in quella lettura, #545; assente se 1) | l'aggiornamento (`recordRecentSample`) | solo un valore **appena letto** | precisione piena (esatta) | ritmo e tendenza istantanei, intervallo di attività |
+| `history.recentSamples` | `used` con timestamp per account e finestra, con il `factor` facoltativo (il fattore dell'offerta in vigore in quella lettura, #545; assente se 1) | l'aggiornamento (`recordRecentSample`) | solo un valore **appena letto** | precisione piena (esatta) | ritmo e tendenza istantanei (`× fattore / f0`, D-3.11/D-3.28), intervallo di attività |
 | `history.lastGood` | ultima risposta grezza riuscita per account, offerte di quella lettura incluse (#545) | il percorso di lettura | a una lettura riuscita | esatta | mostrata come non aggiornata se una lettura fallisce |
 | `meta.notifiedToday` | flag `<account>:pace:<day>` | il passo di notifica | quando una notifica parte | — | lo stesso passo; si tengono solo i flag di oggi |
 | `meta.paceNotices` | per account, finestra e reset: l'ultimo scalino di eccesso notificato e il suo giorno, se il sottouso e l'avviso di quasi esaurita sono stati notificati (HYP#68) | il passo di notifica | quando parte una notifica di eccesso o sottouso; una finestra sotto 115 perde il suo scalino | — | lo stesso passo; una voce si toglie quando il suo reset è passato |
-| Impostazioni account | orario, giorno di rinnovo manuale, host, …, le `offers` manuali (#545: fattore, finestre, inizio, fine; un'offerta del provider vince su una manuale sulla stessa finestra) | Impostazioni, attraverso il servizio (`PUT /api/v1/settings`, #337) | al salvataggio dell'utente | — | il fattore in vigore a ogni lettura (registrato nello storico; nessuna grandezza di pacing lo legge ancora, #546) |
+| Impostazioni account | orario, giorno di rinnovo manuale, host, …, le `offers` manuali (#545: fattore, finestre, inizio, fine; un'offerta del provider vince su una manuale sulla stessa finestra) | Impostazioni, attraverso il servizio (`PUT /api/v1/settings`, #337) | al salvataggio dell'utente | — | il fattore in vigore a ogni lettura e dopo now (la linea del tempo di D-3.36/D-3.40) |
 | Cache insight locali | token per giorno, prima sessione del giorno | il core Go (`aipermiler-core insights claude`) | al massimo ogni pochi minuti | — | resa, causa, intervallo di attività |
 
 Conservazione: punti giornalieri `retentionDays`; campioni tutto il giorno corrente e almeno 4 ore.

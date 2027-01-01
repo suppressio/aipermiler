@@ -74,7 +74,7 @@ func TestRateFixtures(t *testing.T) {
 		t.Run(tc.ID+" "+tc.Description, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := advice.Rate(points(t, tc.Points), scenario, tc.Total, scenarioNow, time.UTC, 7)
+			got, ok := advice.Rate(points(t, tc.Points), scenario, tc.Total, scenarioNow, time.UTC, 7, nil)
 			if ok != tc.OK {
 				t.Fatalf("ok = %v, want %v", ok, tc.OK)
 			}
@@ -290,7 +290,7 @@ func TestDeltas(t *testing.T) {
 
 	// D-3.21: the delta of a day is its last value minus its baseline, null
 	// after a reset; the ideal share is s times the day's unit, 0 on a day off.
-	got := advice.Deltas(points(t, [][]any{{"2026-10-17", 63.0, 60.0}, {"2026-10-15", 55.0, 52.0}, {"2026-10-16", 3.0, 55.0}}), scenario, scenarioUnits, time.UTC)
+	got := advice.Deltas(points(t, [][]any{{"2026-10-17", 63.0, 60.0}, {"2026-10-15", 55.0, 52.0}, {"2026-10-16", 3.0, 55.0}}), scenario, scenarioUnits, time.UTC, nil)
 	want := []struct {
 		day      string
 		delta    float64
@@ -306,7 +306,7 @@ func TestDeltas(t *testing.T) {
 			t.Errorf("entry %d = %+v, want %+v", i, got[i], w)
 		}
 	}
-	if none := advice.Deltas(points(t, [][]any{{"2026-10-15", 55.0, 52.0}}), scenario, 0, time.UTC); none[0].HasShare {
+	if none := advice.Deltas(points(t, [][]any{{"2026-10-15", 55.0, 52.0}}), scenario, 0, time.UTC, nil); none[0].HasShare {
 		t.Error("without pacing there is no ideal share")
 	}
 }

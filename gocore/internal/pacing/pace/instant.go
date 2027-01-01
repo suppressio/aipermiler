@@ -15,7 +15,8 @@ const instantLookback = time.Hour
 const minInstantSpan = 5 * time.Minute
 
 // InstantPace returns the pace v in pp/h over the last hour (D-3.11), and false
-// when it cannot be measured.
+// when it cannot be measured. It is InstantPaceAt with f0 = 1: with no offer
+// in force the increments count as they are (I-13).
 //
 // The newest sample at or before now is compared with the anchor: the last
 // sample at or before now-1h but not older than now-2h; without one, the oldest
@@ -25,6 +26,15 @@ const minInstantSpan = 5 * time.Minute
 // the span or when less than 5 minutes separate them. Samples after now are
 // ignored; the input is not modified.
 func InstantPace(samples []history.Reading, now time.Time) (float64, bool) {
+	return InstantPaceAt(samples, now, 1)
+}
+
+// InstantPaceAt is InstantPace with the offer factor f0 = f(now) (#546, D-3.39):
+// each increment between two samples of the span counts times the factor of
+// the newer sample, over f0, so the pace is in today's percentage points per
+// hour. With f0 = 1 and no recorded factor the span's endpoints give the pace,
+// bit-identical to InstantPace (I-13).
+func InstantPaceAt(samples []history.Reading, now time.Time, f0 float64) (float64, bool) {
 	span, ok := instantSpan(samples, now)
 	if !ok {
 		return 0, false
@@ -35,7 +45,7 @@ func InstantPace(samples []history.Reading, now time.Time) (float64, bool) {
 			return 0, false
 		}
 	}
-	return span.pace(), true
+	return span.paceAt(f0), true
 }
 
 // instantWindow is what one instant pace spans: the samples up to now, sorted,
@@ -53,6 +63,38 @@ func (w instantWindow) hours() float64 {
 // pace is v (D-3.11): never negative, the span has no drop.
 func (w instantWindow) pace() float64 {
 	return (w.points[w.latest].Used - w.points[w.anchor].Used) / w.hours()
+}
+
+// factorOf is the factor in force at a reading: the recorded one, 1 when absent.
+func factorOf(r history.Reading) float64 {
+	if r.Factor != nil && *r.Factor > 0 {
+		return *r.Factor
+	}
+	return 1
+}
+
+// plain reports whether every reading of the span carries no factor or 1.
+func (w instantWindow) plain() bool {
+	for i := w.anchor; i <= w.latest; i++ {
+		if factorOf(w.points[i]) != 1 {
+			return false
+		}
+	}
+	return true
+}
+
+// paceAt is v with the offer factor f0 (#546, D-3.39): each increment between
+// two samples counts times the factor of the newer sample, over f0. With f0 = 1
+// and no recorded factor it is the endpoint difference, bit-identical (I-13).
+func (w instantWindow) paceAt(f0 float64) float64 {
+	if f0 == 1 && w.plain() {
+		return w.pace()
+	}
+	var work float64
+	for i := w.anchor + 1; i <= w.latest; i++ {
+		work += (w.points[i].Used - w.points[i-1].Used) * factorOf(w.points[i]) / f0
+	}
+	return work / w.hours()
 }
 
 // dropped reports whether used goes down between two samples of the span.

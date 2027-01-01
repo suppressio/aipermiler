@@ -139,3 +139,45 @@ func TestCeilingTargetGauge(t *testing.T) {
 		})
 	}
 }
+
+// D-3.39 with offers: each increment between two samples counts times the
+// factor of the newer sample, over f0 — the pace is in today's pp per hour.
+// With f0 = 1 and no recorded factor it is the endpoint difference, bit-identical (I-13).
+func TestInstantPaceAtWithFactors(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.October, 20, 11, 0, 0, 0, time.UTC)
+	f2 := 2.0
+	samples := []history.Reading{
+		{At: time.Date(2026, time.October, 20, 10, 0, 0, 0, time.UTC), Used: 40},
+		{At: time.Date(2026, time.October, 20, 10, 30, 0, 0, time.UTC), Used: 41, Factor: &f2},
+		{At: time.Date(2026, time.October, 20, 11, 0, 0, 0, time.UTC), Used: 43, Factor: &f2},
+	}
+	got, ok := pace.InstantPaceAt(samples, now, 2)
+	if !ok || !near(got, 3) { // (1x2/2 + 2x2/2) / 1 h
+		t.Errorf("InstantPaceAt f0=2 = %v, %v; want 3", got, ok)
+	}
+	got, ok = pace.InstantPaceAt(samples, now, 1)
+	if !ok || !near(got, 6) { // (1x2/1 + 2x2/1) / 1 h
+		t.Errorf("InstantPaceAt f0=1 = %v, %v; want 6", got, ok)
+	}
+	// The reset detection stays on the raw values: a drop restarts the span.
+	dropped := []history.Reading{
+		{At: time.Date(2026, time.October, 20, 10, 0, 0, 0, time.UTC), Used: 40},
+		{At: time.Date(2026, time.October, 20, 10, 50, 0, 0, time.UTC), Used: 3, Factor: &f2},
+		{At: time.Date(2026, time.October, 20, 11, 0, 0, 0, time.UTC), Used: 3.5, Factor: &f2},
+	}
+	got, ok = pace.InstantPaceAt(dropped, now, 2)
+	if !ok || !near(got, 3) { // anchor after the reset: (3.5-3) x 2/2 over 10 min = 3 pp/h
+		t.Errorf("after reset = %v, %v; want 3 pp/h", got, ok)
+	}
+	// No recorded factor, f0 = 1: bit-identical to InstantPace (I-13).
+	plain := []history.Reading{
+		{At: time.Date(2026, time.October, 20, 10, 0, 0, 0, time.UTC), Used: 40},
+		{At: time.Date(2026, time.October, 20, 11, 0, 0, 0, time.UTC), Used: 43},
+	}
+	a, _ := pace.InstantPace(plain, now)
+	b, _ := pace.InstantPaceAt(plain, now, 1)
+	if a != b {
+		t.Errorf("InstantPace = %.17g, InstantPaceAt f0=1 = %.17g, want identical", a, b)
+	}
+}

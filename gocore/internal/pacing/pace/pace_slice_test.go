@@ -120,7 +120,7 @@ func TestRecentPace(t *testing.T) {
 				}
 				period = quotaperiod.Period{Kind: quotaperiod.RollingDays, Start: start, End: start.AddDate(0, 0, 7)}
 			}
-			got, ok := pace.RecentPace(points, schedules[tc.Schedule], period, now, time.UTC)
+			got, ok := pace.RecentPace(points, schedules[tc.Schedule], period, now, time.UTC, 1)
 			if ok != tc.OK || !near(got, tc.Want) {
 				t.Fatalf("RecentPace = %v, %v; want %v, %v", got, ok, tc.Want, tc.OK)
 			}
@@ -187,5 +187,41 @@ func TestProjectionAndAutonomy(t *testing.T) {
 				t.Fatalf("Autonomy = %v; want %v", got, tc.Want)
 			}
 		})
+	}
+}
+
+// D-3.39 with offers: the recent pace is the sum of the days' work in today's
+// pp (Work, or the delta when absent, over f0) over the real units. With f0 = 1
+// and no work it is the delta-based pace, bit-identical (I-13).
+func TestRecentPaceWithWork(t *testing.T) {
+	t.Parallel()
+	loc := time.UTC
+	now := time.Date(2026, time.October, 20, 10, 0, 0, 0, loc)
+	period := quotaperiod.Period{Kind: quotaperiod.BillingCycle, Start: time.Date(2026, time.October, 1, 0, 0, 0, 0, loc), End: time.Date(2026, time.November, 1, 0, 0, 0, 0, loc)}
+	schedule := quotaperiod.Schedule{Enabled: true, Days: [7]float64{0, 1, 1, 1, 1, 1, 0}, HoursPerDay: 8}
+	day := func(d int) time.Time { return time.Date(2026, time.October, d, 0, 0, 0, 0, loc) }
+	work := 8.0
+	points := []history.DailyPoint{
+		{Day: day(15), Used: 40, DayStartUsed: 36, Work: &work}, // delta 4, work 8
+		{Day: day(16), Used: 44, DayStartUsed: 40, Work: &work},
+		{Day: day(19), Used: 48, DayStartUsed: 44, Work: &work},
+	}
+	got, ok := pace.RecentPace(points, schedule, period, now, loc, 2)
+	if !ok || !near(got, 4) { // (8/2) x 3 / 3
+		t.Errorf("RecentPace f0=2 = %v, %v; want 4", got, ok)
+	}
+	// Without work: the delta over f0.
+	plain := []history.DailyPoint{
+		{Day: day(15), Used: 40, DayStartUsed: 36},
+		{Day: day(16), Used: 44, DayStartUsed: 40},
+		{Day: day(19), Used: 48, DayStartUsed: 44},
+	}
+	got, ok = pace.RecentPace(plain, schedule, period, now, loc, 2)
+	if !ok || !near(got, 2) { // (4/2) x 3 / 3
+		t.Errorf("RecentPace no work f0=2 = %v, %v; want 2", got, ok)
+	}
+	got, ok = pace.RecentPace(plain, schedule, period, now, loc, 1)
+	if !ok || !near(got, 4) {
+		t.Errorf("RecentPace f0=1 = %v, %v; want 4", got, ok)
 	}
 }

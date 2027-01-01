@@ -63,6 +63,26 @@ func RollingIdealUsed(hoursLeft float64, periodLengthHours int) (float64, bool) 
 	return min(100, max(0, 100*(1-hoursLeft/float64(periodLengthHours)))), true
 }
 
+// RollingIdealUsedWeighted returns x* = 100 × weightedHoursGone / weightedHours
+// of the window for a rolling-hours window with offers (#546, D-3.39), within
+// [0, 100]. With a constant factor the weighted hours are the real ones.
+func RollingIdealUsedWeighted(weightedHoursGone, weightedHoursWindow float64) (float64, bool) {
+	if weightedHoursWindow <= 0 {
+		return 0, false
+	}
+	return min(100, max(0, 100*weightedHoursGone/weightedHoursWindow)), true
+}
+
+// RollingIdealHourlyWeighted returns s_h = 100 / weightedHours of the window
+// in pp/h for a rolling-hours window with offers (#546, D-3.39), and false when
+// the weighted length is not positive.
+func RollingIdealHourlyWeighted(weightedHoursWindow float64) (float64, bool) {
+	if weightedHoursWindow <= 0 {
+		return 0, false
+	}
+	return 100 / weightedHoursWindow, true
+}
+
 // PercentOfIdeal returns π = 100 × (x / E) / s = 100 / idx (D-3.30): the actual
 // period-average pace as a share of the ideal one, 100 on it, over 100 faster.
 // It is false where the efficiency is (HYP#67).

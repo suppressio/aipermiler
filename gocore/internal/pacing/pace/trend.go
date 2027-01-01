@@ -20,7 +20,8 @@ const (
 const trendLookback = 30 * time.Minute
 
 // InstantTrend compares the instant pace at now with the one 30 minutes
-// earlier, each from the samples as they were at its moment (D-3.28). The
+// earlier, each from the samples as they were at its moment (D-3.28), both in
+// the same f0 (#546, D-3.39). The
 // difference counts only beyond the noise threshold 2 × (1/h₁ + 1/h₂) pp/h,
 // where h₁ and h₂ are the hours each pace spans: integer values make each pace
 // uncertain by up to 1 point over its span.
@@ -30,6 +31,12 @@ const trendLookback = 30 * time.Minute
 // Whether the current read is fresh is the caller's to check. The input is not
 // modified.
 func InstantTrend(samples []history.Reading, now time.Time) (Trend, bool) {
+	return InstantTrendAt(samples, now, 1)
+}
+
+// InstantTrendAt is InstantTrend with the offer factor f0 = f(now): both paces
+// count their increments in the same f0 (D-3.39).
+func InstantTrendAt(samples []history.Reading, now time.Time, f0 float64) (Trend, bool) {
 	current, ok := instantSpan(samples, now)
 	if !ok || current.dropped() {
 		return "", false
@@ -38,7 +45,7 @@ func InstantTrend(samples []history.Reading, now time.Time) (Trend, bool) {
 	if !ok || earlier.dropped() {
 		return "", false
 	}
-	delta := current.pace() - earlier.pace()
+	delta := current.paceAt(f0) - earlier.paceAt(f0)
 	threshold := 2 * (1/current.hours() + 1/earlier.hours())
 	switch {
 	case delta > threshold:

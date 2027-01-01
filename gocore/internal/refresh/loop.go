@@ -404,7 +404,13 @@ func (l *Loop) record(read store.Account, values usage.Usage, at time.Time) (boo
 				rose = true
 			}
 			factor := usage.FactorAt(values.Offers, account.Offers, w.ID, at)
-			account.Record(w.ID, history.Sample{At: at, Used: used, Fresh: true, Factor: factor}, at, l.historySettings(*s, *account, w, values, at))
+			// The change points known from this read's offers after it become the
+			// recorded future of the window's factor timeline (#546, D-3.40).
+			future := make([]quotaperiod.FactorChange, 0)
+			for _, c := range usage.FutureChanges(values.Offers, account.Offers, w.ID, at) {
+				future = append(future, quotaperiod.FactorChange{At: c.At, Factor: c.Factor})
+			}
+			account.Record(w.ID, history.Sample{At: at, Used: used, Fresh: true, Factor: factor, Future: future}, at, l.historySettings(*s, *account, w, values, at))
 		}
 		committed = *s
 		return nil
