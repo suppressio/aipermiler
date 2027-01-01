@@ -102,6 +102,9 @@ type NoResult = Awaited<Promise<void>>;
 export interface IpcInvokeChannels {
   'view:get': { args: []; result: TrayViewState };
   'settings:get': { args: []; result: AppSettings };
+  // The last snapshot the main process holds, or null before the first read: a widget
+  // (re)created while the app runs pulls it so it is never blank (HYP#138).
+  'usage:get': { args: []; result: UsageSnapshot | null };
   'settings:set': { args: [patch: Partial<AppSettings>]; result: AppSettings };
   // Settings window (#337): accounts and core settings read from and written to the service.
   'settings:load': { args: []; result: SettingsLoad };
@@ -165,6 +168,7 @@ export interface AipermilerBridge {
   getView(): Promise<TrayViewState>;
   onViewUpdate(callback: (state: TrayViewState) => void): () => void;
   getSettings(): Promise<AppSettings>;
+  getUsage(): Promise<UsageSnapshot | null>;
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   loadSettings(): Promise<SettingsLoad>;
   saveCoreSettings(patch: CoreSettingsPatch): Promise<CoreSettingsSaveResult>;

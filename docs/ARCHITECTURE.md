@@ -187,6 +187,8 @@ Only `opacity`/`transform` are animated (`renderer/style.test.ts` checks every `
 
 **Always-on-top:** toggle in Settings and in the tray menu, applied with `win.setAlwaysOnTop(bool, 'floating')`; persisted and re-applied at startup.
 
+**Window life (#138):** the widget window exists only while it is open — the app lives in the tray, not in the window. Every close path (the custom close button `window:close`, the tray toggle, an OS shortcut such as Alt+F4/Cmd+W) **destroys** the `BrowserWindow`; every open path (tray click, the tray menu entry, the macOS dock `activate`, a pace-notification click, a new instance starting) creates it again if missing, with the stored position, size, skin, compact state and always-on-top. The lifecycle is `main/widgetWindow.ts` (`WidgetWindowManager`), wired in `main.ts` through `liveWidget()`; `main/windows.ts` only builds the windows. Consequences: the minute poll, the tray and the notifications keep running with no window; the cursor hover poll (`startWindowHoverPolling`) runs only while a window exists; the debounced bounds write is flushed on every close (`flushMainWindowBounds` in `main/windows.ts`), so the last position/size is never lost; a recreated widget pulls the last snapshot at once through `usage:get`, so it is never blank and never waits for the next poll; a skin change rebuilds the window only while it is open — closed, the next open already uses the new skin. The Settings window is independent: closing one never affects the other, and with both closed the app stays alive and quits only from the tray's Quit. The app has no single-instance lock (two instances must keep each other's store writes), so each instance owns its own window.
+
 ---
 
 ## 3. Widget content
@@ -218,7 +220,7 @@ Metrics panel *(since v0.6.7 every metric is computed by the Go core, `gocore/in
 ## 4. Cross-platform system tray
 
 Native Electron `Tray` with a per-platform icon (`.ico`/`.png`/`.icns` assets handled by `electron-builder`). Uniform behaviour:
-- Left click → show/hide the main window (on macOS a left click usually opens the menu: show/hide is therefore also an explicit menu entry, for consistency on every platform).
+- Left click → open/close the main window: close destroys the window, open creates it again if missing (#138; on macOS a left click usually opens the menu: open/close is therefore also an explicit menu entry, for consistency on every platform).
 - Right click (or click on macOS) → context menu: Show/Hide, Settings, Refresh now, Always on top (quick toggle), Quit; plus "Update available (X)…" when a new version exists.
 - Icon tooltip: every account's critical-window percentage (e.g. "Claude 62% · Copilot 40%"), stale data marked (`main/traySummary.ts`).
 - Usage badge (`main/trayBadge.ts`): pure selection, Auto tracking, alert detection, menu entries and bitmap rendering; Electron wiring stays in `main/tray.ts`. `ui.trayBadge = { view, critical }`, where `view` is `{ mode: 'off' }`, `{ mode: 'auto' }` (default), or `{ mode: 'manual', accountId, windowId }`; `critical` defaults to true. The main process persists this choice and publishes `TrayViewState` (selection, effective shown view, radio entries) through `view:get` / `view:update` in the shared IPC contract; the selection is changed only from the tray menu or Settings (`settings:set`), never by the panel. Both tray and Settings list Off, Auto, then every account · window. Every view/snapshot change rebuilds the native menu.
@@ -263,7 +265,7 @@ After the MVP (Day 3), the user opened a conceptual retrospective on the directi
 
 Additions proposed in Session 2 (confirmed and implemented):
 - `renderer/settings.html` + `renderer/settings.ts` + `renderer/settings.css` — separate Settings window.
-- `main/windows.ts` — creation/management of the main `BrowserWindow` (skins) and of the Settings window, so `main.ts` is not weighed down.
+- `main/windows.ts` — creation/management of the main `BrowserWindow` (skins) and of the Settings window, so `main.ts` is not weighed down. `main/widgetWindow.ts` — the widget window's lifecycle (created on open, destroyed on close, #138); `main/windowBounds.ts` — the pure bounds-persistence rule (what of a move/resize is stored, compact vs full).
 - `main/tray.ts` — isolated tray logic.
 - `budget.ts` — extended for multiple windows, efficiency, projection, estimated autonomy (still a pure module, tested by `budget.test.ts` as required in `PLAN.md`).
 

@@ -187,6 +187,8 @@ Si animano solo `opacity`/`transform` (`renderer/style.test.ts` controlla ogni `
 
 **Always-on-top:** toggle in impostazioni e nel menu del tray, applicato con `win.setAlwaysOnTop(bool, 'floating')`; persistito e riapplicato all'avvio.
 
+**Vita della finestra (#138):** la finestra del widget esiste solo mentre è aperta — l'app vive nel tray, non nella finestra. Ogni percorso di chiusura (il pulsante chiudi `window:close`, il toggle del tray, una scorciatoia del SO come Alt+F4/Cmd+W) **distrugge** la `BrowserWindow`; ogni percorso di apertura (click sul tray, voce di menu del tray, `activate` del dock su macOS, click su una notifica di ritmo, una nuova istanza che parte) la crea di nuovo se manca, con posizione, dimensione, skin, stato compatto e always-on-top salvati. Il ciclo di vita è `main/widgetWindow.ts` (`WidgetWindowManager`), collegata in `main.ts` tramite `liveWidget()`; `main/windows.ts` si limita a costruire le finestre. Conseguenze: il poll ogni minuto, il tray e le notifiche continuano senza finestra; il poll del cursore (`startWindowHoverPolling`) gira solo se una finestra esiste; la scrittura debounce dei bounds viene svuotata a ogni chiusura (`flushMainWindowBounds` in `main/windows.ts`), così l'ultima posizione non va persa; un widget ricreato preleva subito l'ultimo snapshot tramite `usage:get`, così non è mai vuoto e non aspetta il prossimo poll; un cambio skin ricostruisce la finestra solo se è aperta — chiusa, la prossima apertura usa già la nuova skin. La finestra Impostazioni è indipendente: chiuderne una non influenza l'altra, e con entrambe chiuse l'app resta viva e esce solo da "Esci" nel tray. L'app non ha lock single-instance (due istanze devono vedersi le scritture nello store), quindi ogni istanza possiede la propria finestra.
+
 ---
 
 ## 3. Contenuto informativo del widget
@@ -218,7 +220,7 @@ Riquadro metriche *(dalla v0.6.7 ogni metrica è calcolata dal core Go, `gocore/
 ## 4. Tray (system tray) cross-platform
 
 `Tray` nativo Electron con icona per piattaforma (asset `.ico`/`.png`/`.icns` gestiti da `electron-builder`). Comportamento uniforme proposto:
-- Click sinistro → toggle mostra/nascondi finestra principale (su macOS il click sinistro apre di norma il menu: gestiamo quindi mostra/nascondi anche da un voce di menu esplicita, per coerenza su tutte le piattaforme).
+- Click sinistro → apre/chiude la finestra principale: la chiusura distrugge la finestra, l'apertura la crea di nuovo se manca (#138; su macOS il click sinistro apre di norma il menu: apri/chiudi è quindi anche una voce di menu esplicita, per coerenza su tutte le piattaforme).
 - Click destro (o click su macOS) → menu contestuale: Mostra/Nascondi, Impostazioni, Aggiorna ora, Always-on-top (toggle rapido), Esci; più "Aggiornamento disponibile (X)…" quando c'è una nuova versione.
 - Tooltip icona: percentuale della finestra critica di ogni account (es. "Claude 62% · Copilot 40%"), dati non aggiornati segnalati (`main/traySummary.ts`).
 - Badge di utilizzo (`main/trayBadge.ts`): selezione, tracking Auto, rilevamento avvisi, voci del menu e bitmap sono funzioni pure; il wiring Electron resta in `main/tray.ts`. `ui.trayBadge = { view, critical }`, dove `view` è `{ mode: 'off' }`, `{ mode: 'auto' }` (predefinito), oppure `{ mode: 'manual', accountId, windowId }`; `critical` è attivo per default. Il main persiste la scelta e pubblica `TrayViewState` (selezione, vista effettivamente mostrata, voci radio) tramite `view:get` / `view:update` nel contratto IPC condiviso; la selezione cambia solo dal menu del tray o dalle Impostazioni (`settings:set`), mai dal pannello. Tray e Impostazioni elencano Disattivato, Auto, poi ogni account · finestra. Ogni cambio di vista/snapshot ricostruisce il menu nativo.
@@ -263,7 +265,7 @@ Dopo la chiusura dell'MVP (Giorno 3), l'utente ha aperto una retrospettiva conce
 
 Aggiunte proposte in Sessione 2 (confermate e implementate):
 - `renderer/settings.html` + `renderer/settings.ts` + `renderer/settings.css` — finestra impostazioni separata.
-- `main/windows.ts` — creazione/gestione delle due `BrowserWindow` (skin pieno/trasparente) e della finestra impostazioni, per non appesantire `main.ts`.
+- `main/windows.ts` — creazione/gestione delle due `BrowserWindow` (skin pieno/trasparente) e della finestra impostazioni, per non appesantire `main.ts`. `main/widgetWindow.ts` — ciclo di vita della finestra widget (creata all'apertura, distrutta alla chiusura, #138); `main/windowBounds.ts` — la regola pura di persistenza dei bounds (cosa di un move/resize viene salvato, compatto vs pieno).
 - `main/tray.ts` — logica tray isolata.
 - `budget.ts` — esteso per multi-finestra, efficienza, previsionale, autonomia stimata (resta comunque un modulo puro, testabile con `budget.test.ts` come richiesto in `PLAN.md`).
 

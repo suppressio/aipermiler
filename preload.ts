@@ -24,6 +24,7 @@ const bridge: AipermilerBridge = {
   getView: () => invoke('view:get'),
   onViewUpdate: (callback) => subscribe('view:update', callback),
   getSettings: () => invoke('settings:get'),
+  getUsage: () => invoke('usage:get'),
   setSettings: (patch) => invoke('settings:set', patch),
   // Settings window (#337): accounts and core settings through the core's service.
   loadSettings: () => invoke('settings:load'),

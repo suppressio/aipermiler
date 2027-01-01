@@ -5,6 +5,7 @@ import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import type { SettingsStore } from '../store/index';
 import { APP_DIR } from './appDir';
+import { boundsToPersist, type LiveBounds } from './windowBounds';
 
 const ROOT = APP_DIR;
 // renderer/assets/ (not build/, which is not copied into dist/ — see scripts/generate-icons.js)
@@ -45,6 +46,27 @@ export function applyCompact(win: BrowserWindow, store: SettingsStore, compact: 
     width,
     height,
   });
+}
+
+// The debounced bounds write of each window, so it can be flushed before a destroy (#138):
+// destroy() does not emit 'close', so without the flush the last position/size would be
+// lost when the timer was still pending.
+const pendingBounds = new WeakMap<BrowserWindow, NodeJS.Timeout>();
+
+function writeBounds(win: BrowserWindow, store: SettingsStore): void {
+  if (win.isDestroyed()) return;
+  const live: LiveBounds = win.getBounds();
+  store.set('ui.bounds', boundsToPersist(live, store.get('ui').bounds, store.get('ui').compact));
+}
+
+/** Writes the window bounds now, cancelling a pending debounced write. */
+export function flushMainWindowBounds(win: BrowserWindow, store: SettingsStore): void {
+  const timer = pendingBounds.get(win);
+  if (timer) {
+    clearTimeout(timer);
+    pendingBounds.delete(win);
+  }
+  writeBounds(win, store);
 }
 
 /** Creates the main window (widget) in the style chosen by the user. */
@@ -94,23 +116,20 @@ export function createMainWindow(store: SettingsStore): BrowserWindow {
   });
 
   // Position/size persistence (simple debounce so it is not written on every pixel)
-  let saveBoundsTimer: NodeJS.Timeout | null = null;
   const persistBounds = () => {
-    if (saveBoundsTimer) clearTimeout(saveBoundsTimer);
-    saveBoundsTimer = setTimeout(() => {
-      if (win.isDestroyed()) return;
-      const bounds = win.getBounds();
-      // Compact: only the position follows, the full size is kept for the way back.
-      if (store.get('ui').compact) {
-        const { width, height } = store.get('ui').bounds;
-        store.set('ui.bounds', { x: bounds.x, y: bounds.y, width, height });
-      } else {
-        store.set('ui.bounds', bounds);
-      }
-    }, 400);
+    const existing = pendingBounds.get(win);
+    if (existing) clearTimeout(existing);
+    pendingBounds.set(win, setTimeout(() => {
+      pendingBounds.delete(win);
+      writeBounds(win, store);
+    }, 400));
   };
   win.on('move', persistBounds);
   win.on('resize', persistBounds);
+  // An OS-initiated close (Alt+F4, Cmd+W) fires 'close' before the window is gone:
+  // flush there, so the last bounds are saved even when the widget is destroyed (#138).
+  // close()/destroy() from the manager flush explicitly (destroy emits no 'close').
+  win.on('close', () => { flushMainWindowBounds(win, store); });
 
   return win;
 }
