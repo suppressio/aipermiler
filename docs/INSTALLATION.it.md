@@ -111,6 +111,24 @@ Il core va in `/usr/local/bin/aipermiler-core` e parte quando accedi; l'app va i
 
 2. L'AppImage ha un suo core e fa girare il servizio solo mentre l'app è aperta: Impostazioni → Servizio → *Avvia*. Non può installare il servizio all'accesso, perché gira da una cartella temporanea: per quello usa il `.deb` o l'archivio del core.
 
+### Icona nella tray su GNOME
+
+GNOME mostra le icone della tray solo con l'estensione AppIndicator. Senza, AIpermiler non ha icona, quindi manca il menu della tray per riaprire il widget o per uscire. Su Debian:
+
+1. Installa l'estensione, poi esci e rientra nella sessione:
+
+   ```bash
+   sudo apt install gnome-shell-extension-appindicator
+   ```
+
+2. Attivala:
+
+   ```bash
+   gnome-extensions enable ubuntu-appindicators@ubuntu.com
+   ```
+
+**Verifica:** l'icona di AIpermiler è nella barra in alto mentre l'app è aperta.
+
 ### Solo core (un server, senza app)
 
 - **Debian, Ubuntu:** `sudo apt install ./aipermiler-core-*.deb`. Installare il `.deb` completo sopra lo sostituisce; per tornare al solo core, rimuovi prima `aipermiler`.
