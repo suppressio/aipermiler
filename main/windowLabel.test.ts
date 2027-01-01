@@ -41,3 +41,16 @@ test('an unknown window shows the provider label, for each provider (#548)', () 
   }
   setLocale('en');
 });
+
+// Duration windows of Codex and Claude with no key of their own ("codex-2d",
+// "claude-3h") get the translated "{n}-hour/day limit" from the id (#548).
+for (const locale of ['en', 'it'] as const) {
+  test(`a duration window id gets the translated limit in ${locale} (#548)`, () => {
+    setLocale(locale);
+    const en = locale === 'en';
+    assert.equal(windowLabel(win('codex-2d', '2-day limit', 2)), en ? '2-day limit' : 'Limite 2 giorni');
+    assert.equal(windowLabel(win('claude-3h', '3-hour limit', 3)), en ? '3-hour limit' : 'Limite 3 ore');
+    assert.equal(windowLabel(win('claude-14d', '14-day limit', 14)), en ? '14-day limit' : 'Limite 14 giorni');
+  });
+}
+setLocale('en');

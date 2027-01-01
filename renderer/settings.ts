@@ -5,7 +5,8 @@ import type { AccountConfig, AccountId, AppSettings, Offer, ProviderId, QuotaWin
 import type { AipermilerBridge, CoreSettingsFieldError, ServiceAction, ServiceControl, SettingsLoad } from '../types/ipc';
 import { byId } from './dom.js';
 import { localDateTimeToRfc3339, rfc3339ToLocalDateTime } from './dates.js';
-import { offerShortMark, offerUntilText } from './offerMark.js';
+import { offerMarkText } from './offerMark.js';
+import { dropEndedOffers, offerEnded } from './offers.js';
 import { dataFieldOf, withoutJsonPath } from './fieldError.js';
 import { applyTranslations, formatDate, formatDateTime, formatTime, resolveLocale, setLocale, t, type MessageKey } from './i18n/index.js';
 import { scheduleRowLabel, summarizeWorkSchedule } from './schedule.js';
@@ -97,7 +98,12 @@ function readFieldValue(el: HTMLInputElement | HTMLSelectElement): unknown {
   if (el instanceof HTMLInputElement) {
     if (el.type === 'checkbox') return el.checked;
     // An offer's date input (datetime-local, local time) is stored as RFC 3339 (#548).
-    if (el.type === 'datetime-local') return localDateTimeToRfc3339(el.value);
+    if (el.type === 'datetime-local') {
+      // An incomplete date (validity.badInput) reads as empty, which would save "no
+      // end" without a word: send something the service refuses, so the field is marked.
+      if (el.validity.badInput) return 'invalid-datetime';
+      return localDateTimeToRfc3339(el.value);
+    }
     if (el.type === 'number') return el.value === '' ? null : Number(el.value);
   }
   if (el instanceof HTMLSelectElement && el.dataset.type === 'number') {
@@ -136,15 +142,6 @@ function buildWeekGrid(grid: HTMLElement): void {
 }
 
 // --- Offers of one account (#548) -------------------------------------------------
-
-// An offer that has ended is not listed anymore; it stays in the document until the
-// next save drops it (after the history's retention, main/serviceSettings.ts
-// pruneEndedOffers), because the pacing of the days it covered still reads it.
-function offerEnded(offer: Offer, now: Date): boolean {
-  if (offer.endsAt === null) return false;
-  const end = new Date(offer.endsAt);
-  return !Number.isNaN(end.getTime()) && end.getTime() <= now.getTime();
-}
 
 // The account's last good usage, where the windows to cover and the provider's own
 // offers come from (the service's snapshot; Electron keeps no history of its own).
@@ -187,6 +184,7 @@ function fillOffersSlot(detail: HTMLElement, account: AccountConfig, index: numb
   const now = new Date();
   // Offers announced by the provider of the last read, read-only.
   const providerBox = block.querySelector<HTMLElement>('[data-role="offers-provider"]');
+  let providerCount = 0;
   for (const offer of lastGoodOf(account.id)?.offers ?? []) {
     if (offer.source !== 'provider') continue;
     const line = document.createElement('p');
@@ -194,18 +192,27 @@ function fillOffersSlot(detail: HTMLElement, account: AccountConfig, index: numb
     const tag = document.createElement('span');
     tag.className = 'offer-provider-tag';
     tag.textContent = t('settings.offers.provider');
-    const until = offerUntilText(offer, now);
     line.append(tag, t('settings.offers.providerLine', {
       label: offer.label,
-      mark: until === null ? offerShortMark(offer) : `${offerShortMark(offer)} ${until}`,
+      mark: offerMarkText(offer, now, false),
       windows: offer.windows.map((wid) => windowNameOf(account.id, wid)).join(', '),
     }));
     providerBox?.appendChild(line);
+    providerCount += 1;
   }
 
   const windows = lastGoodOf(account.id)?.quotaWindows ?? [];
   const needRead = block.querySelector<HTMLElement>('[data-role="offers-need-read"]');
   if (needRead) needRead.hidden = windows.length > 0;
+  // An offer without windows can never be saved: without a read yet there is no window
+  // to check, so the "Add an offer" button stays hidden.
+  const addButton = block.querySelector<HTMLButtonElement>('[data-action="offer-add"]');
+  if (addButton) addButton.hidden = windows.length === 0;
+  // The block is collapsed when the account has no manual and no provider offer, open
+  // otherwise; derived from the draft on every render, so adding, removing a row or a
+  // field error in it does not close it.
+  const manualCount = account.offers.filter((offer) => !offerEnded(offer, now)).length;
+  if (block instanceof HTMLDetailsElement) block.open = manualCount + providerCount > 0;
 
   const list = block.querySelector<HTMLElement>('[data-role="offers-list"]');
   const rowTpl = byId('tpl-offer-row', HTMLTemplateElement);
@@ -504,7 +511,10 @@ function lockCoreFields(): void {
 }
 
 function applyLoad(loaded: SettingsLoad): void {
-  settings = loaded.settings;
+  // Ended manual offers leave the draft here (#548 review): every remaining offer keeps
+  // its index in the account's array, so a service field error (accounts[i].offers[j].
+  // field) marks the right row; the next save stores the list without them.
+  settings = { ...loaded.settings, accounts: dropEndedOffers(loaded.settings.accounts, new Date()) };
   serviceAvailable = loaded.service.available;
   serviceUnavailableReason = loaded.service.available ? null : loaded.service.reason;
   renderServiceNotice();

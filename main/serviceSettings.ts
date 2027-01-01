@@ -301,25 +301,6 @@ export function accountsToSave(patch: readonly AccountConfig[], known: readonly 
   return out;
 }
 
-/**
- * The accounts a save sends, with the manual offers pruned of the ones that ended
- * more than the history's retention ago (#548): until then they stay, because the
- * pacing of the days they covered still reads them (D-3.40 records the factor
- * timeline only at a read, and a save can land before the first read after the
- * offer ended). `now` is the save's moment.
- */
-export function pruneEndedOffers(accounts: readonly AccountConfig[], retentionDays: number, now: Date): AccountConfig[] {
-  const cutoff = now.getTime() - retentionDays * 24 * 60 * 60 * 1000;
-  return accounts.map((a) => {
-    const kept = a.offers.filter((o) => {
-      if (o.endsAt === null) return true;
-      const end = new Date(o.endsAt);
-      return Number.isNaN(end.getTime()) || end.getTime() >= cutoff;
-    });
-    return kept.length === a.offers.length ? a : { ...a, offers: kept };
-  });
-}
-
 // --- parsing -----------------------------------------------------------------------------
 
 function parseAccount(raw: unknown): ServiceAccount | null {

@@ -26,17 +26,13 @@ test('localDateTimeToRfc3339 and back: empty, valid, invalid (#548)', () => {
   assert.equal(localDateTimeToRfc3339('not a date'), null);
   assert.equal(localDateTimeToRfc3339('2026-02-30T10:00'), null); // no Feb 30
   const rfc = localDateTimeToRfc3339('2026-11-04T15:30');
-  assert.ok(rfc !== null && /^2026-11-04T15:30:00[+-]\d{2}:\d{2}$/.test(rfc), `rfc = ${String(rfc)}`);
+  assert.ok(rfc !== null && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(rfc), `rfc = ${String(rfc)}`);
+  // The instant is the local calendar time the Date resolves to, whatever the zone.
+  assert.equal(new Date(rfc).getTime(), new Date(2026, 10, 4, 15, 30).getTime());
   assert.equal(rfc3339ToLocalDateTime(rfc), '2026-11-04T15:30');
   assert.equal(rfc3339ToLocalDateTime(null), '');
   assert.equal(rfc3339ToLocalDateTime(''), '');
   assert.equal(rfc3339ToLocalDateTime('garbage'), '');
-  // The offset is the local one at that moment, not a fixed one.
-  const offsetMinutes = -new Date(2026, 10, 4, 15, 30).getTimezoneOffset();
-  const expectedSign = offsetMinutes >= 0 ? '+' : '-';
-  const abs = Math.abs(offsetMinutes);
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  assert.ok(rfc.endsWith(`${expectedSign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`));
 });
 
 test('the datetime-local round trip is exact across a DST change (#548)', () => {
@@ -49,12 +45,28 @@ test('the datetime-local round trip is exact across a DST change (#548)', () => 
     assert.ok(rfc !== null, local);
     assert.equal(rfc3339ToLocalDateTime(rfc), local, `round trip of ${local} via ${rfc}`);
   }
-  // Two instants one hour apart on the DST day can carry different offsets: the RFC
-  // strings differ in the offset, and each reads back as its own local time.
+  // The two sides of the change are different instants than two wall-clock hours apart:
+  // each local time maps to the instant the Date resolves it to, and reads back as itself.
   const before = localDateTimeToRfc3339('2026-03-29T01:30');
   const after = localDateTimeToRfc3339('2026-03-29T03:30');
   assert.ok(before !== null && after !== null);
-  assert.notEqual(before.slice(-6), after.slice(-6)); // +01:00 vs +02:00 in Europe/Rome
+  const expectedDiff = new Date(2026, 2, 29, 3, 30).getTime() - new Date(2026, 2, 29, 1, 30).getTime();
+  assert.equal(new Date(after).getTime() - new Date(before).getTime(), expectedDiff);
   assert.equal(rfc3339ToLocalDateTime(before), '2026-03-29T01:30');
   assert.equal(rfc3339ToLocalDateTime(after), '2026-03-29T03:30');
+});
+
+// A time that does not exist (02:30 on the spring DST night in Europe/Rome, where
+// 02:00 jumps to 03:00) resolves to a valid instant at or after the gap, never before
+// it, and reads back as a real local time (#548 review: toISOString, not a hand-built
+// offset, which put 02:30 at 01:30).
+test('a nonexistent local time lands at or after the DST gap (#548)', () => {
+  const rfc = localDateTimeToRfc3339('2026-03-29T02:30');
+  assert.ok(rfc !== null);
+  const resolved = new Date(2026, 2, 29, 2, 30);
+  assert.equal(new Date(rfc).getTime(), resolved.getTime()); // the instant the Date resolves to
+  if (resolved.getHours() !== 2) { // the machine's zone really has the gap at 02:30
+    assert.ok(new Date(rfc).getTime() >= new Date(2026, 2, 29, 3, 0).getTime(), `${rfc} is before the gap`);
+    assert.equal(rfc3339ToLocalDateTime(rfc), '2026-03-29T03:30');
+  }
 });

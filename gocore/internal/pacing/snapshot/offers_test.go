@@ -2,10 +2,12 @@ package snapshot_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/suppressio/aipermiler/gocore/internal/pacing/history"
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/pace"
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod"
 	"github.com/suppressio/aipermiler/gocore/internal/pacing/snapshot"
@@ -160,4 +162,70 @@ func TestBuildReportsTheOfferInForce(t *testing.T) {
 			t.Errorf("Offer = %+v, want nil", w.Offer)
 		}
 	})
+}
+
+// #548 review: an ended manual offer can be dropped from the input once the reads made
+// while it was in hand have recorded its end (D-3.40: the recorded future changes keep
+// the exact end). Reads during the offer, then the offer removed from the input after
+// its end with no read in between: the next snapshot is identical to the one built with
+// the ended offer still in the input, history included.
+func TestEndedManualOfferDroppedFromTheInputChangesNothing(t *testing.T) {
+	t.Parallel()
+	offerStart := at(t, time.October, 18, 0, 0)
+	offerEnd := at(t, time.October, 20, 8, 0)
+	manual := []usage.Offer{{
+		Label: "manual 2x", Factor: 2, Windows: []string{"monthly"}, Source: usage.OfferManual,
+		StartsAt: &offerStart, EndsAt: &offerEnd,
+	}}
+
+	// Two fresh reads while the offer was in force: each records its factor and the
+	// offer's end as a future change (OF-9), like the refresh loop does.
+	stored := map[string]history.State{}
+	for _, read := range []struct {
+		at time.Time
+		x  float64
+	}{
+		{at(t, time.October, 19, 9, 0), 30},
+		{at(t, time.October, 20, 7, 0), 34},
+	} {
+		in := scenario(t, read.at, read.x)
+		in.ManualOffers = manual
+		in.History = stored
+		today(t, &in, 20, read.at.Add(-time.Hour))
+		stored = snapshot.Build(in).History
+	}
+	// The end is recorded at its exact moment, not at the next read.
+	if got := stored["monthly"].FactorChanges; len(got) == 0 || !got[len(got)-1].At.Equal(offerEnd) || got[len(got)-1].Factor != 1 {
+		t.Fatalf("recorded factor changes = %+v, want the end at %v with factor 1", got, offerEnd)
+	}
+
+	// After the end, no read in between: the offer is gone from the input. Each build
+	// gets its own copy of the stored history: Record mutates the map it is given.
+	now := at(t, time.October, 20, 10, 0)
+	storedJSON, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatalf("marshal history: %v", err)
+	}
+	freshHistory := func() map[string]history.State {
+		var m map[string]history.State
+		if err := json.Unmarshal(storedJSON, &m); err != nil {
+			t.Fatalf("unmarshal history: %v", err)
+		}
+		return m
+	}
+	base := func(offers []usage.Offer) snapshot.Input {
+		in := scenario(t, now, 38)
+		in.History = freshHistory()
+		in.ManualOffers = offers
+		today(t, &in, 30, now.Add(-30*time.Minute))
+		return in
+	}
+	withoutOffer := snapshot.Build(base(nil))
+	withEndedOffer := snapshot.Build(base(manual))
+	if !reflect.DeepEqual(withoutOffer.Account, withEndedOffer.Account) {
+		t.Errorf("the account snapshot differs with the ended offer dropped:\n got %+v\nwant %+v", withoutOffer.Account, withEndedOffer.Account)
+	}
+	if !reflect.DeepEqual(withoutOffer.History, withEndedOffer.History) {
+		t.Errorf("the history update differs with the ended offer dropped:\n got %+v\nwant %+v", withoutOffer.History, withEndedOffer.History)
+	}
 }
