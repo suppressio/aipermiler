@@ -308,7 +308,14 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	})
 	snap.Stats = advice.Summarize(snap.Chart, now, loc)
 	if hasUnits {
-		if rating, ok := advice.Rate(state.DailyUsage, set.Schedule, weighted.Total, now, loc, set.ChartDays, weight); ok {
+		// The rated days can precede the period: an offer that ended before it
+		// still weighs them, though the window itself takes the plain path.
+		ratedFrom := quotaperiod.AddDays(today, -set.ChartDays, loc)
+		if spanStart.Before(ratedFrom) {
+			ratedFrom = spanStart
+		}
+		rated := timeline.Weight(ratedFrom, period.End, f0)
+		if rating, ok := advice.Rate(state.DailyUsage, set.Schedule, weighted.Total, now, loc, set.ChartDays, rated); ok {
 			snap.Rating = &rating
 		}
 	}
