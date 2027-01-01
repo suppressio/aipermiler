@@ -46,6 +46,7 @@ function harness() {
   const exports: { WidgetWindowManager?: unknown } = {};
   source.runInNewContext({
     exports,
+    console: { error: () => undefined },
     __dirname,
     require: (name: string): unknown => name === './windows'
       ? {
@@ -159,7 +160,7 @@ test('a failed bounds write still destroys the window', () => {
   const h = harness();
   const win = h.manager.open();
   win.failFlush = true;
-  assert.throws(() => { h.manager.close(); }, /disk full/);
+  h.manager.close(); // logged, never thrown into the IPC listener
   assert.equal(win.destroyed, true);
   assert.deepEqual(h.closed, [win]);
 });

@@ -16,3 +16,12 @@ export function toPanelSession(value: unknown): PanelSession | null {
   if (typeof accountId !== 'string' || (windowId !== null && typeof windowId !== 'string')) return null;
   return { view: { accountId, windowId }, overrides, closedSections: sections };
 }
+
+/**
+ * The session after a look at the tray selection: a panel click overrides a Manual
+ * selection only until that changes, also while no window is open to notice.
+ */
+export function withSelection(session: PanelSession | null, selection: unknown): PanelSession | null {
+  if (session === null || session.overrides === null || session.overrides === JSON.stringify(selection)) return session;
+  return { ...session, overrides: null };
+}
