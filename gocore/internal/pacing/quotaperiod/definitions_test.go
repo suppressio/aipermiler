@@ -22,7 +22,7 @@ func scenarioS(t *testing.T) (quotaperiod.Period, time.Time, *time.Location) {
 
 func units(t *testing.T, p quotaperiod.Period, now time.Time, loc *time.Location, s quotaperiod.Schedule, worked *float64) quotaperiod.WorkingUnits {
 	t.Helper()
-	got, ok := p.Units(now, loc, s, worked)
+	got, ok := p.Units(now, loc, s, worked, nil)
 	if !ok {
 		t.Fatal("units unavailable")
 	}
@@ -47,8 +47,8 @@ func TestTimeDefinitions(t *testing.T) {
 	t.Run("D-2.2 working units between", func(t *testing.T) {
 		t.Parallel()
 		p, _, loc := scenarioS(t)
-		closeTo(t, "N", quotaperiod.WorkingUnitsBetween(p.Start, p.End, loc, schedule("")), 22)
-		closeTo(t, "b <= a", quotaperiod.WorkingUnitsBetween(p.End, p.Start, loc, schedule("")), 0)
+		closeTo(t, "N", quotaperiod.WorkingUnitsBetween(p.Start, p.End, loc, schedule(""), nil), 22)
+		closeTo(t, "b <= a", quotaperiod.WorkingUnitsBetween(p.End, p.Start, loc, schedule(""), nil), 0)
 		// Rolling days weight the overlap of each local day (T-15).
 		rolling := quotaperiod.Period{
 			Kind:  quotaperiod.RollingDays,
@@ -73,7 +73,7 @@ func TestTimeDefinitions(t *testing.T) {
 		t.Parallel()
 		p, now, loc := scenarioS(t)
 		got := units(t, p, now, loc, schedule(""), hours(3))
-		closeTo(t, "E = W(start, today) + e", got.Elapsed, quotaperiod.WorkingUnitsBetween(p.Start, now, loc, schedule(""))+got.TodayElapsed)
+		closeTo(t, "E = W(start, today) + e", got.Elapsed, quotaperiod.WorkingUnitsBetween(p.Start, now, loc, schedule(""), nil)+got.TodayElapsed)
 		closeTo(t, "E", got.Elapsed, 13.375)
 	})
 	t.Run("D-2.5 remaining units", func(t *testing.T) {
@@ -81,7 +81,7 @@ func TestTimeDefinitions(t *testing.T) {
 		p, now, loc := scenarioS(t)
 		got := units(t, p, now, loc, schedule(""), hours(3))
 		tomorrow := time.Date(2026, time.October, 21, 0, 0, 0, 0, loc)
-		closeTo(t, "R = (u - e) + W(today + 1, end)", got.Remaining, 1-got.TodayElapsed+quotaperiod.WorkingUnitsBetween(tomorrow, p.End, loc, schedule("")))
+		closeTo(t, "R = (u - e) + W(today + 1, end)", got.Remaining, 1-got.TodayElapsed+quotaperiod.WorkingUnitsBetween(tomorrow, p.End, loc, schedule(""), nil))
 		closeTo(t, "E + R = N", got.Elapsed+got.Remaining, got.Total)
 	})
 	t.Run("D-2.6 units from today", func(t *testing.T) {

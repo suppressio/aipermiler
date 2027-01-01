@@ -236,8 +236,10 @@ func recordFactors(previous []quotaperiod.FactorChange, sample Sample, noDailyPo
 			at = periodStart
 		}
 		entry := quotaperiod.FactorChange{At: at, Factor: factor}
-		if len(next) > 0 && !next[len(next)-1].At.After(at) {
-			next[len(next)-1] = entry // same instant: the read's factor wins
+		// Replaced only at the same instant; an earlier entry is kept, so an
+		// unannounced end of an offer does not erase the offer's start.
+		if len(next) > 0 && next[len(next)-1].At.Equal(at) {
+			next[len(next)-1] = entry
 		} else {
 			next = append(next, entry)
 		}
@@ -248,10 +250,16 @@ func recordFactors(previous []quotaperiod.FactorChange, sample Sample, noDailyPo
 			next = append(next, c)
 		}
 	}
+	slices.SortStableFunc(next, func(a, b quotaperiod.FactorChange) int { return a.At.Compare(b.At) })
+	// A leading entry with factor 1 says what "before the first entry" already
+	// says: dropped, so a window whose offers are all older than the retention
+	// goes back to no field at all.
+	for len(next) > 0 && next[0].Factor == 1 {
+		next = next[1:]
+	}
 	if len(next) == 0 {
 		return nil
 	}
-	slices.SortStableFunc(next, func(a, b quotaperiod.FactorChange) int { return a.At.Compare(b.At) })
 	return next
 }
 

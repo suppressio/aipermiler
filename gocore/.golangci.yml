@@ -130,8 +130,8 @@ linters:
             - "!$test"
           allow:
             - $gostd
-            # usage is the pure contract package (stdlib only): the offers of
-            # a read (#545) are part of the response the snapshot records.
+            # usage holds the read's offers (#545) and builds their change
+            # points on quotaperiod.FactorChange (#546), so it may import it.
             - github.com/suppressio/aipermiler/gocore/internal/usage
             - github.com/suppressio/aipermiler/gocore/internal/pacing/quotaperiod
             - github.com/suppressio/aipermiler/gocore/internal/pacing/history

@@ -15,10 +15,14 @@ type Slot struct {
 	// days to come, days without a point and reset days.
 	Delta    float64
 	HasDelta bool
-	// FullShare is the even share s in pp, only inside the period.
+	// FullShare is the even share s in pp, only inside the period — with
+	// offers s times the mean weight of the day's part inside the window, so
+	// that FullShare × DayUnit is s × u'(day) (D-3.23, D-3.39, #546 review).
 	FullShare    float64
 	HasFullShare bool
-	DayUnit      float64
+	// DayUnit is the real working unit of the day (D-2.1), a fraction of a
+	// working day the app draws as such; it is never weighted (D-3.23).
+	DayUnit float64
 	// Budget is the moving budget: that morning's budget on a past day, today's
 	// budget today, the redistributed quota ahead; none outside the period.
 	Budget    float64
@@ -45,8 +49,9 @@ type ChartInput struct {
 	PastDays     int
 	UpcomingDays int
 	// Weight is the timeline's mean-weight function of the window's offers
-	// (#546, D-3.37): the day units, the shares and the past budgets use the
-	// weighted ones. Nil is the plain path (I-13).
+	// (#546, D-3.37): the shares and the budgets use it, over the day's part
+	// inside the window; DayUnit stays the real unit. Nil is the plain path
+	// (I-13).
 	Weight quotaperiod.WeightFunc
 	// TodayBudget is B, already computed for today (outlook.TodayBudget).
 	TodayBudget    float64
@@ -61,8 +66,9 @@ type ChartInput struct {
 // rule of today's budget: what was left at the start of that day over the
 // working units from that day to the reset, times the day's unit. On a
 // rolling-days window a day's unit is only its part inside the window (#329).
-// With offers the day units and the units from a day are the weighted ones
-// (D-3.39); the deltas stay percentage points as consumed.
+// With offers the shares and the budgets use the weighted units of the day
+// (D-3.39) — FullShare × DayUnit = s × u'(day) — while DayUnit stays the real
+// unit the app draws; the deltas stay percentage points as consumed.
 func Chart(in ChartInput) []Slot {
 	loc := in.Location
 	pacing := in.TotalUnits > 0 && !in.Start.IsZero() && !in.End.IsZero()
@@ -84,7 +90,7 @@ func Chart(in ChartInput) []Slot {
 	for offset := 1 - in.PastDays; offset <= in.UpcomingDays; offset++ {
 		day := quotaperiod.AddDays(today, offset, loc)
 		key := day.Format(time.DateOnly)
-		slot := Slot{Day: day, DayUnit: applyDayWeight(in.Weight, day, loc, in.Schedule.DayUnit(day, loc)), Upcoming: offset > 0}
+		slot := Slot{Day: day, DayUnit: in.Schedule.DayUnit(day, loc), Upcoming: offset > 0}
 		inPeriod := pacing && !day.Before(firstDay) && day.Before(lastDay)
 		if rolling {
 			// The day the window resets is partly inside it (#329).
@@ -93,13 +99,15 @@ func Chart(in ChartInput) []Slot {
 		if inPeriod {
 			if rolling {
 				// Only the part of the day inside the window counts (#329).
-				if in.Weight == nil {
-					slot.DayUnit = period.DayUnitInside(day, loc, in.Schedule)
-				} else {
-					slot.DayUnit = period.DayUnitInsideWeighted(day, loc, in.Schedule, in.Weight)
+				slot.DayUnit = period.DayUnitInside(day, loc, in.Schedule, nil)
+			}
+			share, ok := pace.EvenShare(in.TotalUnits)
+			if ok {
+				slot.FullShare, slot.HasFullShare = share, true
+				if in.Weight != nil {
+					slot.FullShare = share * in.dayWeight(day)
 				}
 			}
-			slot.FullShare, slot.HasFullShare = pace.EvenShare(in.TotalUnits)
 			slot.Budget, slot.HasBudget = in.budget(period, day, offset, key, slot.DayUnit, baselines)
 		}
 		if offset <= 0 {
@@ -117,27 +125,53 @@ func Chart(in ChartInput) []Slot {
 	return slots
 }
 
+// dayWeight is the mean weight over the day's calendar part inside the window
+// (D-3.37); 1 without offers or outside it.
+func (in ChartInput) dayWeight(day time.Time) float64 {
+	if in.Weight == nil {
+		return 1
+	}
+	loc := in.Location
+	a, b := day, quotaperiod.AddDays(day, 1, loc)
+	if in.Kind == quotaperiod.RollingDays {
+		if in.Start.After(a) {
+			a = in.Start
+		}
+		if in.End.Before(b) {
+			b = in.End
+		}
+	}
+	if !a.Before(b) {
+		return 1
+	}
+	return in.Weight(a, b)
+}
+
+// weightedUnit is u'(day), the day's real unit times the mean weight over its
+// part inside the window (D-3.37); the plain unit without offers.
+func (in ChartInput) weightedUnit(day time.Time, dayUnit float64) float64 {
+	if in.Weight == nil {
+		return dayUnit
+	}
+	return dayUnit * in.dayWeight(day)
+}
+
 func (in ChartInput) budget(period quotaperiod.Period, day time.Time, offset int, key string, dayUnit float64, baselines map[string]float64) (float64, bool) {
 	switch {
 	case offset == 0:
 		return in.TodayBudget, in.HasTodayBudget
 	case offset > 0:
-		return in.PerUnit * dayUnit, in.HasPerUnit
+		return in.PerUnit * in.weightedUnit(day, dayUnit), in.HasPerUnit
 	}
 	baseline, ok := baselines[key]
 	if !ok {
 		return 0, false
 	}
-	var units float64
-	if in.Weight == nil {
-		units = period.UnitsFrom(day, in.Location, in.Schedule)
-	} else {
-		units = period.UnitsFromWeighted(day, in.Location, in.Schedule, in.Weight)
-	}
+	units := period.UnitsFrom(day, in.Location, in.Schedule, in.Weight)
 	if units <= 0 {
 		return 0, false
 	}
-	return pace.Remaining(baseline) / units * dayUnit, true
+	return pace.Remaining(baseline) / units * in.weightedUnit(day, dayUnit), true
 }
 
 // Stats are the peak, the average and the streak of the completed days of a chart.

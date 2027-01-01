@@ -224,7 +224,13 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	// the future recomputed from the offers in hand (D-3.36), also on a stale
 	// read; f0 is the factor in force now.
 	timeline, f0 := windowTimeline(in, w, state, now)
-	weight := timeline.Weight(f0)
+	// The weight over the window's span: nil when no change lies inside it, so
+	// the plain path runs and the numbers stay bit-identical (I-13, I-14).
+	spanStart := period.Start
+	if spanStart.IsZero() {
+		spanStart = now
+	}
+	weight := timeline.Weight(spanStart, period.End, f0)
 
 	today := quotaperiod.DayStart(now, loc)
 	var recorded float64 // the morning's baseline, also on a reset day
@@ -265,7 +271,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 		worked = &hours
 	}
 	set.Schedule = withDaysOffWorked(set.Schedule, state.DailyUsage, period, worked, now, loc)
-	units, hasUnits := period.Units(now, loc, set.Schedule, worked)
+	units, hasUnits := period.Units(now, loc, set.Schedule, worked, nil)
 	if hasUnits {
 		snap.Units = &units
 	}
@@ -273,7 +279,7 @@ func buildWindow(in Input, w Window) (WindowSnapshot, history.State, bool) {
 	// real ones, bit-identical (I-13).
 	weighted := units
 	if weight != nil {
-		if wu, ok := period.UnitsWeighted(now, loc, set.Schedule, worked, weight); ok {
+		if wu, ok := period.Units(now, loc, set.Schedule, worked, weight); ok {
 			weighted = wu
 		}
 	}
@@ -338,7 +344,7 @@ func withoutUtilization(snap *WindowSnapshot, in Input, w Window) {
 		worked = &hours
 	}
 	set.Schedule = withDaysOffWorked(set.Schedule, state.DailyUsage, period, worked, now, loc)
-	units, hasUnits := period.Units(now, loc, set.Schedule, worked)
+	units, hasUnits := period.Units(now, loc, set.Schedule, worked, nil)
 	var totalUnits float64
 	if hasUnits {
 		snap.Units, totalUnits = &units, units.Total
@@ -517,16 +523,15 @@ func dayBased(snap *WindowSnapshot, state history.State, units, weighted quotape
 			snap.Underuse = &under
 		}
 	}
-	if r, ok := outlook.Redistribute(snap.Remaining, weighted.FromToday, weighted.Total); ok {
+	if r, ok := outlook.Redistribute(snap.Remaining, weighted.FromToday, weighted.Total, units.FromToday); ok {
 		snap.Redistribution = &r
 	}
 	inPeriod := !now.Before(period.Start)
 	// u(today): on a rolling-days window only today's part inside it, like U
-	// (D-3.15, #329); with offers u'(today), the mean over the whole of today.
-	dayUnit := period.DayUnitInside(now, loc, set.Schedule)
-	if weight != nil {
-		dayUnit = period.DayUnitInsideWeighted(now, loc, set.Schedule, weight)
-	}
+	// (D-3.15, #329); with offers u'(today), the mean over the whole of today
+	// (D-3.37), so today's budget stays fixed when a known offer ends during
+	// the day (OF-3).
+	dayUnit := period.DayUnitInside(now, loc, set.Schedule, weight)
 	snap.TodayBudget, snap.HasTodayBudget = outlook.TodayBudget(snap.Baseline, snap.HasBaseline && inPeriod,
 		weighted.FromToday, dayUnit)
 	snap.PaceAlert = snap.HasTodayBudget && outlook.PaceAlert(snap.UsedToday, snap.TodayBudget)
@@ -561,19 +566,27 @@ func autonomyOf(used, p float64, hasPace bool, period quotaperiod.Period, now ti
 
 // periodWork returns X', the work done in the period in today's percentage
 // points (D-3.38): x plus, over the period's daily points, work(d)/f0 minus
-// the point's raw delta, plus the unaccounted part of x times (w(period start)
-// - 1). Without offers it is x, bit-identical (I-13).
+// the point's raw delta, plus the unaccounted part of x times (f(period
+// start)/f0 - 1). The points are walked by day and both sums restart at a
+// point whose baseline is 0 — a reset inside the window (D-3.35, B-15) or the
+// first day of a rolling-days window: the points before it belong to the old
+// window and x holds only what was consumed since the reset. Without offers
+// every term is 0 and X' = x, bit-identical (I-13).
 func periodWork(x float64, points []history.DailyPoint, period quotaperiod.Period, timeline quotaperiod.Timeline, f0 float64, now time.Time, loc *time.Location) float64 {
 	if period.Start.IsZero() {
 		return x
 	}
 	first := quotaperiod.DayStart(period.Start, loc)
 	today := quotaperiod.DayStart(now, loc)
+	sorted := slices.SortedStableFunc(slices.Values(points), func(a, b history.DailyPoint) int { return a.Day.Compare(b.Day) })
 	var sumTerm, sumRaw float64
-	for _, point := range points {
+	for _, point := range sorted {
 		day := quotaperiod.DayStart(point.Day, loc)
 		if day.Before(first) || day.After(today) {
 			continue
+		}
+		if point.Baseline() == 0 {
+			sumTerm, sumRaw = 0, 0 // the count starts over at the reset
 		}
 		raw := point.RawDelta()
 		work := raw
@@ -584,8 +597,8 @@ func periodWork(x float64, points []history.DailyPoint, period quotaperiod.Perio
 		sumRaw += raw
 	}
 	unaccounted := max(0, x-sumRaw)
-	wStart := f0 / timeline.FactorAt(period.Start)
-	return max(0, x+sumTerm+unaccounted*(wStart-1))
+	startFactor := timeline.FactorAt(period.Start)
+	return max(0, x+sumTerm+unaccounted*(startFactor/f0-1))
 }
 
 // windowTimeline builds the offer timeline of the window at now (D-3.36): the
@@ -594,19 +607,9 @@ func periodWork(x float64, points []history.DailyPoint, period quotaperiod.Perio
 func windowTimeline(in Input, w Window, state history.State, now time.Time) (quotaperiod.Timeline, float64) {
 	f0 := usage.FactorAt(in.Response.Offers, in.ManualOffers, w.ID, now)
 	future := usage.FutureChanges(in.Response.Offers, in.ManualOffers, w.ID, now)
-	return quotaperiod.NewTimeline(state.FactorChanges, now, toFactorChanges(future)), f0
-}
-
-// toFactorChanges converts the usage change points into the timeline's.
-func toFactorChanges(in []usage.ChangePoint) []quotaperiod.FactorChange {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]quotaperiod.FactorChange, len(in))
-	for i, c := range in {
-		out[i] = quotaperiod.FactorChange{At: c.At, Factor: c.Factor}
-	}
-	return out
+	// f0 is held from now on: on a stale read, or after a manual offer added
+	// between two reads, the recorded past may say another factor at now.
+	return quotaperiod.NewTimeline(state.FactorChanges, now, future, f0), f0
 }
 
 func gauge(snap *WindowSnapshot, ideal float64, hasIdeal bool) {
@@ -660,7 +663,7 @@ func record(in Input, w Window, x float64) history.State {
 		period = quotaperiod.Period{Kind: w.Kind}
 	}
 	factor := usage.FactorAt(in.Response.Offers, in.ManualOffers, w.ID, at)
-	future := toFactorChanges(usage.FutureChanges(in.Response.Offers, in.ManualOffers, w.ID, at))
+	future := usage.FutureChanges(in.Response.Offers, in.ManualOffers, w.ID, at)
 	return history.Record(stored, history.Sample{At: at, Used: x, Fresh: true, Factor: factor, Future: future}, at, recordSettings(stored, period, in.Settings, at))
 }
 
