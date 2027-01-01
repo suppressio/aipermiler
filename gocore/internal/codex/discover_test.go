@@ -314,7 +314,8 @@ func TestDiscoveryChatGPTApp(t *testing.T) {
 	t.Run("its launcher as --codex-bin, also through a symlink", func(t *testing.T) {
 		t.Parallel()
 		tr := newTree(t, "darwin", "arm64")
-		launcher, native := chatGPTApp(t, tr, filepath.Join(string(filepath.Separator), "Applications"))
+		// The user's folder: --codex-bin must be absolute, and /Applications is not on a Windows host.
+		launcher, native := chatGPTApp(t, tr, filepath.Join(tr.home, "Applications"))
 		tr.d.EvalSymlinks = func(p string) (string, error) { return p, nil }
 		assertDiscover(t, tr, launcher, native)
 		link := filepath.Join(tr.root, "bin", "codex")
