@@ -33,7 +33,7 @@ type Timeline struct {
 // another value at now (a stale read, or a manual offer added between two
 // reads), an entry {now, f0} is added, so the timeline holds f0 from now on.
 func NewTimeline(recorded []FactorChange, now time.Time, future []FactorChange, f0 float64) Timeline {
-	changes := make([]FactorChange, 0, len(recorded)+len(future)+1)
+	var changes []FactorChange
 	for _, c := range recorded {
 		if !c.At.After(now) {
 			changes = append(changes, c)
@@ -153,7 +153,7 @@ func (t Timeline) HoursUntilWeighted(a, end time.Time, f0, target float64) float
 	wEnd := f0 / t.FactorBefore(end)
 	var elapsedNS, accWeighted float64
 	cursor := a
-	bounds := make([]time.Time, 0, len(t.changes)+1)
+	var bounds []time.Time
 	for _, c := range t.changes {
 		if c.At.After(a) && c.At.Before(end) {
 			bounds = append(bounds, c.At)
