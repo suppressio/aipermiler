@@ -82,7 +82,7 @@ func DriveForTest(ctx context.Context, term Terminal, afterEsc func(context.Cont
 	if afterEsc != nil {
 		after = func(ctx context.Context, _ int) error { return afterEsc(ctx) }
 	}
-	_, _, err := drive(ctx, term, TestTiming, runsFrom(term), after)
+	_, _, _, err := drive(ctx, term, TestTiming, runsFrom(term), after)
 	return err
 }
 
@@ -90,7 +90,7 @@ func DriveForTest(ctx context.Context, term Terminal, afterEsc func(context.Cont
 func DriveReadyForTest(ctx context.Context, term Terminal, ready func() bool) error {
 	ctx, cancel := bounded(ctx)
 	defer cancel()
-	_, _, err := drive(ctx, term, TestTiming, runsOf(ready), nil)
+	_, _, _, err := drive(ctx, term, TestTiming, runsOf(ready), nil)
 	return err
 }
 
@@ -98,7 +98,7 @@ func DriveReadyForTest(ctx context.Context, term Terminal, ready func() bool) er
 func DriveRunsForTest(ctx context.Context, term Terminal, runs func() int) error {
 	ctx, cancel := bounded(ctx)
 	defer cancel()
-	_, _, err := drive(ctx, term, TestTiming, runs, nil)
+	_, _, _, err := drive(ctx, term, TestTiming, runs, nil)
 	return err
 }
 
@@ -106,8 +106,25 @@ func DriveRunsForTest(ctx context.Context, term Terminal, runs func() int) error
 func PanelForTest(ctx context.Context, term Terminal) (string, error) {
 	ctx, cancel := bounded(ctx)
 	defer cancel()
-	panel, _, err := drive(ctx, term, TestTiming, runsFrom(term), nil)
+	panel, _, _, err := drive(ctx, term, TestTiming, runsFrom(term), nil)
 	return panel, err
+}
+
+// PanelRawForTest drives a fake terminal and returns the raw panel output.
+func PanelRawForTest(ctx context.Context, term Terminal) ([]byte, error) {
+	ctx, cancel := bounded(ctx)
+	defer cancel()
+	_, raw, _, err := drive(ctx, term, TestTiming, runsFrom(term), nil)
+	return raw, err
+}
+
+// RenderScreenForTest renders raw PTY output to screen lines (#547).
+func RenderScreenForTest(raw []byte) []string { return renderScreen(raw) }
+
+// MergePanelForTest reads the extras of a raw panel into base at now, with a
+// logger; the second return is what did not read.
+func MergePanelForTest(raw []byte, base usage.Usage, now time.Time, logger *slog.Logger) (usage.Usage, []string) {
+	return mergePanel(raw, base, now, logger)
 }
 
 // CreditsForTest reads the Usage credits block of a normalized panel at now.

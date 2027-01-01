@@ -99,5 +99,13 @@ func (p *Provider) Fetch(ctx context.Context, _ string) (usage.Usage, error) {
 	if status.credits && read.runs > 0 && read.latest == nil {
 		return mapCredits(status.panel, time.Now(), p.logger)
 	}
-	return mapUsage(read)
+	result, err := mapUsage(read)
+	if err != nil {
+		return usage.Usage{}, err
+	}
+	// The panel the probe already opened gives what the status line JSON does
+	// not carry: the offer factors and any extra window (#547). No extra work
+	// when there is nothing to read: an empty capture returns the usage as is.
+	merged, _ := mergePanel(status.panelRaw, result, time.Now(), p.logger)
+	return merged, nil
 }

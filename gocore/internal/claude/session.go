@@ -125,7 +125,7 @@ func (p prober) probe(ctx context.Context, bin, dir, statusLine string, runs fun
 	if err != nil {
 		return status, unavailable("cannot start claude: " + err.Error())
 	}
-	status.panel, status.promptRuns, err = drive(ctx, term, p.timing, runs, afterEsc)
+	status.panel, status.panelRaw, status.promptRuns, err = drive(ctx, term, p.timing, runs, afterEsc)
 	return status, err
 }
 
@@ -133,6 +133,7 @@ func (p prober) probe(ctx context.Context, bin, dir, statusLine string, runs fun
 type probeResult struct {
 	authStatus
 	panel      string // the /usage panel as normalize returns it, "" when not reached
+	panelRaw   []byte // the same output as received, for the screen render (#547)
 	promptRuns int    // status line runs when the prompt was ready: later ones follow /usage
 }
 
@@ -291,6 +292,7 @@ type driver struct {
 	last       time.Time
 	exited     bool
 	panel      string // normalized output of the /usage panel, kept before Esc
+	panelRaw   []byte // the same output as received, for the screen render (#547)
 }
 
 // afterEscFunc runs once the panel is closed, with the status line runs counted at
@@ -299,9 +301,10 @@ type afterEscFunc func(ctx context.Context, promptRuns int) error
 
 // drive takes a started session to the /usage panel, closes it, runs afterEsc and
 // leaves through /exit; the process tree is killed at the end in every case. It
-// returns the normalized panel text, "" when the panel was not reached, and the status
-// line runs counted when the prompt was ready. Only ctx ends the waits (#266).
-func drive(ctx context.Context, term terminal, t timing, runs func() int, afterEsc afterEscFunc) (string, int, error) {
+// returns the normalized panel text and the raw output it was rendered from, ""
+// when the panel was not reached, and the status line runs counted when the
+// prompt was ready. Only ctx ends the waits (#266).
+func drive(ctx context.Context, term terminal, t timing, runs func() int, afterEsc afterEscFunc) (string, []byte, int, error) {
 	if runs == nil {
 		runs = func() int { return 0 }
 	}
@@ -309,7 +312,7 @@ func drive(ctx context.Context, term terminal, t timing, runs func() int, afterE
 	go d.pump()
 	err := d.run(ctx, afterEsc)
 	d.leave(err == nil)
-	return d.panel, d.promptRuns, err
+	return d.panel, d.panelRaw, d.promptRuns, err
 }
 
 func (d *driver) pump() {
@@ -465,6 +468,7 @@ func (d *driver) run(ctx context.Context, afterEsc afterEscFunc) error {
 		}
 	}
 	d.panel = normalize(d.raw)
+	d.panelRaw = append([]byte(nil), d.raw...)
 	if err := d.send(keyEsc); err != nil {
 		return err
 	}
