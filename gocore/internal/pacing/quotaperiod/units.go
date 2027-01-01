@@ -40,10 +40,6 @@ func (s Schedule) DayUnit(day time.Time, loc *time.Location) float64 {
 // timeline it is W' (D-3.37), each day weighted by its mean weight over the
 // day. A nil weight is the plain W, bit-identical (I-13).
 func WorkingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
-	return workingUnitsBetween(start, end, loc, schedule, weight)
-}
-
-func workingUnitsBetween(start, end time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
 	end = DayStart(end, loc)
 	var units float64
 	for day := DayStart(start, loc); day.Before(end); day = AddDays(day, 1, loc) {
@@ -71,10 +67,6 @@ func applyWeight(weight WeightFunc, a, b time.Time, units float64) float64 {
 // weight over the day's part inside the window; a nil weight is the plain one,
 // bit-identical (I-13).
 func (p Period) DayUnitInside(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
-	return p.dayUnitInside(day, loc, schedule, weight)
-}
-
-func (p Period) dayUnitInside(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
 	start := DayStart(day, loc)
 	if p.Kind != RollingDays || p.Start.IsZero() {
 		return applyWeight(weight, start, AddDays(start, 1, loc), schedule.DayUnit(start, loc))
@@ -98,16 +90,12 @@ func (p Period) dayUnitInside(day time.Time, loc *time.Location, schedule Schedu
 // W(day, end). Zero without a reset or past it. With an offer timeline it is
 // W'(day, end) (D-3.37); a nil weight is the plain one, bit-identical (I-13).
 func (p Period) UnitsFrom(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
-	return p.unitsFrom(day, loc, schedule, weight)
-}
-
-func (p Period) unitsFrom(day time.Time, loc *time.Location, schedule Schedule, weight WeightFunc) float64 {
 	if p.End.IsZero() {
 		return 0
 	}
 	from := DayStart(day, loc)
 	if p.Kind != RollingDays || p.Start.IsZero() {
-		return workingUnitsBetween(from, p.End, loc, schedule, weight)
+		return WorkingUnitsBetween(from, p.End, loc, schedule, weight)
 	}
 	if p.Start.After(from) {
 		from = p.Start
@@ -136,7 +124,7 @@ func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, work
 	if (p.Kind != BillingCycle && p.Kind != RollingDays) || p.Start.IsZero() || p.End.IsZero() {
 		return WorkingUnits{}, false
 	}
-	between := func(start, end time.Time) float64 { return workingUnitsBetween(start, end, loc, schedule, weight) }
+	between := func(start, end time.Time) float64 { return WorkingUnitsBetween(start, end, loc, schedule, weight) }
 	if p.Kind == RollingDays {
 		between = func(start, end time.Time) float64 { return rollingUnitsBetween(start, end, loc, schedule, weight) }
 	}
@@ -191,11 +179,11 @@ func (p Period) Units(now time.Time, loc *time.Location, schedule Schedule, work
 			result.Total = result.Elapsed + result.Remaining
 		default:
 			dayEnd := AddDays(today, 1, loc)
-			if p.End.Before(dayEnd) {
-				dayEnd = p.End
-			}
 			e := todayElapsed(now, loc, schedule, workedHours)
-			uToday := schedule.DayUnit(today, loc)
+			uToday := 0.0 // the day of the reset does not count in W
+			if today.Before(DayStart(p.End, loc)) {
+				uToday = schedule.DayUnit(today, loc)
+			}
 			after := between(dayEnd, p.End)
 			result.TodayElapsed = e * weight(today, now)
 			result.Elapsed = between(p.Start, today) + result.TodayElapsed

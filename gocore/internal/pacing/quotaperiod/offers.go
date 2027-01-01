@@ -74,11 +74,6 @@ func (t Timeline) FactorBefore(at time.Time) float64 {
 	return factor
 }
 
-// Empty reports whether the timeline has no change: the plain path (I-13).
-func (t Timeline) Empty() bool {
-	return len(t.changes) == 0
-}
-
 // constantOver reports whether f is f0 on the whole of [a, b): no change
 // strictly inside (a, b) leads to a factor other than f0, and f(a) is already
 // f0. Changes at a or at b do not count: at a f is already the in-window
@@ -108,14 +103,13 @@ func (t Timeline) Weight(start, end time.Time, f0 float64) WeightFunc {
 	return func(a, b time.Time) float64 { return t.MeanWeight(a, b, f0) }
 }
 
-// MeanWeight returns the mean of w(t) = f0 / f(t) over [a, b) (D-3.37): f0
-// when the timeline is empty (f is 1 everywhere) or the span is empty.
-// Durations are accumulated in nanoseconds, exact in float64, so a constant
-// factor gives exactly 1.
+// MeanWeight returns the mean of w(t) = f0 / f(t) over [a, b) (D-3.37), the
+// weight at a when the span is empty. Durations are accumulated in nanoseconds,
+// exact in float64, so a constant factor gives exactly 1.
 func (t Timeline) MeanWeight(a, b time.Time, f0 float64) float64 {
 	total := b.Sub(a)
-	if len(t.changes) == 0 || total <= 0 {
-		return f0
+	if total <= 0 {
+		return f0 / t.FactorAt(a)
 	}
 	var weighted float64
 	cursor := a
@@ -136,11 +130,8 @@ func (t Timeline) MeanWeight(a, b time.Time, f0 float64) float64 {
 
 // WeightedHours returns the integral of w over [a, b) in hours: the weighted
 // hours of a rolling-hours window (D-3.39). With a constant factor it equals
-// f0 x b.Sub(a).Hours(), exactly 1 x that when f0 = 1.
+// b.Sub(a).Hours() exactly.
 func (t Timeline) WeightedHours(a, b time.Time, f0 float64) float64 {
-	if len(t.changes) == 0 || !a.Before(b) {
-		return f0 * b.Sub(a).Hours()
-	}
 	return t.MeanWeight(a, b, f0) * b.Sub(a).Hours()
 }
 

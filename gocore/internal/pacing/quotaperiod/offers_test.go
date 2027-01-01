@@ -46,7 +46,7 @@ func TestTimelineFactorAt(t *testing.T) {
 	t.Run("I-13 the zero timeline has no change and weight 1", func(t *testing.T) {
 		t.Parallel()
 		var tl quotaperiod.Timeline
-		if !tl.Empty() || tl.Weight(start, end, 1) != nil {
+		if tl.Weight(start, end, 1) != nil {
 			t.Error("the zero timeline with f0 = 1 must be empty with a nil weight")
 		}
 		// With f0 = 2 (an unbounded offer in hand, nothing recorded) the weight
