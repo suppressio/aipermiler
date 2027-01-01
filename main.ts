@@ -13,7 +13,7 @@ import { normalizeSettings } from './store/normalize';
 import { isPlainRecord } from './store/merge';
 import { applyCompact, createSettingsWindow } from './main/windows';
 import { WidgetWindowManager } from './main/widgetWindow';
-import { requirePanelSession } from './main/panelSession';
+import { toPanelSession } from './main/panelSession';
 import { createTray } from './main/tray';
 import { accountNoticeKey } from './main/accountNotice';
 import { badgeEntries, pickBadge, resolveLegacyView, sameChoice, trackAutoAccount } from './main/trayBadge';
@@ -1035,7 +1035,8 @@ function registerIpcHandlers(): void {
   // pulls it at once instead of staying blank until the next read (HYP#138).
   handle('usage:get', () => lastSnapshot);
   handle('panel:get', () => panelSession);
-  listen('panel:save', (_event, raw: unknown) => { panelSession = requirePanelSession(raw); });
+  // A throw in a listener would be an uncaught exception: a malformed value is ignored.
+  listen('panel:save', (_event, raw: unknown) => { panelSession = toPanelSession(raw) ?? panelSession; });
 
   handle('settings:load', () => loadSettings());
   handle('settings:saveCore', (_event, patch: unknown) => saveCoreSettings(patch));

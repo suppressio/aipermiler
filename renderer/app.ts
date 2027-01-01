@@ -688,8 +688,12 @@ function applyView(updated: TrayViewState): void {
     const win = account ? selectWindowSnapshot(account) : undefined;
     if (account && win) state.localView = { accountId: account.accountId, windowId: win.window.id };
   }
-  if (JSON.stringify(state.view?.selection.view) !== JSON.stringify(updated.selection.view)) state.localOverride = false;
+  const changed = JSON.stringify(state.view?.selection.view) !== JSON.stringify(updated.selection.view);
   state.view = updated;
+  if (changed) {
+    state.localOverride = false;
+    savePanel();
+  }
   if (state.latestSnapshot) renderSnapshot(state.latestSnapshot);
 }
 
@@ -710,7 +714,7 @@ const PANEL_SECTIONS = ['tips-section', 'local-insights'];
 function savePanel(): void {
   window.aipermiler.savePanel({
     view: state.localView,
-    selection: JSON.stringify(state.view?.selection.view),
+    overrides: state.view && state.localOverride ? JSON.stringify(state.view.selection.view) : null,
     closedSections: PANEL_SECTIONS.filter((id) => !byId(id, HTMLDetailsElement).open),
   });
 }
@@ -719,8 +723,7 @@ function restorePanel(session: PanelSession | null): void {
   if (!session) return;
   state.localView = session.view;
   // In Manual a panel click holds only until the tray selection changes (applyView).
-  state.localOverride = session.view !== null && state.view?.selection.view.mode === 'manual'
-    && session.selection === JSON.stringify(state.view.selection.view);
+  state.localOverride = session.overrides !== null && session.overrides === JSON.stringify(state.view?.selection.view);
   for (const id of session.closedSections) {
     if (PANEL_SECTIONS.includes(id)) byId(id, HTMLDetailsElement).open = false;
   }

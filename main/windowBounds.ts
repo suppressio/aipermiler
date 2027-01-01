@@ -9,7 +9,7 @@ export interface StoredBounds {
   height: number;
 }
 
-/** What `BrowserWindow.getBounds()` returns: always with x/y. */
+/** What `BrowserWindow.getNormalBounds()` returns: always with x/y. */
 export interface LiveBounds {
   x: number;
   y: number;
