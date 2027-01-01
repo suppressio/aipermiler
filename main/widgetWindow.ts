@@ -69,10 +69,11 @@ export class WidgetWindowManager {
     // A failed write of the settings must not leave a window nobody owns.
     try {
       flushMainWindowBounds(win, this.store);
-    } finally {
-      this.hooks.onClosed(win);
-      win.destroy();
+    } catch (err) {
+      console.error('[widget] bounds not saved:', err);
     }
+    this.hooks.onClosed(win);
+    win.destroy();
   }
 
   /** Tray click / tray menu entry: open when closed or minimized, close (destroy) when open. */

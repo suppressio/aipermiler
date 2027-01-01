@@ -688,12 +688,8 @@ function applyView(updated: TrayViewState): void {
     const win = account ? selectWindowSnapshot(account) : undefined;
     if (account && win) state.localView = { accountId: account.accountId, windowId: win.window.id };
   }
-  const changed = JSON.stringify(state.view?.selection.view) !== JSON.stringify(updated.selection.view);
+  if (JSON.stringify(state.view?.selection.view) !== JSON.stringify(updated.selection.view)) state.localOverride = false;
   state.view = updated;
-  if (changed) {
-    state.localOverride = false;
-    savePanel();
-  }
   if (state.latestSnapshot) renderSnapshot(state.latestSnapshot);
 }
 

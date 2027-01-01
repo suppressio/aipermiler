@@ -13,7 +13,7 @@ import { normalizeSettings } from './store/normalize';
 import { isPlainRecord } from './store/merge';
 import { applyCompact, createSettingsWindow } from './main/windows';
 import { WidgetWindowManager } from './main/widgetWindow';
-import { toPanelSession } from './main/panelSession';
+import { toPanelSession, withSelection } from './main/panelSession';
 import { createTray } from './main/tray';
 import { accountNoticeKey } from './main/accountNotice';
 import { badgeEntries, pickBadge, resolveLegacyView, sameChoice, trackAutoAccount } from './main/trayBadge';
@@ -720,6 +720,7 @@ function getTrayViewState(): TrayViewState {
 
 function broadcastView(): TrayViewState {
   const state = getTrayViewState();
+  panelSession = withSelection(panelSession, state.selection.view);
   if (lastSnapshot) trayHandle?.updateUsage({ ...lastSnapshot, accounts: badgeAccounts() });
   else trayHandle?.refreshMenu();
   const win = liveWidget();
